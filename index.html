@@ -1574,8 +1574,7 @@ function initCarousel(root, opts = {}) {
   }
   function start() {
     stop();
-    if (!auto || reducedMotion.matches || document.hidden || root.matches(':hover') ||
-        root.contains(document.activeElement)) return;
+    if (!auto || reducedMotion.matches || document.hidden) return;
     const video = slides[index] && slides[index].querySelector('video');
     const known = video && isFinite(video.duration) && video.duration > 0;
     const delay = video ? Math.min(12000, Math.max(7000, known ? video.duration * 1000 : 8000)) : 6000;
@@ -1598,12 +1597,6 @@ function initCarousel(root, opts = {}) {
     else if (e.key === 'ArrowRight') { show(index + 1); start(); }
     else return;
     e.preventDefault();
-  });
-  root.addEventListener('mouseenter', stop);
-  root.addEventListener('mouseleave', start);
-  root.addEventListener('focusin', stop);
-  root.addEventListener('focusout', (e) => {
-    if (!root.contains(e.relatedTarget)) start();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stop(); else start();
