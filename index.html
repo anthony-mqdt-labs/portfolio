@@ -160,6 +160,7 @@ a{color:inherit;text-decoration:none;}
     var(--panel);
 }
 .plate-frame.has-webgl .plate-fallback{display:none;}
+.plate-frame.has-webgl{cursor:crosshair;}
 .plate-caption{margin-top:8px;color:var(--dim);flex-shrink:0;}
 
 /* ---- SECTIONS ---- */
@@ -1095,8 +1096,7 @@ function buildGrid(pxW, pxH) {
 
   flipRate = FLIP_RATE * blockCells.length / 1000;
   uploadCells();
-  sparks = [];
-  for (let k = 0; k < SPARKS; k++) sparks.push(newSpark());
+  sparks = [];   /* none until the visitor clicks the plate */
   flips = [];
 }
 
@@ -1177,19 +1177,22 @@ function placeSpark(sp, i, j, e) {
   sp.lastX = p[0]; sp.lastY = p[1];
 }
 
-/* The spark is born in the woven heart of the plate rather than run in from
-   a border, so the piece opens on its middle. Its comet is traced backward
-   along the true wire, so at first sight it is already resting on the weave. */
-function newSpark() {
+/* The spark is born where the visitor clicks (grid coords gx, gy), snapped to
+   the nearest wire. Its comet is traced backward along the true wire, so at
+   first sight it is already resting on the weave. */
+function newSpark(gx, gy) {
   const sp = {i: 0, j: 0, e: 0, t: 0, off: -1, offLim: 0, x: 0, y: 0,
               dir: STEP_D[0], exitEdge: 0, trail: [], lastX: 0, lastY: 0};
-  const {bx0, by0, bx1, by1} = blockBox;
-  const s = (bx1 - bx0 + 1) / 2;                 /* half-extent of the weave */
-  const m = Math.max(0, Math.floor(s * 0.5));    /* keep to the inner half */
-  const range = 2 * (s - m);
-  sp.i = bx0 + m + ((Math.random() * range) | 0);
-  sp.j = by0 + m + ((Math.random() * range) | 0);
-  sp.e = (Math.random() * 4) | 0;
+  let best = Infinity;
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      if (codeAt(i, j) === EMPTY) continue;
+      const dx = i + 0.5 - gx, dy = j + 0.5 - gy, d = dx * dx + dy * dy;
+      if (d < best) { best = d; sp.i = i; sp.j = j; }
+    }
+  }
+  const edges = [0, 1, 2, 3].filter((e) => PAIR[codeAt(sp.i, sp.j)][e] >= 0);
+  sp.e = edges[(Math.random() * edges.length) | 0];
   sp.t = 0.25 + Math.random() * 0.5;             /* born mid-wire, not at a joint */
   const ex = PAIR[codeAt(sp.i, sp.j)][sp.e];
   const p = sparkPos(sp);
@@ -1558,6 +1561,15 @@ try {
                              {threshold: 0}).observe(plateFrame);
   }
   document.addEventListener('visibilitychange', sync);
+  /* click the plate to light a spark there; row 0 is at the bottom, so flip y */
+  plateFrame.addEventListener('click', (e) => {
+    if (!cells) return;
+    const r = plateFrame.getBoundingClientRect();
+    const gx = (e.clientX - r.left) / r.width * nx;
+    const gy = (1 - (e.clientY - r.top) / r.height) * ny;
+    sparks = [newSpark(gx, gy)];   /* SPARKS caps the shader's trail buffer */
+    if (!rafId) drawFrame();
+  });
   /* Safari <16.4 only supports the deprecated listener form */
   if (reduceMotion.addEventListener) reduceMotion.addEventListener('change', sync);
   else if (reduceMotion.addListener) reduceMotion.addListener(sync);
