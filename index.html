@@ -694,12 +694,12 @@ const CONTENT = {
    "name": "Symbiote",
    "url": "https://github.com/anthony-mqdt-labs/symbiote",
    "image": "symbiote-plate.png",
-   "note": "Desktop training app. It was a follow-up to a prior app that aimed to replace the kind of training boot.dev and LeetCode offer. Symbiote pivots toward knowledge transfer and pair programming on real codebases. An analogy might be Cursor or Zed, but leaning toward edification and training. Its plans extend beyond soon-to-be-antiquated programming: imagine the code editor replaced with an interface like Apple's Freeform or interactive diagrams.",
+   "note": "Desktop training app. It was a follow-up to a prior app that aimed to replace the kind of training boot.dev and LeetCode offer. Symbiote pivots toward knowledge transfer and pair programming on real codebases. An analogy might be Cursor or Zed, but leaning toward edification and training. Its plans extend beyond soon-to-be-antiquated programming: imagine the code editor replaced with an interface like Apple's Freeform.",
    "tags": ["Rust","GPUI","LLM"]
   },
   {
    "name": "Glassworks",
-   "note": "A light-hearted one-shot test of OAI Astra. I can't take credit for it, but my addition here lets me convey that its UX was terrible — and I've enjoyed improving it over time. It's not just display: the dials with audible clicks aren't typical for a virtual interface, but they add emotional impact and appear in some music-production applications. I can explore many different UI designs, from professional to CLI, and apply studio-like functionality for a more whimsical audience.",
+   "note": "A light-hearted one-shot test of OAI Astra. I can't take credit for it, but my addition here lets me convey that its UX was terrible — and I've enjoyed improving it over time. The clicking dials aren't optimal for a virtual interface, but they add emotional, nostalgic impact and hark back to music-production applications. I can explore many different UI designs, from professional to CLI, and apply studio-like functionality for a more whimsical audience.",
    "tags": ["React","WebGL","GLSL"],
    "carousel": [
      { "video": "orbius-shots/orbius-operation.mp4", "poster": "orbius-shots/orbius-operation.jpg", "alt": "The Glassworks interface: opening a glass composition from the collection, orbiting it, and entering the full-stage show mode", "caption": "The Instrument" },
@@ -1742,9 +1742,12 @@ function initProjectFocus() {
     else return;
     const d = openDialog();
     if (!d) return;
-    // While this view is up, a scroll is a dismiss gesture.
-    d.onwheel = () => d.close();
-    d.ontouchmove = () => d.close();
+    // While this view is up, a deliberate scroll is a dismiss gesture.
+    // Ignore the first moments so trackpad inertia can't close it instantly.
+    const openedAt = performance.now();
+    const byScroll = () => { if (performance.now() - openedAt > 500) d.close(); };
+    d.onwheel = byScroll;
+    d.ontouchmove = byScroll;
   }
 
   function schedule() {
