@@ -1,0 +1,33 @@
+# Anthony Marquardt
+
+> Frontend Engineer based in San Diego, CA. 6+ years building production web and mobile applications across fintech, healthcare, advertising, and SaaS.
+
+## About
+
+Frontend Engineer with 6+ years building production web and mobile applications across fintech, healthcare, advertising, and SaaS. Specialized in React, React Native, and the modern JavaScript ecosystem, with a focus on reusable component libraries and shipping cross-platform products end to end — from prototype to App Store and Google Play release.
+
+## Selected projects
+
+- [Glacial Valley](https://anthonymarquardt.com/project1): A WebGL 3D setting for practicing workflows and using agent-generated artifacts. Specs, invariant tests, per-change baselines, byte and frame budgets, QA and regression checks, gate scripts, and deployment smoke tests. Tags: WebGL, Three.js.
+- [Spark](https://github.com/anthony-mqdt-labs/spark): LLM inference proxy setting the stage for subsequent apps employing AI inference. Observability, config-as-data, keychain-backed secrets, and bounded auto-recovery. Tags: Python, LLM.
+- [Symbiote](https://github.com/anthony-mqdt-labs/symbiote): Desktop training app pairing an embedded terminal with an agent-powered workspace; knowledge transfer and pair programming on real codebases. Tags: Rust, GPUI, LLM.
+- [Glassworks](https://github.com/neko-ronin/orbius): A local-first light laboratory built on React and WebGL 2. Composes glass enclosures and what they hold with live GLSL authoring, a saved collection, and a built-in recorder. Tags: React, WebGL, GLSL.
+
+## Experience
+
+- Senior Software Engineer, Chorus Innovations (Apr 2022 – Jan 2023)
+- Frontend Engineer, Aspiration (Nov 2020 – Apr 2022)
+- Frontend Engineer, GOBankingRates (Jun 2019 – Nov 2020)
+- Web Developer, Emburse (Feb 2018 – Nov 2018)
+- Software Engineer, Poll Everywhere (Nov 2014 – May 2017)
+
+## Contact
+
+- Email: critics.trends5v@icloud.com
+- GitHub: https://github.com/anthony-mqdt-labs
+- LinkedIn: https://linkedin.com/in/akmarq
+- Portfolio: https://anthonymarquardt.com/
+
+## Optional
+
+- [Portfolio](https://anthonymarquardt.com/): Cover, about, experience, projects, skills, and contact.
