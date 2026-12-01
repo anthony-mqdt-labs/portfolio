@@ -285,6 +285,24 @@ main{display:block;}
   display:block;width:100%;height:100%;
   object-fit:contain;background:var(--panel);
 }
+.carousel-video{
+  position:absolute;inset:0;display:block;width:100%;height:100%;
+  object-fit:cover;background:var(--panel);
+}
+/* A clip that carries sound: a persistent, legible toggle, muted by default. */
+.carousel-audio{
+  position:absolute;top:10px;right:10px;z-index:3;
+  display:inline-flex;align-items:center;gap:6px;
+  padding:5px 8px;border:1px solid var(--hairline);
+  background:rgba(27,25,22,0.8);color:rgba(241,236,226,0.92);
+  font-family:var(--font-mono);font-size:10px;letter-spacing:0.1em;
+  text-transform:uppercase;cursor:pointer;
+}
+.carousel-audio:hover,.carousel-audio:focus-visible{color:var(--accent);border-color:var(--accent);}
+.carousel-audio-icon{width:14px;height:14px;flex:none;}
+.carousel-audio .audio-on{display:none;}
+.carousel-audio.is-on .audio-off{display:none;}
+.carousel-audio.is-on .audio-on{display:inline-flex;}
 .carousel-zoom{
   position:absolute;inset:0;z-index:1;padding:0;
   border:0;background:transparent;cursor:zoom-in;
@@ -677,6 +695,21 @@ const CONTENT = {
    "image": "symbiote-plate.png",
    "note": "Desktop training app. It was a follow-up to a prior app that aimed to replace the kind of training boot.dev and LeetCode offer. Symbiote pivots toward knowledge transfer and pair programming on real codebases. An analogy might be Cursor or Zed, but leaning toward edification and training. Its plans extend beyond soon-to-be-antiquated programming: imagine the code editor replaced with an interface like Apple's Freeform or interactive diagrams.",
    "tags": ["Rust","GPUI","LLM"]
+  },
+  {
+   "name": "Orbius",
+   "url": "https://github.com/neko-ronin/orbius",
+   "note": "A local-first light laboratory built on React and WebGL 2. Glassworks composes glass enclosures and what they hold — orbs, cups, particle swarms, sand — with live GLSL authoring, a saved collection, and a built-in recorder.",
+   "tags": ["React","WebGL","GLSL"],
+   "carousel": [
+     { "video": "orbius-shots/orbius-operation.mp4", "poster": "orbius-shots/orbius-operation.jpg", "alt": "The Orbius interface: opening a glass composition from the collection, orbiting it, and entering the full-stage show mode", "caption": "The instrument" },
+     { "video": "orbius-shots/orbius-goddess-egg.mp4", "poster": "orbius-shots/orbius-goddess-egg.jpg", "alt": "Goddess Egg: a glowing glass orb with a mottled inner sphere, slowly orbiting", "caption": "Goddess Egg" },
+     { "video": "orbius-shots/orbius-boltzman.mp4", "poster": "orbius-shots/orbius-boltzman.jpg", "alt": "Boltzman: a faceted crystal vessel holding a violet filament volume, slowly orbiting", "caption": "Boltzman" },
+     { "video": "orbius-shots/orbius-cell.mp4", "poster": "orbius-shots/orbius-cell.jpg", "alt": "Cell: a smoky glass sphere around a bright olive nucleus, slowly orbiting", "caption": "Cell" },
+     { "video": "orbius-shots/orbius-nudibranch.mp4", "poster": "orbius-shots/orbius-nudibranch.jpg", "alt": "Nudibranch Orb: an iridescent glass body with branching color, slowly orbiting", "caption": "Nudibranch Orb" },
+     { "video": "orbius-shots/orbius-ponder-bait.mp4", "poster": "orbius-shots/orbius-ponder-bait.jpg", "alt": "Ponder Bait: a dense glowing glass composition, slowly orbiting", "caption": "Ponder Bait" },
+     { "video": "orbius-shots/orbius-beach-boys.mp4", "poster": "orbius-shots/orbius-beach-boys.jpg", "alt": "Audio-reactive glass: a radial cymatic pattern pulsing with the music", "caption": "Audio-reactive — with sound", "audio": true }
+   ]
   }
  ],
  "skills": {
@@ -700,6 +733,16 @@ const $ = (s) => document.querySelector(s);
 /* ---- content rendering ---- */
 function esc(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/* A clearly visible sound toggle for a carousel clip that carries audio. */
+function audioToggleHTML() {
+  return '<button type="button" class="carousel-audio" data-carousel-audio aria-pressed="false" aria-label="Toggle sound — this clip has audio" title="This clip has sound">' +
+    '<svg class="carousel-audio-icon audio-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9l4 6M20 9l-4 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></svg>' +
+    '<svg class="carousel-audio-icon audio-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></svg>' +
+    '<span class="audio-off">Sound off</span>' +
+    '<span class="audio-on">Sound on</span>' +
+  '</button>';
 }
 
 function secHead(idx, kicker, title, folio) {
@@ -759,14 +802,21 @@ function renderMain() {
       ? '<div class="plate-visual plate-carousel" role="group" aria-roledescription="carousel"' +
           ' aria-label="' + esc(p.name) + ' visuals" tabindex="0" data-carousel>' +
           '<div class="carousel-track">' +
-          p.carousel.map((s, j) =>
-            '<figure class="carousel-slide' + (j === 0 ? ' is-active' : '') + '"' +
+          p.carousel.map((s, j) => {
+            const media = s.video
+              ? '<video class="carousel-video" src="' + esc(s.video) + '"' +
+                  (s.poster ? ' poster="' + esc(s.poster) + '"' : '') +
+                  ' muted loop playsinline preload="' + (j === 0 ? 'auto' : 'none') + '"' +
+                  ' aria-label="' + esc(s.alt || '') + '"></video>' +
+                (s.audio ? audioToggleHTML() : '')
+              : '<img class="carousel-img" src="' + esc(s.src) + '" alt="' + esc(s.alt) + '"' +
+                  ' loading="' + (j === 0 ? 'eager' : 'lazy') + '" decoding="async">';
+            return '<figure class="carousel-slide' + (j === 0 ? ' is-active' : '') + '"' +
               ' data-caption="Plate ' + figNums[i] + ' — ' + esc(s.caption) + '"' +
               ' aria-hidden="' + (j === 0 ? 'false' : 'true') + '">' +
-              '<img class="carousel-img" src="' + esc(s.src) + '" alt="' + esc(s.alt) + '"' +
-                ' loading="' + (j === 0 ? 'eager' : 'lazy') + '" decoding="async">' +
-            '</figure>'
-          ).join('') +
+              media +
+            '</figure>';
+          }).join('') +
           '</div>' +
           '<button type="button" class="carousel-zoom" data-carousel-zoom aria-label="Enlarge ' + esc(p.name) + ' visuals"></button>' +
           '<p class="plate-fig-caption mono" data-carousel-caption>Plate ' + figNums[i] + ' &mdash; ' + esc(p.carousel[0].caption) + '</p>' +
@@ -1480,6 +1530,33 @@ function initCarousel(root, opts = {}) {
   let index = 0;
   let timer = 0;
 
+  function syncMedia() {
+    slides.forEach((slide, i) => {
+      const video = slide.querySelector('video');
+      if (!video) return;
+      if (i === index) {
+        const p = video.play();
+        if (p && p.catch) p.catch(() => {});
+      } else {
+        video.pause();
+      }
+    });
+  }
+  function toggleAudio(btn) {
+    const slide = btn.closest('.carousel-slide');
+    const video = slide && slide.querySelector('video');
+    if (!video) return;
+    video.muted = !video.muted;
+    const on = !video.muted;
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const caption = slide.dataset.caption || 'this clip';
+    btn.setAttribute('aria-label', (on ? 'Mute ' : 'Unmute ') + caption);
+    if (on) {
+      const p = video.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+  }
   function show(next) {
     index = (next + slides.length) % slides.length;
     slides.forEach((slide, i) => {
@@ -1492,19 +1569,25 @@ function initCarousel(root, opts = {}) {
       dot.setAttribute('aria-pressed', i === index ? 'true' : 'false');
     });
     label.textContent = slides[index].dataset.caption || '';
+    syncMedia();
   }
   function stop() {
-    if (timer) clearInterval(timer);
+    if (timer) clearTimeout(timer);
     timer = 0;
   }
   function start() {
     stop();
     if (!auto || reducedMotion.matches || document.hidden || root.matches(':hover') ||
         root.contains(document.activeElement)) return;
-    timer = setInterval(() => show(index + 1), 6000);
+    const video = slides[index] && slides[index].querySelector('video');
+    const known = video && isFinite(video.duration) && video.duration > 0;
+    const delay = video ? Math.min(12000, Math.max(7000, known ? video.duration * 1000 : 8000)) : 6000;
+    timer = setTimeout(() => { show(index + 1); start(); }, delay);
   }
 
   root.addEventListener('click', (e) => {
+    const audio = e.target.closest('[data-carousel-audio]');
+    if (audio) { toggleAudio(audio); return; }
     if (e.target.closest('[data-carousel-zoom]')) { openLightbox(root); return; }
     if (e.target.closest('[data-carousel-prev]')) { show(index - 1); start(); }
     else if (e.target.closest('[data-carousel-next]')) { show(index + 1); start(); }
@@ -1530,8 +1613,15 @@ function initCarousel(root, opts = {}) {
   });
   if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', () => reducedMotion.matches ? stop() : start());
   else if (reducedMotion.addListener) reducedMotion.addListener(() => reducedMotion.matches ? stop() : start());
+  syncMedia();
   start();
-  return stop;
+  return () => {
+    stop();
+    slides.forEach((slide) => {
+      const video = slide.querySelector('video');
+      if (video) video.pause();
+    });
+  };
 }
 
 function openLightbox(source) {
@@ -1546,6 +1636,14 @@ function openLightbox(source) {
   clone.classList.add('lightbox-carousel');
   const zoom = clone.querySelector('[data-carousel-zoom]');
   if (zoom) zoom.remove();
+  // The enlarged copy always starts muted; pause the original behind it.
+  source.querySelectorAll('video').forEach((v) => v.pause());
+  clone.querySelectorAll('video').forEach((v) => { v.muted = true; v.pause(); });
+  clone.querySelectorAll('[data-carousel-audio]').forEach((b) => {
+    b.classList.remove('is-on');
+    b.setAttribute('aria-pressed', 'false');
+    b.setAttribute('aria-label', 'Toggle sound — this clip has audio');
+  });
   const active = Array.from(clone.querySelectorAll('.carousel-slide')).findIndex(
     (slide) => slide.classList.contains('is-active')
   );
@@ -1559,9 +1657,17 @@ function openLightbox(source) {
   if (active > 0) {
     clone.querySelectorAll('[data-carousel-dot]')[active]?.click();
   }
-  dialog.onclose = stop;
+  const resumeSource = () => {
+    const slide = source.querySelector('.carousel-slide.is-active');
+    const video = slide && slide.querySelector('video');
+    if (video) {
+      const p = video.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+  };
+  dialog.onclose = () => { stop(); resumeSource(); };
   close.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
   dialog.showModal();
   close.focus();
 }
