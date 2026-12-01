@@ -337,6 +337,12 @@ main{display:block;}
 }
 .carousel-lightbox::backdrop{background:rgba(0,0,0,0.72);}
 .carousel-lightbox .plate-visual{aspect-ratio:3034/2038;}
+/* enlarged single-image plate (Glacial Valley, Symbiote) */
+.image-lightbox .lightbox-figure{margin:0;}
+.image-lightbox .lightbox-image{
+  display:block;width:100%;height:auto;
+  aspect-ratio:3034/2038;object-fit:contain;background:var(--panel);
+}
 .lightbox-close{
   position:absolute;top:-34px;right:0;padding:6px 0;
   border:0;background:transparent;color:var(--ink);cursor:pointer;
@@ -668,7 +674,8 @@ const CONTENT = {
   {
    "name": "Symbiote",
    "url": "https://github.com/anthony-mqdt-labs/symbiote",
-   "note": "Desktop training app that pairs an embedded terminal with an agent-powered workspace. The goal is to remove as much friction from learning as possible. Courses are project-based, and an agent acts as a pair-programming partner that adapts to the learner's performance and struggles. An interviewer mode is also available.",
+   "image": "symbiote-plate.png",
+   "note": "Desktop training app. It was a follow-up to a prior app that aimed to replace boot.dev- and LeetCode-style training. Symbiote pivots toward knowledge transfer and pair programming on real codebases. An analogy might be Cursor or Zed, but leaning toward edification and training. Its plans extend beyond soon-to-be-antiquated programming: imagine the code editor replaced with an interface like Apple's Freeform or interactive diagrams.",
    "tags": ["Rust","GPUI","LLM"]
   }
  ],
@@ -779,10 +786,11 @@ function renderMain() {
           '</div>' +
         '</div>'
       : p.image
-      ? '<a class="plate-visual plate-visual--link" href="' + esc(p.url) + '" aria-label="Open ' + esc(p.name) + '">' +
+      ? '<div class="plate-visual plate-visual--zoom" role="group" aria-label="' + esc(p.name) + '">' +
           '<img class="plate-image" src="' + esc(p.image) + '" alt="" loading="lazy" decoding="async">' +
+          '<button type="button" class="carousel-zoom" data-plate-zoom aria-label="Enlarge Plate ' + figNums[i] + ' &mdash; ' + esc(p.name) + '"></button>' +
           '<p class="plate-fig-caption mono">Plate ' + figNums[i] + ' &mdash; ' + esc(p.name) + '</p>' +
-        '</a>'
+        '</div>'
       : p.video
       ? '<div class="plate-visual" role="img" aria-label="' + esc(p.videoDesc || p.name) + '">' +
           '<video class="plate-video" src="' + esc(p.video) + '" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>' +
@@ -1558,6 +1566,51 @@ function openLightbox(source) {
   close.focus();
 }
 
+/* enlarge a single-image plate (Glacial Valley, Symbiote) */
+function openImageLightbox(source) {
+  let dialog = document.querySelector('.image-lightbox');
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.className = 'carousel-lightbox image-lightbox';
+    document.body.appendChild(dialog);
+  }
+  const img = source.querySelector('.plate-image');
+  if (!img) return;
+  const caption = source.querySelector('.plate-fig-caption');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'lightbox-close mono';
+  close.textContent = 'Close \u00d7';
+  close.setAttribute('aria-label', 'Close enlarged image');
+  const big = document.createElement('img');
+  big.className = 'lightbox-image';
+  big.src = img.currentSrc || img.src;
+  big.alt = img.alt || '';
+  const figure = document.createElement('figure');
+  figure.className = 'lightbox-figure';
+  figure.appendChild(big);
+  if (caption) {
+    const cap = document.createElement('figcaption');
+    cap.className = 'plate-fig-caption mono';
+    cap.textContent = caption.textContent;
+    figure.appendChild(cap);
+  }
+  dialog.replaceChildren(close, figure);
+  dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
+  close.addEventListener('click', () => dialog.close());
+  dialog.showModal();
+  close.focus();
+}
+
+function initPlateZoom() {
+  document.querySelectorAll('[data-plate-zoom]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const source = btn.closest('.plate-visual');
+      if (source) openImageLightbox(source);
+    });
+  });
+}
+
 function initCarousels() {
   document.querySelectorAll('[data-carousel]').forEach((root) => initCarousel(root));
 }
@@ -1581,6 +1634,7 @@ gate.addEventListener('close', () => {
 renderChrome();
 renderMain();
 initCarousels();
+initPlateZoom();
 
 try {
   if (document.documentElement.classList.contains('no-webgl')) throw new Error('no webgl2');
