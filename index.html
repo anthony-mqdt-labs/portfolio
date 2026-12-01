@@ -1707,76 +1707,6 @@ function initPlateZoom() {
   });
 }
 
-/* Expand the project whose visual sits at the viewport's middle into the
-   full-screen view; any scroll or outside click returns it. */
-function initProjectFocus() {
-  const visuals = Array.from(document.querySelectorAll('.plate-entry .plate-visual'));
-  if (!visuals.length) return;
-  let timer = 0;
-  let dismissed = null;
-
-  const openDialog = () => document.querySelector('.carousel-lightbox[open], .image-lightbox[open]');
-  const isOpen = () => !!openDialog();
-
-  function centeredVisual() {
-    const mid = window.innerHeight / 2;
-    const band = window.innerHeight * 0.22;
-    let best = null;
-    let bestDist = Infinity;
-    for (const v of visuals) {
-      const r = v.getBoundingClientRect();
-      if (r.bottom <= 0 || r.top >= window.innerHeight) continue;
-      const d = Math.abs((r.top + r.height / 2) - mid);
-      if (d < bestDist) { bestDist = d; best = v; }
-    }
-    return best && bestDist <= band ? best : null;
-  }
-
-  function evaluate() {
-    if (isOpen()) return;
-    const v = centeredVisual();
-    if (!v) { dismissed = null; return; }
-    if (dismissed === v) return;
-    if (v.hasAttribute('data-carousel')) openLightbox(v);
-    else if (v.classList.contains('plate-visual--zoom')) openImageLightbox(v);
-    else return;
-    const d = openDialog();
-    if (!d) return;
-    // While this view is up, a deliberate scroll is a dismiss gesture.
-    // Ignore the first moments so trackpad inertia can't close it instantly.
-    const openedAt = performance.now();
-    const byScroll = () => { if (performance.now() - openedAt > 500) d.close(); };
-    d.onwheel = byScroll;
-    d.ontouchmove = byScroll;
-  }
-
-  function schedule() {
-    clearTimeout(timer);
-    timer = setTimeout(evaluate, 280);
-  }
-
-  // However the full-screen view closes, don't reopen it on the same plate.
-  const watch = (d) => {
-    if (d.dataset.focusWatch) return;
-    d.dataset.focusWatch = '1';
-    d.addEventListener('close', () => {
-      d.onwheel = null;
-      d.ontouchmove = null;
-      const c = centeredVisual();
-      if (c) dismissed = c;
-    });
-  };
-  document.querySelectorAll('.carousel-lightbox, .image-lightbox').forEach(watch);
-  if ('MutationObserver' in window) {
-    new MutationObserver(() => {
-      document.querySelectorAll('.carousel-lightbox, .image-lightbox').forEach(watch);
-    }).observe(document.body, { childList: true });
-  }
-
-  window.addEventListener('scroll', schedule, { passive: true });
-  window.addEventListener('resize', schedule, { passive: true });
-}
-
 function initCarousels() {
   document.querySelectorAll('[data-carousel]').forEach((root) => initCarousel(root));
 }
@@ -1801,7 +1731,6 @@ renderChrome();
 renderMain();
 initCarousels();
 initPlateZoom();
-initProjectFocus();
 
 try {
   if (document.documentElement.classList.contains('no-webgl')) throw new Error('no webgl2');
