@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Operations control · Fennmoor Regional Transit (concept)</title>
+<link rel="icon" href="../favicon.svg">
+<!-- d3 7.9.0, vendored from the npm registry tarball; sha512 verified against registry dist.integrity.
+     sha256(d3-7.9.0.min.js) = f2094bbf6141b359722c4fe454eb6c4b0f0e42cc10cc7af921fc158fceb86539
+     No integrity= attribute: it blocks file:// opens, and a same-origin file gains nothing from SRI. -->
+<script src="vendor/d3-7.9.0.min.js" defer></script>
+<script src="dash.js" defer></script>
+<link rel="stylesheet" href="dash.css">
+<style>
+#p-trend  { grid-column: 1 / 6;  grid-row: 1; }
+#p-fleet  { grid-column: 6 / 10; grid-row: 1; }
+#p-api    { grid-column: 10 / 13; grid-row: 1; }
+#p-line   { grid-column: 1 / 6;  grid-row: 2; }
+#p-causes { grid-column: 6 / 9;  grid-row: 2; }
+#p-log    { grid-column: 9 / 13; grid-row: 2; }
+@media (orientation: portrait) and (min-width: 700px) {
+  .panels { grid-template-rows: 1fr 1.45fr .75fr 1fr; }   /* the fleet grid needs a row per route */
+  #p-trend { grid-column: 1 / 3; grid-row: 1; }
+  #p-fleet { grid-column: 1; grid-row: 2; }  #p-api { grid-column: 2; grid-row: 2; }
+  #p-line  { grid-column: 1 / 3; grid-row: 3; }
+  #p-causes { grid-column: 1; grid-row: 4; } #p-log { grid-column: 2; grid-row: 4; }
+}
+.sq-ok { fill: var(--muted); }
+.sq-late { fill: var(--accent); fill-opacity: .45; }
+.sq-sev { fill: var(--accent); }
+.sq-oos { fill: none; stroke: var(--ink-3); stroke-width: 1; }
+.key i.sq-ok { background: var(--muted); }
+.key i.sq-late { background: var(--accent); opacity: .45; }
+.key i.sq-sev { background: var(--accent); }
+.key i.sq-oos { background: none; box-shadow: inset 0 0 0 1px var(--ink-3); }
+.track { stroke: var(--axis); stroke-width: 3; stroke-linecap: round; }
+.stop { fill: var(--surface); stroke: var(--ink-2); stroke-width: 1.5; }
+.bus { fill: var(--ink-2); stroke: var(--surface); stroke-width: 2; }
+.bus.bunched { fill: var(--accent); }
+.bracket { stroke: var(--accent); stroke-width: 1.5; fill: none; }
+.crit-glyph { fill: var(--st-crit); }
+</style>
+</head>
+<body>
+<div class="console">
+  <header class="bar">
+    <h1>Operations control</h1>
+    <span class="crumbs"><a href="../index.html">← Portfolio</a> · Fennmoor Regional Transit · bus network · <a href="newsletter.html">Newsletter console →</a></span>
+    <span class="spacer"></span>
+    <span class="live"><span class="pulse" aria-hidden="true"></span><span id="live-label">Live</span></span>
+    <span class="clock"><span id="clock">16:42:10</span> <small>Thu Dec 3</small></span>
+    <button class="btn" id="pause" aria-pressed="false">Pause</button>
+  </header>
+
+  <div class="situation" id="situation" data-level="warn"></div>
+
+  <ul class="rail" aria-label="Subsystem status">
+    <li id="st-signal"></li><li id="st-api"></li><li id="st-ops"></li>
+    <li id="st-avl"></li><li id="st-fare"></li><li id="st-radio"></li>
+  </ul>
+
+  <section class="kpis" aria-label="Key figures">
+    <div class="kpi"><div class="k-label">On time, now</div><div class="k-value" id="k-otp"></div><div class="k-delta" id="k-otp-d"></div></div>
+    <div class="kpi"><div class="k-label">Buses in service</div><div class="k-value" id="k-svc"></div><div class="k-delta">10 out of service</div></div>
+    <div class="kpi"><div class="k-label">Running late now</div><div class="k-value" id="k-late"></div><div class="k-delta" id="k-late-d"></div></div>
+    <div class="kpi"><div class="k-label">Riders today</div><div class="k-value" id="k-riders"></div><div class="k-delta"><span class="up-good">▲ 2.4%</span> vs last Thursday</div></div>
+    <div class="kpi"><div class="k-label">Open alerts</div><div class="k-value" id="k-alerts"></div><div class="k-delta" id="k-alerts-d"></div></div>
+  </section>
+
+  <main class="panels">
+    <section class="panel" id="p-trend">
+      <header><h2>On-time performance today</h2><span class="meta">5-min buckets · target 90%</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="key"><span><i class="line" style="background:var(--accent)"></i>Today</span><span><i class="line" style="background:var(--muted)"></i>Yesterday</span></div>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-fleet">
+      <header><h2>Fleet by route</h2><span class="meta">one square per bus · % on time</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="key" id="fleet-key"></div>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-api">
+      <header><h2>Arrivals API latency</h2><span class="meta">last 5 min</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="key"><span><i class="line" style="background:var(--accent)"></i>p95</span><span><i class="line" style="background:var(--ink-3)"></i>p50</span></div>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-line">
+      <header><h2>Route 7 · Mill St — live positions</h2><span class="meta">scheduled every 10 min</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-causes">
+      <header><h2>Late minutes by cause</h2><span class="meta">today</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-log">
+      <header><h2>Event log</h2><span class="meta">newest first</span></header>
+      <div class="body"></div>
+    </section>
+  </main>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+/* ================= Simulation (synthetic, seeded) ================= */
+const R = rng(11);
+const gauss = () => (R() + R() + R() - 1.5) * 2;          // cheap ~N(0,1)
+let now = new Date(2026, 11, 3, 16, 42, 10);
+const day = h => new Date(2026, 11, 3, Math.floor(h), Math.round((h % 1) * 60));
+const OUTAGE_START = new Date(2026, 11, 3, 6, 12, 4);
+const TARGET = 90;
+
+// Fleet: buses per route, each with a delay (minutes) that random-walks around its route's bias.
+const ROUTES = [
+  ["1", "Crosstown", 16, .5], ["2", "Northgate", 12, .5], ["3", "University", 14, .5], ["4", "Harbor Ave", 15, 3],
+  ["5", "Riverside", 12, .5], ["6", "Old Town", 10, .5], ["7", "Mill St", 18, 5.5], ["8", "Eastfield", 13, 2],
+  ["9", "Quarry Rd", 11, .5], ["10", "Lakeshore", 14, .5], ["11", "Hospital", 12, .5], ["12", "Airport", 16, 4.5],
+  ["14", "Westbrook", 12, .5], ["15", "Fairgrounds", 13, .5],
+].map(([id, name, n, bias]) => ({ id, name, bias, buses: d3.range(n).map(k => ({ id: `${id}-${401 + k * 3}`, delay: bias + gauss() * 2.5, oos: false })) }));
+["7", "7", "12", "4", "1", "3", "9", "10", "11", "15"].forEach((rid, k) => {
+  ROUTES.find(r => r.id === rid).buses.push({ id: `${rid}-${480 + k}`, delay: 0, oos: true });
+});
+const busState = b => b.oos ? "oos" : b.delay > 10 ? "sev" : b.delay > 5 ? "late" : "ok";
+const STATE_LABEL = { ok: "On time", late: "5–10 min late", sev: "10+ min late", oos: "Out of service" };
+const inService = () => ROUTES.flatMap(r => r.buses.filter(b => !b.oos));
+const liveOTP = () => { const s = inService(); return 100 * s.filter(b => b.delay <= 5).length / s.length; };
+const routeOTP = r => { const s = r.buses.filter(b => !b.oos); return 100 * s.filter(b => b.delay <= 5).length / s.length; };
+
+// On-time %, 5-minute buckets. Today runs to "now"; yesterday covers the whole service day as context.
+const histToday = h => 91.5 - 3 * Math.exp(-((h - 8) ** 2) / .8) - 8 / (1 + Math.exp(-(h - 15.4) * 3)) + (R() - .5) * .8;
+const histYest = h => 91.8 - 2.5 * Math.exp(-((h - 8) ** 2) / .8) - 3.5 * Math.exp(-((h - 17.3) ** 2) / 1.2) + (R() - .5) * .8;
+const otp = [], yest = [];
+for (let i = 0; i <= 18 * 12; i++) {
+  const h = 5 + i / 12, t = day(h);
+  yest.push({ t, v: histYest(h) });
+  if (t <= now) otp.push({ t, v: histToday(h) });
+}
+otp.at(-1).v = liveOTP();
+const yestAt = t => yest[d3.bisector(d => d.t).center(yest, t)].v;
+
+// Arrivals API latency: one sample per second, last 5 minutes. p95 swings around the 1 s objective.
+const api = [];
+const apiSample = ms => {
+  const base = 1050 + 300 * Math.sin(2 * Math.PI * (ms / 1000) / 240);
+  return { p95: Math.max(400, base + gauss() * 55 + (R() < .01 ? 450 : 0)), p50: 330 + gauss() * 12 };
+};
+for (let i = 299; i >= 0; i--) { const t = new Date(+now - i * 1000), s = apiSample(+t); api.push({ t, v: s.p95, p50: s.p50 }); }
+const apiDegraded = () => d3.mean(api.slice(-30), d => d.v) > 1000;
+
+// Route 7 along a 60-minute run. 7-412 is slow (heavy boarding) and 7-415 is catching it: classic bunching.
+const RUN = 60;
+const STOPS = [["Mill St Depot", 0], ["Mill & 3rd", 6], ["Foundry", 12], ["Canal St", 18], ["Market Sq", 24],
+  ["Harbor Ave & 1st", 30], ["Harbor Ave & 5th", 36], ["Signal Hill", 42], ["Dock Rd", 50], ["Harbor Terminal", 60]];
+const OUTAGE = [28, 40];
+const r7 = [
+  { id: "7-401", pos: 2, speed: 1 }, { id: "7-415", pos: 9.4, speed: 1.08 }, { id: "7-412", pos: 11, speed: .9 },
+  { id: "7-418", pos: 27, speed: 1 }, { id: "7-421", pos: 39, speed: .97 }, { id: "7-424", pos: 50, speed: 1.02 },
+];
+const gapsR7 = () => {
+  const s = r7.slice().sort((a, b) => a.pos - b.pos);
+  return s.map((b, i) => { const ahead = s[(i + 1) % s.length]; return { b, ahead, gap: (ahead.pos - b.pos + RUN) % RUN, wraps: i === s.length - 1 }; });
+};
+const isBunched = () => gapsR7().some(g => !g.wraps && g.gap < 4);
+const nearestStop = pos => STOPS.reduce((a, s) => Math.abs(s[1] - pos) < Math.abs(a[1] - pos) ? s : a)[0];
+
+const causes = [["Signal priority outage", 1840, .8], ["Traffic congestion", 1210, .6], ["Operator shortage", 640, .25],
+  ["Boarding & fares", 380, .15], ["Mechanical", 260, .1], ["Detours", 140, .05]].map(([name, min, rate]) => ({ name, min, rate }));
+
+let riders = 58210;
+
+const events = [
+  [16, 41, 27, "ok", "12-207 back on schedule at Airport Loop"],
+  [16, 40, 3, "warn", "Arrivals API p95 above 1 s for 5 min"],
+  [16, 38, 52, "warn", "7-415 bunching behind 7-412 near Foundry"],
+  [16, 31, 10, "info", "AVL feed: 188 of 188 buses reporting"],
+  [16, 22, 45, "warn", "Route 7 headway gap 16 min at Canal St"],
+  [15, 58, 30, "info", "Supervisor dispatched to Harbor Ave & 1st"],
+  [15, 47, 2, "warn", "4-409 12 min late at Harbor Ave & 5th"],
+  [14, 5, 19, "warn", "12 operators short for PM peak; 4 trips cancelled"],
+  [9, 2, 44, "info", "City traffic ops: HB-04 repair crew ETA 17:30"],
+  [6, 30, 11, "info", "Ticket #4471 opened with city traffic ops"],
+  [6, 12, 4, "crit", "Signal priority controller HB-04 offline (Harbor Ave 1st–5th)"],
+].map(([h, m, s, level, msg]) => ({ t: new Date(2026, 11, 3, h, m, s), level, msg, fresh: false }));
+const pushEvent = (level, msg) => { events.unshift({ t: new Date(now), level, msg, fresh: true }); events.length = Math.min(events.length, 80); };
+
+/* ================= One tick = one second of service ================= */
+let tickN = 0, prevApiBad = apiDegraded(), prevBunched = isBunched(), cooldown = 0;
+const prevState = new Map(inService().map(b => [b.id, busState(b)]));
+
+function tick() {
+  tickN++;
+  now = new Date(+now + 1000);
+
+  // Delays mean-revert to the route bias with noise sized to keep the spread steady (~2.5 min)
+  ROUTES.forEach(r => r.buses.forEach(b => { if (!b.oos) b.delay += (r.bias - b.delay) * .02 + (R() - .5) * 1.72; }));
+
+  // Fleet transitions → log, rate-limited so a 188-bus fleet doesn't flood it
+  cooldown--;
+  for (const r of ROUTES) for (const b of r.buses) {
+    if (b.oos) continue;
+    const was = prevState.get(b.id), is = busState(b);
+    prevState.set(b.id, is);
+    if (cooldown > 0) continue;
+    if (is === "sev" && was !== "sev") { pushEvent("warn", `${b.id} ${Math.round(b.delay)} min late (Route ${r.id} ${r.name})`); cooldown = 7; }
+    else if (is === "ok" && was === "sev") { pushEvent("ok", `${b.id} back on schedule`); cooldown = 7; }
+  }
+
+  // The current 5-min bucket tracks the live fleet; a new bucket opens on each boundary
+  const bucket = d3.timeMinute.every(5).floor(now);
+  if (+bucket > +otp.at(-1).t) otp.push({ t: bucket, v: liveOTP() }); else otp.at(-1).v = liveOTP();
+
+  const s = apiSample(+now);
+  api.push({ t: new Date(now), v: s.p95, p50: s.p50 }); api.shift();
+  const apiBad = apiDegraded();
+  if (apiBad !== prevApiBad) pushEvent(apiBad ? "warn" : "ok", apiBad ? "Arrivals API p95 above 1 s (30 s average)" : "Arrivals API p95 back under 1 s");
+  prevApiBad = apiBad;
+
+  r7.forEach(b => { b.pos += b.speed / 60; if (b.pos >= RUN) b.pos -= RUN; });
+  gapsR7().forEach(g => { if (!g.wraps && g.gap < .4) g.b.pos = g.ahead.pos - .4; });   // buses can't overtake
+  const bunched = isBunched();
+  if (bunched !== prevBunched) pushEvent(bunched ? "warn" : "ok", bunched ? "Route 7 bunching: two buses under 4 min apart" : "Route 7 bunching cleared");
+  prevBunched = bunched;
+
+  causes.forEach(c => (c.min += c.rate * R()));
+  riders += 3 + Math.floor(R() * 6);
+  if (tickN % 60 === 0) pushEvent("info", `AVL feed: ${inService().length} of ${inService().length} buses reporting`);
+
+  updateChrome();
+}
+
+/* ================= Chrome: clock, banner, rail, KPIs ================= */
+const dur = ms => { const m = Math.floor(ms / 60000); return `${Math.floor(m / 60)}h ${m % 60}m`; };
+function updateChrome() {
+  const o = liveOTP(), s = inService(), late = s.filter(b => b.delay > 5), sev = s.filter(b => b.delay > 10);
+  const apiBad = apiDegraded(), bunched = isBunched();
+  setText("clock", hms(now));
+
+  setHTML("situation", `<span class="sev"><span class="ic-warn" aria-hidden="true">▲</span>Degraded</span>` +
+    `<span class="msg"><b>${pct(o)}% of buses on time against a 90% target.</b> ` +
+    (bunched ? "Route 7 is bunching on Harbor Ave" : "Route 7 headways are uneven on Harbor Ave") +
+    `, where signal priority has been offline for ${dur(now - OUTAGE_START)}.</span>`);
+
+  setHTML("st-signal", chip("crit", "Signal priority", "Down"));
+  setHTML("st-api", chip(apiBad ? "warn" : "ok", "Arrivals API", apiBad ? "Degraded" : "OK"));
+  setHTML("st-ops", chip("warn", "Operators", "12 short"));
+  setHTML("st-avl", chip("ok", "AVL / GPS feed", `${s.length}/${s.length}`));
+  setHTML("st-fare", chip("ok", "Fare system", "OK"));
+  setHTML("st-radio", chip("ok", "Dispatch radio", "OK"));
+
+  setText("k-otp", pct(o) + "%");
+  const d = o - yestAt(now);
+  setHTML("k-otp-d", `<span class="${d >= 0 ? "up-good" : "down-bad"}">${d >= 0 ? "▲" : "▼"} ${pct(Math.abs(d))} pts</span> vs this time yesterday`);
+  setHTML("k-svc", `${s.length} <small>/ ${s.length + 10}</small>`);
+  setText("k-late", late.length);
+  setText("k-late-d", `${sev.length} of them 10+ min late`);
+  setText("k-riders", int(riders));
+  const alerts = 2 + (apiBad ? 1 : 0) + (bunched ? 1 : 0);
+  setText("k-alerts", alerts);
+  setHTML("k-alerts-d", `<span class="ic-crit" aria-hidden="true">✕</span> 1 critical · ${alerts - 1} warning`);
+
+  const counts = d3.rollup(ROUTES.flatMap(r => r.buses), v => v.length, busState);
+  setHTML("fleet-key", ["ok", "late", "sev", "oos"].map(k => `<span><i class="sq-${k}"></i>${STATE_LABEL[k]} <b>${counts.get(k) || 0}</b></span>`).join(""));
+}
+
+/* ================= Panels ================= */
+panel("p-trend", (root, w, h) => lineChart(root, w, h, {
+  label: `Line chart: on-time performance today, now ${pct(otp.at(-1).v)}% against a 90% target, with yesterday for comparison.`,
+  series: [{ values: yest, cls: "ghost" }, { values: otp, cls: "line" }],
+  xDomain: [day(5), day(23)], yDomain: [75, 100], yTicks: [75, 80, 85, 90, 95, 100], yFmt: d => d + "%",
+  xFmt: hm, target: { v: TARGET, label: "Target" }, mark: { x: now, label: "Now" },
+  endFmt: v => pct(v) + "%",
+  tip: d => `${hm(d.t)}<br><b>${pct(d.v)}%</b> on time · yesterday ${pct(yestAt(d.t))}%`,
+}), () => [["Time", "Today", "Yesterday"], otp.slice().reverse().map(d => [hm(d.t), pct(d.v) + "%", pct(yestAt(d.t)) + "%"])]);
+
+panel("p-fleet", (root, w, h) => {
+  const n = ROUTES.length, row = Math.min(24, h / n);
+  const labelW = w > 420 ? 100 : 26, valW = 42;
+  const maxN = d3.max(ROUTES, r => r.buses.length);
+  const sq = Math.max(4, Math.min(row - 4, (w - labelW - valW - 6) / maxN - 2));
+  const svg = root.append("svg").attr("width", w).attr("height", n * row).attr("role", "img")
+    .attr("aria-label", "Fleet grid: one square per bus, grouped by route, shaded by how late it is.");
+  const g = svg.selectAll("g").data(ROUTES).join("g").attr("transform", (d, i) => `translate(0,${i * row})`);
+  g.append("text").attr("y", row / 2 + 4).attr("class", r => routeOTP(r) < TARGET ? "strong" : "ink")
+    .text(r => labelW > 40 ? `${r.id} ${r.name}` : r.id);
+  g.selectAll("rect").data(r => r.buses.map(b => ({ b, r }))).join("rect")
+    .attr("class", d => "sq-" + busState(d.b)).attr("rx", 1.5)
+    .attr("x", (d, i) => labelW + i * (sq + 2) + .5).attr("y", (row - sq) / 2 + .5).attr("width", sq - 1).attr("height", sq - 1)
+    .on("pointermove", (e, d) => showTip(e, `Bus ${d.b.id} · Route ${d.r.id} ${d.r.name}<br><b>${STATE_LABEL[busState(d.b)]}</b>${d.b.oos ? "" : ` · ${d.b.delay >= 0 ? "+" : "−"}${pct(Math.abs(d.b.delay))} min`}`))
+    .on("pointerleave", hideTip);
+  g.append("text").attr("x", w).attr("y", row / 2 + 4).attr("text-anchor", "end")
+    .attr("class", r => routeOTP(r) < TARGET ? "strong" : "").text(r => Math.round(routeOTP(r)) + "%");
+}, () => [["Route", "In service", "Late", "10+ min", "On time"], ROUTES.map(r => {
+  const s = r.buses.filter(b => !b.oos);
+  return [`${r.id} ${r.name}`, s.length, s.filter(b => b.delay > 5).length, s.filter(b => b.delay > 10).length, pct(routeOTP(r)) + "%"];
+})]);
+
+panel("p-api", (root, w, h) => lineChart(root, w, h, {
+  label: `Line chart: arrivals API latency, p95 now ${Math.round(api.at(-1).v)} ms against a 1 second objective.`,
+  series: [{ values: api.map(d => ({ t: d.t, v: d.p50 })), cls: "line-muted" }, { values: api, cls: "line" }],
+  xDomain: [api[0].t, api.at(-1).t], yDomain: [0, 2000], yTicks: [0, 500, 1000, 1500, 2000],
+  yFmt: d => d ? d / 1000 + "s" : "0", xFmt: hm, target: { v: 1000, label: "SLO" }, m: { l: 30, r: 34 },
+  tip: d => `${hms(d.t)}<br>p95 <b>${Math.round(d.v)} ms</b> · p50 ${Math.round(d.p50)} ms`,
+}), () => [["Time", "p50", "p95"], api.slice(-60).reverse().map(d => [hms(d.t), Math.round(d.p50) + " ms", Math.round(d.v) + " ms"])]);
+
+panel("p-line", (root, w, h) => {
+  const x = d3.scaleLinear([0, RUN], [14, w - 14]), yl = Math.round(h * .52);
+  const svg = root.append("svg").attr("width", w).attr("height", h).attr("role", "img")
+    .attr("aria-label", "Route 7 schematic: live bus positions along the line, with the signal-priority outage stretch marked.");
+  svg.append("rect").attr("class", "crit-band").attr("x", x(OUTAGE[0])).attr("width", x(OUTAGE[1]) - x(OUTAGE[0])).attr("y", 0).attr("height", yl + 36).attr("rx", 4);
+  svg.append("text").attr("class", "ink").attr("x", x(OUTAGE[0]) + 6).attr("y", 15)
+    .html(`<tspan class="crit-glyph">✕</tspan> Signal priority offline`);
+  svg.append("line").attr("class", "track").attr("x1", x(0)).attr("x2", x(RUN)).attr("y1", yl).attr("y2", yl);
+  svg.selectAll("circle.stop").data(STOPS).join("circle").attr("class", "stop").attr("r", 4).attr("cx", d => x(d[1])).attr("cy", yl)
+    .on("pointermove", (e, d) => showTip(e, `<b>${d[0]}</b><br>${d[1]} min from depot`)).on("pointerleave", hideTip);
+  svg.append("text").attr("x", x(0)).attr("y", h - 6).text("Mill St Depot");
+  svg.append("text").attr("x", x(0)).attr("y", yl + 46).text("Numbers under the line: minutes between buses. Bold = under 4 or over 15.");
+  svg.append("text").attr("x", x(RUN)).attr("y", h - 6).attr("text-anchor", "end").text("Harbor Terminal");
+
+  const gaps = gapsR7(), bunchedIds = new Set();
+  gaps.forEach(g => {
+    if (g.wraps) return;
+    const bad = g.gap < 4 || g.gap > 15;
+    svg.append("text").attr("x", x(g.b.pos + g.gap / 2)).attr("y", yl + 24).attr("text-anchor", "middle")
+      .attr("class", bad ? "strong" : "").text(pct(g.gap));
+    if (g.gap < 4) {
+      bunchedIds.add(g.b.id); bunchedIds.add(g.ahead.id);
+      const y0 = yl - 22, x0 = x(g.b.pos), x1 = x(g.ahead.pos);
+      svg.append("path").attr("class", "bracket").attr("d", `M${x0},${y0 + 6}V${y0}H${x1}V${y0 + 6}`);
+      svg.append("text").attr("class", "strong").attr("x", (x0 + x1) / 2).attr("y", y0 - 6).attr("text-anchor", "middle")
+        .text(`${g.b.id.slice(2)} + ${g.ahead.id.slice(2)} bunched`);
+    }
+  });
+  const sorted = r7.slice().sort((a, b) => a.pos - b.pos);
+  svg.selectAll("text.busid").data(sorted.filter(d => !bunchedIds.has(d.id))).join("text").attr("class", "busid ink")
+    .attr("text-anchor", "middle").attr("x", d => x(d.pos)).attr("y", yl - 13).text(d => d.id.slice(2));
+  svg.selectAll("circle.bus").data(sorted).join("circle").attr("class", d => "bus" + (bunchedIds.has(d.id) ? " bunched" : ""))
+    .attr("r", 7).attr("cx", d => x(d.pos)).attr("cy", yl)
+    .on("pointermove", (e, d) => { const g = gaps.find(g => g.b.id === d.id); showTip(e, `Bus <b>${d.id}</b> near ${nearestStop(d.pos)}<br>${g.wraps ? "Lead bus on this run" : `${pct(g.gap)} min behind ${g.ahead.id}`}`); })
+    .on("pointerleave", hideTip);
+}, () => [["Bus", "Near stop", "Gap to bus ahead"], gapsR7().map(g => [g.b.id, nearestStop(g.b.pos), g.wraps ? "—" : pct(g.gap) + " min"])]);
+
+panel("p-causes", (root, w, h) => {
+  const total = d3.sum(causes, c => c.min);
+  barList(root, w, h, causes.map((c, i) => ({
+    label: c.name, value: c.min, text: `${int(Math.round(c.min))} min`, share: c.min / total,
+    cls: i ? "bar-ok" : "bar-hot", labelCls: i ? "ink" : "strong",
+  })), { label: "Bar chart: late minutes by cause today; the signal priority outage leads.", labelW: Math.min(150, w * .45), valW: 70,
+    tip: d => `${d.label}<br><b>${d.text}</b> · ${Math.round(d.share * 100)}% of late minutes` });
+}, () => { const total = d3.sum(causes, c => c.min); return [["Cause", "Minutes", "Share"], causes.map(c => [c.name, int(Math.round(c.min)), Math.round(c.min / total * 100) + "%"])]; });
+
+panel("p-log", (root, w, h) => logList(root, events, h));
+
+updateChrome();
+live(1000, tick);
+});
+</script>
+</body>
+</html>

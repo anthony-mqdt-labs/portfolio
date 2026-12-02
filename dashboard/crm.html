@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Revenue console · Larkspur Software (concept)</title>
+<link rel="icon" href="../favicon.svg">
+<!-- d3 7.9.0 vendored; see index.html for provenance. -->
+<script src="vendor/d3-7.9.0.min.js" defer></script>
+<script src="dash.js" defer></script>
+<link rel="stylesheet" href="dash.css">
+<style>
+#p-burn   { grid-column: 1 / 6;  grid-row: 1; }
+#p-stage  { grid-column: 6 / 9;  grid-row: 1; }
+#p-log    { grid-column: 9 / 13; grid-row: 1; }
+#p-deals  { grid-column: 1 / 7;  grid-row: 2; }
+#p-reps   { grid-column: 7 / 10; grid-row: 2; }
+#p-leads  { grid-column: 10 / 13; grid-row: 2; }
+@media (orientation: portrait) and (min-width: 700px) {
+  #p-burn { grid-column: 1 / 3; grid-row: 1; }
+  #p-stage { grid-column: 1; grid-row: 2; } #p-log { grid-column: 2; grid-row: 2; }
+  #p-deals { grid-column: 1 / 3; grid-row: 3; }
+  #p-reps { grid-column: 1; grid-row: 4; } #p-leads { grid-column: 2; grid-row: 4; }
+}
+#p-deals .body { overflow: auto; }
+.deals td, .deals th { padding: 5px 6px; }
+.deals td:first-child { max-width: 0; width: 34%; overflow: hidden; text-overflow: ellipsis; }
+.deals .flag { font-weight: 600; color: var(--ink); }
+.deals .flag::before { content: "▲ "; color: var(--st-warn); }
+.deals tr.risk td:first-child { font-weight: 600; }
+.deals tr.fresh { animation: fresh 1.6s ease-out; }
+</style>
+</head>
+<body>
+<div class="console">
+  <header class="bar">
+    <h1>Revenue console</h1>
+    <span class="crumbs"><a href="../index.html">← Portfolio</a> · Larkspur Software · Q4 2026 sales · <a href="index.html">Transit console →</a></span>
+    <span class="spacer"></span>
+    <span class="live"><span class="pulse" aria-hidden="true"></span><span id="live-label">Live</span></span>
+    <span class="clock"><span id="clock">10:24:00</span> <small>Thu Dec 3</small></span>
+    <button class="btn" id="pause" aria-pressed="false">Pause</button>
+  </header>
+
+  <div class="situation" id="situation"></div>
+
+  <ul class="rail" aria-label="Integration status">
+    <li id="st-enrich"></li><li id="st-mail"></li><li id="st-cal"></li>
+    <li id="st-dial"></li><li id="st-bill"></li><li id="st-forms"></li>
+  </ul>
+
+  <section class="kpis" aria-label="Key figures">
+    <div class="kpi"><div class="k-label">Closed won, quarter to date</div><div class="k-value" id="k-won"></div><div class="k-delta" id="k-won-d"></div></div>
+    <div class="kpi"><div class="k-label">Gap to quota</div><div class="k-value" id="k-gap"></div><div class="k-delta">28 days left in Q4</div></div>
+    <div class="kpi"><div class="k-label">Forecast (commit)</div><div class="k-value" id="k-commit"></div><div class="k-delta" id="k-commit-d"></div></div>
+    <div class="kpi"><div class="k-label">Late-stage pipeline</div><div class="k-value" id="k-late"></div><div class="k-delta" id="k-late-d"></div></div>
+    <div class="kpi"><div class="k-label">Win rate, last 90 days</div><div class="k-value">27.4%</div><div class="k-delta"><span class="up-good">▲ 1.8 pts</span> vs prior 90 days</div></div>
+  </section>
+
+  <main class="panels">
+    <section class="panel" id="p-burn">
+      <header><h2>Progress to quota</h2><span class="meta">closed won, cumulative · Q4</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="key"><span><i class="line" style="background:var(--accent)"></i>Closed won</span><span><i class="line" style="background:repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 8px)"></i>Forecast to quarter end</span><span><i class="line" style="background:var(--muted)"></i>Even pace to quota</span></div>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-stage">
+      <header><h2>Open pipeline by stage</h2><span class="meta">by value</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-log">
+      <header><h2>Activity</h2><span class="meta">newest first</span></header>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-deals">
+      <header><h2>Late-stage deals</h2><span class="meta">▲ = over 21 days in stage, or 7 days without contact</span></header>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-reps">
+      <header><h2>Rep attainment</h2><span class="meta">% of quota</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="key"><span><i style="background:var(--accent)"></i>Behind pace</span><span><i style="background:var(--muted)"></i>On pace</span></div>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-leads">
+      <header><h2>Inbound leads</h2><span class="meta">per hour</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="key"><span><i class="line" style="background:var(--accent)"></i>Today</span><span><i class="line" style="background:var(--muted)"></i>Last Thursday</span></div>
+      <div class="body"></div>
+    </section>
+  </main>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+/* ================= Data + simulation (synthetic, seeded) ================= */
+const R = rng(41);
+let now = new Date(2026, 11, 3, 10, 24, 0);
+const Q_START = new Date(2026, 9, 1), Q_END = new Date(2026, 11, 31);
+const QUOTA = 1.8e6, COMMIT = 1.71e6;
+const DAY = 864e5, PACE = (now - Q_START) / (Q_END - Q_START);
+const usd = d3.format("$,.0f");
+const money = v => v >= 1e6 ? "$" + d3.format(".2f")(v / 1e6) + "M" : "$" + Math.round(v / 1e3) + "k";
+const shortDate = d3.timeFormat("%b %-d");
+
+// Reps: quarterly quota $225k each. Attainment sums to the team's closed-won figure.
+const reps = [["Maya R.", 288], ["Dev P.", 241], ["Jonah K.", 205], ["Priya S.", 192], ["Sam O.", 171], ["Alex M.", 138], ["Lena F.", 112], ["Rita G.", 73]]
+  .map(([name, k]) => ({ name, won: k * 1000, quota: 225000 }));
+const closedWon = () => d3.sum(reps, r => r.won);
+
+// Daily cumulative closed-won since Oct 1: lumpy deals, quiet weekends, scaled to land on today's total.
+const burn = (() => {
+  const days = d3.timeDay.range(Q_START, d3.timeDay.ceil(now));
+  const raw = days.map(d => (d.getDay() % 6 === 0 ? .15 : 1) * (R() < .35 ? R() * 3 : R() * .6));
+  const k = closedWon() / d3.sum(raw);
+  let c = 0;
+  return days.map((t, i) => ({ t, v: (c += raw[i] * k) }));
+})();
+burn.at(-1).t = new Date(now);
+
+// Open pipeline by stage.
+const stages = [["Prospecting", 1240e3, 61], ["Qualified", 890e3, 34], ["Demo", 640e3, 22], ["Proposal", 520e3, 14], ["Legal & procurement", 612e3, 9]]
+  .map(([name, v, n]) => ({ name, v, n }));
+const stageOf = name => stages.find(s => s.name.startsWith(name));
+
+// Late-stage deals. touch = days since last contact; inStage = days in current stage.
+const deals = [
+  ["Halvard Logistics", 182000, "Legal", 26, 9, "Lena F."], ["Pinecrest Dental Group", 146000, "Legal", 23, 4, "Alex M."],
+  ["Copperleaf Clinics", 112000, "Legal", 11, 2, "Jonah K."], ["Tamsin Health", 124000, "Proposal", 9, 1, "Maya R."],
+  ["Kestrel Air Charter", 98000, "Proposal", 17, 6, "Sam O."], ["Orbel Foods", 82000, "Legal", 22, 12, "Rita G."],
+  ["Bramble & Co. Architects", 64000, "Legal", 8, 2, "Dev P."], ["Quayside Marine", 57000, "Proposal", 4, 0, "Priya S."],
+  ["Fenwick Lumber", 52000, "Demo", 12, 3, "Jonah K."], ["Larchmont Schools", 48000, "Proposal", 19, 11, "Rita G."],
+  ["Saltmarsh Brewing", 36000, "Demo", 5, 1, "Alex M."], ["Wren Valley Co-op", 31000, "Demo", 15, 5, "Priya S."],
+].map(([acct, amt, stage, inStage, touch, owner]) => ({ acct, amt, stage, inStage, touch, owner, fresh: false }));
+const stalled = d => d.inStage > 21, quiet = d => d.touch > 7, atRisk = d => stalled(d) || quiet(d);
+const STAGE_LONG = { Demo: "Demo", Proposal: "Proposal", Legal: "Legal & procurement" };
+
+// Inbound leads per hour, 06:00–22:00. Last Thursday is the full-day comparison.
+const leadCurve = h => Math.max(0, 14 * Math.exp(-((h - 11) ** 2) / 8) + 9 * Math.exp(-((h - 15) ** 2) / 6) + 2);
+const day = h => new Date(2026, 11, 3, h);
+const lastWeek = d3.range(6, 23).map(h => ({ t: day(h), v: Math.round(leadCurve(h) * (.85 + R() * .3)) }));
+const leads = d3.range(6, 11).map(h => ({ t: day(h), v: h < 10 ? Math.round(leadCurve(h) * 1.12 * (.85 + R() * .3)) : 0 }));
+leads.at(-1).v = Math.round(leadCurve(10) * 1.12 * .4);   // 24 minutes into the 10:00 hour
+
+let enrichOK = false;
+const events = [
+  [10, 22, 41, "info", "Dev P. booked a meeting with Bramble & Co. Architects"],
+  [10, 19, 5, "warn", "Enrichment API rate-limited (429); retrying in 60 s"],
+  [10, 12, 33, "ok", "Closed won · Fairhaven Veterinary · $41,000 (Maya R.)"],
+  [9, 58, 2, "info", "Lead routed: demo request from Sunvale Tiles → Jonah K."],
+  [9, 41, 17, "warn", "Halvard Logistics: 26 days in Legal & procurement"],
+  [9, 30, 0, "info", "Forecast call: commit held at $1.71M"],
+  [8, 55, 48, "info", "Priya S. sent a proposal to Quayside Marine"],
+].map(([h, m, s, level, msg]) => ({ t: new Date(2026, 11, 3, h, m, s), level, msg, fresh: false }));
+const pushEvent = (level, msg) => { events.unshift({ t: new Date(now), level, msg, fresh: true }); if (events.length > 80) events.length = 80; };
+
+/* ================= One tick = one second ================= */
+const pick = a => a[Math.floor(R() * a.length)];
+const ACTS = [["logged a call with", .4], ["emailed", .35], ["booked a meeting with", .15], ["added a note on", .1]];
+const LEAD_SOURCES = ["demo request", "pricing page form", "webinar signup", "partner referral"];
+const LEAD_COS = ["Sunvale Tiles", "Ostrander Dairy", "Beacon Hill Pediatrics", "Greyling Freight", "Marrow & Vine", "Tidewell Credit Union"];
+
+function tick() {
+  now = new Date(+now + 1000);
+
+  // Rep activity on a deal: resets its last-contact clock, and can clear a "quiet" risk flag.
+  if (R() < .12) {
+    const d = pick(deals), r = R(); let acc = 0;
+    const act = ACTS.find(([, p]) => (acc += p) >= r)[0];
+    const wasQuiet = quiet(d);
+    d.touch = 0; d.fresh = true;
+    pushEvent("info", `${d.owner} ${act} ${d.acct}`);
+    if (wasQuiet && !atRisk(d)) pushEvent("ok", `${d.acct}: back in contact, risk cleared`);
+  }
+  // A deal advances a stage.
+  if (R() < .012) {
+    const d = pick(deals.filter(d => d.stage !== "Legal"));
+    if (d) {
+      const from = STAGE_LONG[d.stage], to = d.stage === "Demo" ? "Proposal" : "Legal";
+      stageOf(from).v -= d.amt; stageOf(from).n--; stageOf(STAGE_LONG[to]).v += d.amt; stageOf(STAGE_LONG[to]).n++;
+      d.stage = to; d.inStage = 0; d.touch = 0; d.fresh = true;
+      pushEvent("info", `${d.acct} moved to ${STAGE_LONG[to]} (${money(d.amt)})`);
+    }
+  }
+  // A deal closes. Stalled deals don't close themselves; that's the point of flagging them.
+  if (R() < .006) {
+    const cands = deals.filter(d => d.stage !== "Demo" && !stalled(d));
+    if (cands.length) {
+      const d = pick(cands), rep = reps.find(r => r.name === d.owner), s = stageOf(STAGE_LONG[d.stage]);
+      rep.won += d.amt; s.v -= d.amt; s.n--;
+      deals.splice(deals.indexOf(d), 1);
+      burn.at(-1).v = closedWon();
+      pushEvent("ok", `Closed won · ${d.acct} · ${usd(d.amt)} (${d.owner})`);
+    }
+  }
+  // Inbound leads.
+  if (R() < leadCurve(10.4) / 3600 * 1.12 * 6) {
+    leads.at(-1).v++;
+    if (R() < .35) pushEvent("info", `Lead routed: ${pick(LEAD_SOURCES)} from ${pick(LEAD_COS)} → ${pick(reps).name}`);
+  }
+  // The enrichment integration recovers, then occasionally trips its rate limit again.
+  if (!enrichOK && R() < .02) { enrichOK = true; pushEvent("ok", "Enrichment API recovered; 214 queued records enriched"); }
+  else if (enrichOK && R() < .004) { enrichOK = false; pushEvent("warn", "Enrichment API rate-limited (429); retrying in 60 s"); }
+
+  burn.at(-1).t = new Date(now);
+  updateChrome();
+}
+
+/* ================= Chrome ================= */
+function updateChrome() {
+  const won = closedWon(), gap = Math.max(0, QUOTA - won), short = QUOTA - COMMIT;
+  const late = stageOf("Proposal").v + stageOf("Legal").v;
+  const stuck = deals.filter(d => d.stage === "Legal" && stalled(d));
+  setText("clock", hms(now));
+
+  document.getElementById("situation").dataset.level = "warn";
+  setHTML("situation", `<span class="sev"><span class="ic-warn" aria-hidden="true">▲</span>At risk</span>` +
+    `<span class="msg"><b>The Q4 forecast is ${money(short)} short of quota with 28 days left.</b> ` +
+    (stuck.length ? `${stuck.length} deal${stuck.length > 1 ? "s" : ""} worth ${money(d3.sum(stuck, d => d.amt))} ${stuck.length > 1 ? "have" : "has"} sat in Legal for over three weeks.` : "No deals are stalled in Legal.") +
+    `</span>`);
+
+  setHTML("st-enrich", chip(enrichOK ? "ok" : "warn", "Enrichment API", enrichOK ? "OK" : "Rate-limited"));
+  setHTML("st-mail", chip("ok", "Email sync", "OK"));
+  setHTML("st-cal", chip("ok", "Calendar sync", "OK"));
+  setHTML("st-dial", chip("ok", "Dialer", "OK"));
+  setHTML("st-bill", chip("ok", "Billing sync", "4 min ago"));
+  setHTML("st-forms", chip("ok", "Web forms", "OK"));
+
+  setText("k-won", money(won));
+  setText("k-won-d", `${pct(100 * won / QUOTA)}% of ${money(QUOTA)} quota`);
+  setText("k-gap", money(gap));
+  setText("k-commit", money(COMMIT));
+  setHTML("k-commit-d", `<span class="down-bad">▼ ${money(short)}</span> short of quota`);
+  setText("k-late", money(late));
+  setText("k-late-d", `${d3.format(".1f")(late / Math.max(1, gap))}× the gap · Proposal + Legal`);
+}
+
+/* ================= Panels ================= */
+panel("p-burn", (root, w, h) => {
+  const won = closedWon();
+  lineChart(root, w, h, {
+    label: `Burn-up chart: closed won this quarter is ${money(won)} against a ${money(QUOTA)} quota; forecast to quarter end is ${money(COMMIT)}.`,
+    series: [
+      { values: [{ t: Q_START, v: 0 }, { t: Q_END, v: QUOTA }], cls: "ghost" },
+      { values: [{ t: now, v: won }, { t: Q_END, v: COMMIT }], cls: "proj" },
+      { values: burn, cls: "line" },
+    ],
+    xDomain: [Q_START, Q_END], xTicks: [Q_START, new Date(2026, 10, 1), new Date(2026, 11, 1), Q_END], xFmt: shortDate,
+    yDomain: [0, 2e6], yTicks: [0, .5e6, 1e6, 1.5e6, 2e6], yFmt: v => v ? "$" + v / 1e6 + "M" : "0",
+    target: { v: QUOTA, label: "Quota" }, mark: { x: now, label: "Today", anchor: "end" }, m: { r: 52, l: 48 },
+    // Actual sits above-left of its dot (the line arrives from below-left); forecast sits under its dashed line.
+    extra: (svg, x, y) => {
+      svg.append("text").attr("class", "strong").attr("x", x(now) - 8).attr("y", y(won) - 10).attr("text-anchor", "end").text(money(won));
+      svg.append("text").attr("class", "ink").attr("x", x(Q_END)).attr("y", y(COMMIT) + 18).attr("text-anchor", "end").text(`Forecast ${money(COMMIT)}`);
+    },
+    tip: d => `${shortDate(d.t)}<br><b>${money(d.v)}</b> closed won · even pace ${money(QUOTA * (d.t - Q_START) / (Q_END - Q_START))}`,
+  });
+}, () => [["Day", "Closed won (cumulative)", "Even pace"], burn.slice().reverse().map(d => [shortDate(d.t), usd(d.v), usd(QUOTA * (d.t - Q_START) / (Q_END - Q_START))])]);
+
+panel("p-stage", (root, w, h) => barList(root, w, h, stages.map(s => ({
+  label: s.name, value: s.v, text: `${money(s.v)} · ${s.n}`, n: s.n,
+  cls: s.name.startsWith("Legal") ? "bar-hot" : "bar-ok", labelCls: s.name.startsWith("Legal") ? "strong" : "ink",
+})), { label: "Bar chart: open pipeline value by stage. Legal and procurement is highlighted because deals are stalling there.",
+  tip: d => `${d.label}<br><b>${usd(d.value)}</b> across ${d.n} deals` }),
+() => [["Stage", "Value", "Deals"], stages.map(s => [s.name, usd(s.v), s.n])]);
+
+panel("p-log", (root, w, h) => logList(root, events, h));
+
+panel("p-deals", (root) => {
+  const rows = deals.slice().sort((a, b) => (atRisk(b) - atRisk(a)) || (b.amt - a.amt));
+  const t = root.append("table").attr("class", "deals").attr("aria-label", "Late-stage deals, at-risk deals first");
+  t.append("thead").append("tr").selectAll("th").data(["Account", "Amount", "Stage", "In stage", "Last contact", "Owner"])
+    .join("th").attr("class", (d, i) => i && i !== 2 && i !== 5 ? "num" : "").text(d => d);
+  const tr = t.append("tbody").selectAll("tr").data(rows).join("tr").attr("class", d => (atRisk(d) ? "risk " : "") + (d.fresh ? "fresh" : ""));
+  tr.append("td").attr("title", d => d.acct).text(d => d.acct);
+  tr.append("td").attr("class", "num").text(d => usd(d.amt));
+  tr.append("td").text(d => d.stage);
+  tr.append("td").attr("class", d => "num" + (stalled(d) ? " flag" : "")).text(d => d.inStage + "d");
+  tr.append("td").attr("class", d => "num" + (quiet(d) ? " flag" : "")).text(d => d.touch ? d.touch + "d ago" : "today");
+  tr.append("td").text(d => d.owner);
+  deals.forEach(d => (d.fresh = false));
+});
+
+panel("p-reps", (root, w, h) => {
+  const n = reps.length, row = Math.min(30, (h - 18) / n), labelW = Math.min(70, w * .28), valW = 40;
+  const x = d3.scaleLinear([0, 1.3], [labelW, w - valW]);
+  const svg = root.append("svg").attr("width", w).attr("height", n * row + 18).attr("role", "img")
+    .attr("aria-label", `Bar chart: each rep's closed won as a share of quota. Reps below the ${Math.round(PACE * 100)}% pace line are highlighted.`);
+  const rows = reps.slice().sort((a, b) => b.won / b.quota - a.won / a.quota);
+  const g = svg.selectAll("g").data(rows).join("g").attr("transform", (d, i) => `translate(0,${i * row})`)
+    .on("pointermove", (e, d) => showTip(e, `${d.name}<br><b>${usd(d.won)}</b> of ${usd(d.quota)} · ${Math.round(100 * d.won / d.quota)}% of quota`))
+    .on("pointerleave", hideTip);
+  const behind = d => d.won / d.quota < PACE;
+  g.append("rect").attr("class", "row-hit").attr("width", w).attr("height", row);
+  g.append("text").attr("y", row / 2 + 4).attr("class", d => behind(d) ? "strong" : "ink").text(d => d.name);
+  g.append("rect").attr("class", d => behind(d) ? "bar-hot" : "bar-ok").attr("x", x(0)).attr("y", row / 2 - 5).attr("height", 10).attr("rx", 2)
+    .attr("width", d => x(Math.min(1.3, d.won / d.quota)) - x(0));
+  g.append("text").attr("x", w).attr("y", row / 2 + 4).attr("text-anchor", "end").attr("class", d => behind(d) ? "strong" : "")
+    .text(d => Math.round(100 * d.won / d.quota) + "%");
+  [[PACE, `Pace ${Math.round(PACE * 100)}%`, "end"], [1, "Quota", "start"]].forEach(([v, label, anchor]) => {
+    svg.append("line").attr("class", "target").attr("x1", x(v)).attr("x2", x(v)).attr("y1", 0).attr("y2", n * row);
+    svg.append("text").attr("x", x(v) + (anchor === "end" ? -3 : 3)).attr("y", n * row + 14).attr("text-anchor", anchor).text(label);
+  });
+}, () => [["Rep", "Closed won", "Quota", "Attainment"], reps.map(r => [r.name, usd(r.won), usd(r.quota), Math.round(100 * r.won / r.quota) + "%"])]);
+
+// The current hour is partial: plot it as a projected hourly rate so the line doesn't dip.
+const leadsRate = () => {
+  const frac = (now - leads.at(-1).t) / 36e5;
+  return [...leads.slice(0, -1), { t: leads.at(-1).t, v: leads.at(-1).v / Math.max(frac, .25), partial: true }];
+};
+panel("p-leads", (root, w, h) => lineChart(root, w, h, {
+  label: "Line chart: inbound leads per hour today versus the same day last week.",
+  series: [{ values: lastWeek, cls: "ghost" }, { values: leadsRate(), cls: "line" }],
+  xDomain: [day(6), day(22)], xTicks: [day(8), day(12), day(16), day(20)], xFmt: hm,
+  yDomain: [0, 25], yTicks: [0, 10, 20], yFmt: d => d, m: { l: 26, r: 30 },
+  endFmt: v => Math.round(v), mark: { x: now, label: "Now" },
+  tip: d => `${hm(d.t)}${d.partial ? " (in progress, projected)" : ""}<br><b>${Math.round(d.v)}</b> leads / hour · last week ${lastWeek.find(l => +l.t === +d.t)?.v ?? "—"}`,
+}), () => [["Hour", "Today", "Last week"], leads.map((d, i) => [hm(d.t), d.v + (i === leads.length - 1 ? " (so far)" : ""), lastWeek.find(l => +l.t === +d.t)?.v ?? "—"]).reverse()]);
+
+updateChrome();
+live(1000, tick);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Business console · Low Heat newsletter (concept)</title>
+<link rel="icon" href="../favicon.svg">
+<!-- d3 7.9.0 vendored; see index.html for provenance. -->
+<script src="vendor/d3-7.9.0.min.js" defer></script>
+<script src="dash.js" defer></script>
+<link rel="stylesheet" href="dash.css">
+<style>
+#p-opens  { grid-column: 1 / 6;  grid-row: 1; }
+#p-funnel { grid-column: 6 / 9;  grid-row: 1; }
+#p-log    { grid-column: 9 / 13; grid-row: 1; }
+#p-mrr    { grid-column: 1 / 5;  grid-row: 2; }
+#p-move   { grid-column: 5 / 9;  grid-row: 2; }
+#p-cohort { grid-column: 9 / 13; grid-row: 2; }
+@media (orientation: portrait) and (min-width: 700px) {
+  .panels { grid-template-rows: 1fr 1fr 1.15fr .85fr; }
+  #p-opens { grid-column: 1 / 3; grid-row: 1; }
+  #p-funnel { grid-column: 1; grid-row: 2; } #p-log { grid-column: 2; grid-row: 2; }
+  #p-mrr { grid-column: 1; grid-row: 3; } #p-move { grid-column: 2; grid-row: 3; }
+  #p-cohort { grid-column: 1 / 3; grid-row: 4; }
+}
+</style>
+</head>
+<body>
+<div class="console">
+  <header class="bar">
+    <h1>Business console</h1>
+    <span class="crumbs"><a href="../index.html">← Portfolio</a> · Low Heat, a paid cooking newsletter · <a href="crm.html">CRM console →</a></span>
+    <span class="spacer"></span>
+    <span class="live"><span class="pulse" aria-hidden="true"></span><span id="live-label">Live</span></span>
+    <span class="clock"><span id="clock">09:14:10</span> <small>Thu Dec 3</small></span>
+    <button class="btn" id="pause" aria-pressed="false">Pause</button>
+  </header>
+
+  <div class="situation" id="situation" data-level="info"></div>
+
+  <ul class="rail" aria-label="Subsystem status">
+    <li id="st-esp"></li><li id="st-hooks"></li><li id="st-pay"></li>
+    <li id="st-rep"></li><li id="st-site"></li><li id="st-form"></li>
+  </ul>
+
+  <section class="kpis" aria-label="Key figures">
+    <div class="kpi"><div class="k-label">Monthly recurring revenue</div><div class="k-value" id="k-mrr"></div><div class="k-delta" id="k-mrr-d"></div></div>
+    <div class="kpi"><div class="k-label">Paid subscribers</div><div class="k-value" id="k-paid"></div><div class="k-delta" id="k-paid-d"></div></div>
+    <div class="kpi"><div class="k-label">Delivered, this send</div><div class="k-value" id="k-deliv"></div><div class="k-delta" id="k-deliv-d"></div></div>
+    <div class="kpi"><div class="k-label">Open rate so far</div><div class="k-value" id="k-open"></div><div class="k-delta" id="k-open-d"></div></div>
+    <div class="kpi"><div class="k-label">New paid from this send</div><div class="k-value" id="k-conv"></div><div class="k-delta" id="k-conv-d"></div></div>
+  </section>
+
+  <main class="panels">
+    <section class="panel" id="p-opens">
+      <header><h2>Opens per minute</h2><span class="meta">this send vs the last one, aligned to send start</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="key"><span><i class="line" style="background:var(--accent)"></i>“Why your rice is gummy” (now)</span><span><i class="line" style="background:var(--muted)"></i>“A braise for every Sunday” (Nov 26)</span></div>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-funnel">
+      <header><h2>Send funnel</h2><span class="meta">% of the step before</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-log">
+      <header><h2>Event log</h2><span class="meta">newest first</span></header>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-mrr">
+      <header><h2>Monthly recurring revenue</h2><span class="meta">last 12 months</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-move">
+      <header><h2>Revenue gained and lost</h2><span class="meta">December so far</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="key"><span><i style="background:var(--accent)"></i>Gained</span><span><i style="background:var(--neg)"></i>Lost</span></div>
+      <div class="body"></div>
+    </section>
+    <section class="panel" id="p-cohort">
+      <header><h2>Retention by join month</h2><span class="meta">% still paying · darker is better</span><button class="tbtn" aria-pressed="false">Table</button></header>
+      <div class="body"></div>
+    </section>
+  </main>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+/* ================= Simulation (synthetic, seeded) ================= */
+const R = rng(23);
+const SEND_START = new Date(2026, 11, 3, 9, 0, 0);
+let now = new Date(SEND_START);
+const N = 44384, BATCHES = 48, BATCH = Math.ceil(N / BATCHES), BATCH_EVERY = 30;   // one batch to the ESP every 30 s
+const POST = "Why your rice is gummy (and how to stop)";
+const subId = () => "sub_" + Math.floor(R() * 0xffff).toString(16).padStart(4, "0");
+
+// The send, per second: hand-off → delivery (0.9% bounce) → opens drain an open pool → clicks → upgrades.
+const send = { handed: 0, delivered: 0, bounced: 0, opened: 0, clicked: 0, paid: 0, paidMRR: 0, unsubs: 0 };
+const opensPerMin = [{ t: new Date(SEND_START), v: 0 }];
+const events = [];
+const pushEvent = (level, msg, fresh = true) => { events.unshift({ t: new Date(now), level, msg, fresh }); if (events.length > 80) events.length = 80; };
+
+// December month-to-date revenue movement; live upgrades add to "New subscriptions".
+const movement = [["New subscriptions", 310], ["Monthly → annual", 40], ["Win-backs", 16], ["Cancellations", -184], ["Annual → monthly", -24]]
+  .map(([name, v]) => ({ name, v }));
+const NOV_MRR = 24180, NOV_PAID = 3184;
+let decPaidNet = 21;
+const mrrNow = () => NOV_MRR + d3.sum(movement, d => d.v);
+
+let hooksHealthy = false, espDone = false, elapsed = 0;
+
+function step(quiet) {
+  now = new Date(+now + 1000); elapsed++;
+  if (elapsed % BATCH_EVERY === 1 && send.handed < N) {
+    const n = Math.min(BATCH, N - send.handed); send.handed += n;
+    const b = Math.ceil(send.handed / BATCH);
+    if (b % 6 === 0 || b === BATCHES) pushEvent("info", `Batch ${b}/${BATCHES} handed to ESP (${int(n)})`, !quiet);
+  }
+  const queue = send.handed - send.delivered - send.bounced;
+  const k = Math.min(queue, 28 + R() * 8);
+  send.delivered += k * .991; send.bounced += k * .009;
+
+  const o = Math.max(0, send.delivered * .46 - send.opened) / 720 * (.8 + .4 * R());
+  send.opened += o;
+  const c = o * .13; send.clicked += c;
+  if (R() < c * .012) {
+    const annual = R() < .25, add = annual ? 80 / 12 : 8;
+    send.paid++; send.paidMRR += add; movement[0].v += add; decPaidNet++;
+    pushEvent("info", `New paid · ${subId()} · ${annual ? "annual $80" : "monthly $8"}`, !quiet);
+  }
+  if (R() < o * .0015) send.unsubs++;
+
+  const bucket = d3.timeMinute.floor(now);
+  if (+bucket > +opensPerMin.at(-1).t) opensPerMin.push({ t: bucket, v: 0 });
+  opensPerMin.at(-1).v += o;
+
+  if (!hooksHealthy && elapsed === 900) { hooksHealthy = true; pushEvent("ok", "Webhook invoice.paid delivered on retry 3", !quiet); }
+  if (!espDone && send.handed >= N && send.handed - send.delivered - send.bounced < 1) {
+    espDone = true; pushEvent("ok", `Send complete · ${int(Math.round(send.delivered))} delivered, ${int(Math.round(send.bounced))} bounced`, !quiet);
+  }
+}
+
+// The previous send, for comparison: same model, slightly smaller list, lower open rate. First hour, per minute.
+const ghost = (() => {
+  const G = rng(5), out = [], n = 43900; let handed = 0, del = 0, op = 0, acc = 0;
+  for (let s = 1; s <= 3600; s++) {
+    if (s % BATCH_EVERY === 1 && handed < n) handed += Math.min(BATCH, n - handed);
+    del += Math.min(handed - del, 28 + G() * 8);
+    const o = Math.max(0, del * .41 - op) / 720 * (.8 + .4 * G()); op += o; acc += o;
+    if (s % 60 === 0) { out.push({ t: new Date(+SEND_START + (s - 60) * 1000), v: acc, cum: op }); acc = 0; }
+  }
+  return out;
+})();
+const ghostCumAt = secs => ghost[Math.min(ghost.length - 1, Math.max(0, Math.floor(secs / 60) - 1))].cum;
+
+// History before the page opens: a couple of earlier events, then the first 14 min 10 s of the send replayed quietly.
+[[8, 58, 2, "info", `Send scheduled: “${POST}” → ${int(N)} recipients`],
+ [8, 59, 40, "warn", "Webhook invoice.paid → HTTP 502, retry 1 queued"]]
+  .forEach(([h, m, s, level, msg]) => events.unshift({ t: new Date(2026, 11, 3, h, m, s), level, msg, fresh: false }));
+pushEvent("info", `Send started · ${BATCHES} batches of ~${int(BATCH)}`, false);
+for (let i = 0; i < 850; i++) {
+  step(true);
+  if (elapsed === 221) pushEvent("warn", "Soft bounces elevated at outlook.com (2.1%), throttling", false);
+  if (elapsed === 430) pushEvent("warn", "Webhook invoice.paid → HTTP 502, retry 2 queued", false);
+  if (elapsed === 570) pushEvent("ok", "outlook.com throttle lifted; bounces back to 0.4%", false);
+}
+
+// Twelve months of MRR (month end) plus today's live figure.
+const MONTHLY = [14200, 15000, 15700, 16500, 17100, 17900, 18600, 19300, 19900, 21600, 22940, NOV_MRR];
+const mrrSeries = () => [
+  ...MONTHLY.map((v, i) => { const t = new Date(2025, 11 + i, 1); return { t, v, label: d3.timeFormat("%b %Y")(t) }; }),
+  { t: new Date(2026, 11, 3), v: mrrNow(), label: "Today (live)" },
+];
+const PRICE_CHANGE = new Date(2026, 8, 1);
+
+const cohorts = [
+  ["Jun", 388, [94.8, 90.7, 87.9, 85.6, 84.1, 83.0]],
+  ["Jul", 436, [95.1, 91.3, 88.2, 86.0, 84.9]],
+  ["Aug", 451, [94.6, 90.4, 87.4, 85.5]],
+  ["Sep", 502, [91.0, 86.2, 82.9]],
+  ["Oct", 538, [90.3, 85.4]],
+  ["Nov", 492, [89.8]],
+].map(([name, size, r]) => ({ name, size, r }));
+
+/* ================= Live tick + chrome ================= */
+function tick() { step(false); updateChrome(); }
+
+const usd = d3.format("$,.0f"), signed = v => (v >= 0 ? "+" : "−") + usd(Math.abs(v));
+function updateChrome() {
+  const delPct = 100 * send.delivered / N, openRate = send.delivered ? 100 * send.opened / send.delivered : 0;
+  const vsLast = 100 * (send.opened / ghostCumAt(elapsed) - 1);
+  setText("clock", hms(now));
+
+  document.getElementById("situation").dataset.level = espDone ? "ok" : "info";
+  setHTML("situation", (espDone
+    ? `<span class="sev"><span class="ic-ok" aria-hidden="true">✓</span>Sent</span>`
+    : `<span class="sev"><span class="ic-info" aria-hidden="true">●</span>Sending</span>`) +
+    `<span class="msg"><b>“Why your rice is gummy” is ${pct(delPct)}% delivered, and opens are running ${pct(Math.abs(vsLast))}% ${vsLast >= 0 ? "ahead of" : "behind"} the last send.</b> ` +
+    `${send.paid} reader${send.paid === 1 ? " has" : "s have"} upgraded to paid from it so far.</span>`);
+
+  setHTML("st-esp", chip(espDone ? "ok" : "info", "Email delivery", espDone ? "Idle" : `Sending ${Math.ceil(send.handed / BATCH)}/${BATCHES}`));
+  setHTML("st-hooks", chip(hooksHealthy ? "ok" : "warn", "Payment webhooks", hooksHealthy ? "OK" : "Retrying"));
+  setHTML("st-pay", chip("ok", "Payments", "OK"));
+  setHTML("st-rep", chip("ok", "Sender reputation", "High"));
+  setHTML("st-site", chip("ok", "Website", "99.98%"));
+  setHTML("st-form", chip("ok", "Signup form", "OK"));
+
+  setText("k-mrr", usd(mrrNow()));
+  setHTML("k-mrr-d", `<span class="up-good">▲ ${usd(send.paidMRR)}</span> today · ${signed(mrrNow() - NOV_MRR)} Dec`);
+  setText("k-paid", int(NOV_PAID + decPaidNet));
+  setHTML("k-paid-d", `<span class="up-good">▲ ${send.paid}</span> today · ${decPaidNet} net Dec`);
+  setHTML("k-deliv", `${pct(delPct)}% <small>${int(Math.round(send.delivered))}</small>`);
+  setText("k-deliv-d", `${pct(100 * send.bounced / Math.max(1, send.delivered + send.bounced))}% bounced · ${int(N)} recipients`);
+  setText("k-open", pct(openRate) + "%");
+  setHTML("k-open-d", `<span class="${vsLast >= 0 ? "up-good" : "down-bad"}">${vsLast >= 0 ? "▲" : "▼"} ${pct(Math.abs(vsLast))}%</span> vs last send`);
+  setText("k-conv", send.paid);
+  setText("k-conv-d", `+${usd(send.paidMRR)} MRR · ${send.unsubs} unsubscribed`);
+}
+
+/* ================= Panels ================= */
+// The current minute is partial: plot it as a projected per-minute rate, or the line "crashes" every minute.
+const opensRate = () => {
+  const secs = (now - opensPerMin.at(-1).t) / 1000 + 1, done = opensPerMin.slice(0, -1), cur = opensPerMin.at(-1);
+  return secs < 15 ? done : [...done, { t: cur.t, v: cur.v * 60 / secs, partial: true }];
+};
+panel("p-opens", (root, w, h) => {
+  const series = opensRate();
+  const max = Math.max(d3.max(ghost, d => d.v), d3.max(series, d => d.v));
+  lineChart(root, w, h, {
+    label: `Line chart: opens per minute since the send started, compared with the previous send.`,
+    series: [{ values: ghost, cls: "ghost" }, { values: series, cls: "line" }],
+    xDomain: [SEND_START, new Date(+SEND_START + 3600e3)], yDomain: [0, Math.ceil(max * 1.15 / 100) * 100],
+    yFmt: int, xFmt: hm, mark: { x: now, label: "Now" }, endFmt: v => int(Math.round(v)) + "/min",
+    tip: (d, i) => `${hm(d.t)}${d.partial ? " (in progress, projected)" : ""}<br><b>${int(Math.round(d.v))}</b> opens · last send ${int(Math.round(ghost[i]?.v ?? 0))}`,
+  });
+}, () => [["Minute", "Opens", "Last send"], opensPerMin.map((d, i) => [hm(d.t), int(Math.round(d.v)), int(Math.round(ghost[i]?.v ?? 0))]).reverse()]);
+
+const funnelRows = () => {
+  const s = [["Recipients", N], ["Handed to ESP", send.handed], ["Delivered", send.delivered], ["Opened", send.opened], ["Clicked", send.clicked], ["Upgraded to paid", send.paid]];
+  return s.map(([label, v], i) => ({ label, value: v, prev: i ? s[i - 1][1] : null,
+    text: int(Math.round(v)) + (i ? ` · ${d3.format(i === 5 ? ".1%" : ".0%")(s[i - 1][1] ? v / s[i - 1][1] : 0)}` : ""),
+    cls: i === 5 ? "bar-hot" : "bar-ok", labelCls: i === 5 ? "strong" : "ink" }));
+};
+panel("p-funnel", (root, w, h) => barList(root, w, h, funnelRows(), {
+  max: N, label: "Funnel for the current send: recipients, handed to the email provider, delivered, opened, clicked, upgraded to paid.",
+  tip: d => `${d.label}<br><b>${int(Math.round(d.value))}</b>${d.prev != null ? ` · ${d3.format(".1%")(d.prev ? d.value / d.prev : 0)} of the step before` : ""}`,
+}), () => [["Step", "Count", "Of step before"], funnelRows().map(d => [d.label, int(Math.round(d.value)), d.prev != null ? d3.format(".1%")(d.prev ? d.value / d.prev : 0) : "—"])]);
+
+panel("p-log", (root, w, h) => logList(root, events, h));
+
+panel("p-mrr", (root, w, h) => {
+  const s = mrrSeries();
+  lineChart(root, w, h, {
+    label: `Line chart: monthly recurring revenue rising from $14,200 to ${usd(mrrNow())} over twelve months, with a price change in September.`,
+    series: [{ values: s, cls: "line" }], xDomain: [s[0].t, s.at(-1).t], yDomain: [10000, 26000], yTicks: [10000, 15000, 20000, 25000],
+    yFmt: d => "$" + d / 1000 + "k", xFmt: d3.timeFormat("%b"), xTicks: [3, 6, 9, 12].map(mo => new Date(2026, mo - 1, 1)), mark: { x: PRICE_CHANGE, label: "Price $7 → $8", anchor: "end" },
+    endFmt: v => "$" + pct(v / 1000) + "k", m: { r: 50, l: 36 },
+    tip: (d, i) => `${d.label}<br><b>${usd(d.v)}</b>${i ? ` · ${d.v >= s[i - 1].v ? "+" : "−"}${pct(Math.abs(d.v / s[i - 1].v - 1) * 100)}% vs prior` : ""}`,
+  });
+}, () => [["Month", "MRR"], mrrSeries().reverse().map(d => [d.label, usd(d.v)])]);
+
+panel("p-move", (root, w, h) => {
+  const net = d3.sum(movement, d => d.v), n = movement.length;
+  const row = Math.min(44, (h - 30) / n), lim = d3.max(movement, d => Math.abs(d.v));
+  const x = d3.scaleLinear([-lim, lim], [0, w]);
+  const svg = root.append("svg").attr("width", w).attr("height", n * row + 30).attr("role", "img")
+    .attr("aria-label", `Bar chart: revenue gained and lost in December so far. Net change ${signed(net)}.`);
+  const g = svg.selectAll("g").data(movement).join("g").attr("transform", (d, i) => `translate(0,${i * row})`)
+    .on("pointermove", (e, d) => showTip(e, `${d.name}<br><b>${signed(d.v)}</b> monthly revenue, December so far`))
+    .on("pointerleave", hideTip);
+  g.append("rect").attr("class", "row-hit").attr("width", w).attr("height", row);
+  g.append("text").attr("class", "ink").attr("y", 13).text(d => d.name);
+  g.append("text").attr("x", w).attr("y", 13).attr("text-anchor", "end").text(d => signed(d.v));
+  g.append("rect").attr("class", d => d.v >= 0 ? "bar-hot" : "bar-neg").attr("y", 19).attr("height", 8).attr("rx", 2)
+    .attr("x", d => Math.min(x(0), x(d.v))).attr("width", d => Math.max(2, Math.abs(x(d.v) - x(0))));
+  svg.append("line").attr("class", "baseline").attr("x1", x(0)).attr("x2", x(0)).attr("y1", 16).attr("y2", n * row - 4);
+  const t = n * row + 2;
+  svg.append("line").attr("class", "gridline").attr("x1", 0).attr("x2", w).attr("y1", t).attr("y2", t);
+  svg.append("text").attr("class", "strong").attr("y", t + 20).text("Net change");
+  svg.append("text").attr("class", "strong").attr("x", w).attr("y", t + 20).attr("text-anchor", "end").text(signed(net));
+}, () => [["Movement", "Monthly revenue"], [...movement.map(d => [d.name, signed(d.v)]), ["Net change", signed(d3.sum(movement, d => d.v))]]]);
+
+panel("p-cohort", (root, w, h) => {
+  const MONTHS = 6, m = { t: 20, l: 74 };
+  const cw = (w - m.l) / MONTHS, ch = Math.min(36, (h - m.t - 4) / cohorts.length);
+  const op = d3.scaleLinear([80, 96], [.12, 1]).clamp(true);
+  const svg = root.append("svg").attr("width", w).attr("height", m.t + cohorts.length * ch + 4).attr("role", "img")
+    .attr("aria-label", "Cohort retention table: cohorts that joined after the September price change keep fewer subscribers after one month.");
+  svg.append("text").attr("y", 12).text("Joined");
+  svg.append("g").selectAll("text").data(d3.range(1, MONTHS + 1)).join("text")
+    .attr("x", i => m.l + (i - 1) * cw + cw / 2).attr("y", 12).attr("text-anchor", "middle").text(i => (cw < 46 ? "" : "Mo ") + i);
+  const g = svg.selectAll("g.cohort").data(cohorts).join("g").attr("class", "cohort").attr("transform", (d, i) => `translate(0,${m.t + i * ch})`);
+  g.append("text").attr("class", "ink").attr("y", ch / 2 + 4).text(d => d.name);
+  g.append("text").attr("x", 32).attr("y", ch / 2 + 4).text(d => d.size);
+  const cells = g.selectAll("g.cell").data(d => d.r.map((v, i) => ({ v, i, c: d }))).join("g").attr("class", "cell")
+    .attr("transform", d => `translate(${m.l + d.i * cw},0)`)
+    .on("pointermove", (e, d) => showTip(e, `${d.c.name} 2026 cohort (${d.c.size} joined)<br><b>${pct(d.v)}%</b> still paying after ${d.i + 1} month${d.i ? "s" : ""}`))
+    .on("pointerleave", hideTip);
+  cells.append("rect").attr("class", "heat").attr("x", 1).attr("y", 1).attr("width", cw - 2).attr("height", ch - 2).attr("rx", 2).attr("fill-opacity", d => op(d.v));
+  cells.append("text").attr("x", cw / 2).attr("y", ch / 2 + 4).attr("text-anchor", "middle")
+    .attr("class", d => "cell-label " + (op(d.v) > .55 ? "on-dark" : "on-light")).text(d => Math.round(d.v));
+  const split = m.t + cohorts.findIndex(d => d.name === "Sep") * ch;
+  svg.append("line").attr("class", "target").attr("x1", 0).attr("x2", w).attr("y1", split).attr("y2", split);
+  const room = w - (m.l + 3 * cw);
+  svg.append("text").attr("class", "ink").attr("x", w).attr("y", split + 15).attr("text-anchor", "end")
+    .text(room > 190 ? "↓ Joined after price change" : room > 120 ? "↓ After price change" : "↓ After $8");
+}, () => [["Cohort", "Joined", ...d3.range(1, 7).map(i => `Month ${i}`)],
+  cohorts.map(d => [d.name + " 2026", d.size, ...d3.range(6).map(i => d.r[i] == null ? "—" : pct(d.r[i]) + "%")])]);
+
+updateChrome();
+live(1000, tick);
+});
+</script>
+</body>
+</html>
