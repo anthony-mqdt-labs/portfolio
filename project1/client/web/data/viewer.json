@@ -2,8 +2,8 @@
   "version": 1,
   "fetched": [
     {
-      "path": "client/web/art/loading/journal-hand-sketch-v1.png",
-      "sha256": "53afa6c28496da3dbd63571722ab9fc14653c602991ca8c6f3df739fe96d8dc3"
+      "path": "client/web/art/loading/journal-neko-valley-v1.png",
+      "sha256": "cce7accc96d8bc81c6dd141c6547f71cd15501526b25defac98d77259af3f479"
     },
     {
       "path": "client/web/assets/audio/character/charge.wav",
@@ -16,6 +16,14 @@
     {
       "path": "client/web/assets/audio/organoid/dialogue.mp3",
       "sha256": "fac691d5f02a8693643e48fd8217c8568ca84d4926570331c32ac632b5e83451"
+    },
+    {
+      "path": "client/web/data/farfield.f32",
+      "sha256": "4e6c4e1ce4d7c48c358b5a76a9d07036e7dbc8bf63825e718791080eef77fc28"
+    },
+    {
+      "path": "client/web/data/heightmap.f32",
+      "sha256": "c3085e1d224c3d1935d74e19d7ba4255e03f849d102d531143aa99ce6a84a653"
     },
     {
       "path": "client/web/data/reflections/probes-day.webp",
@@ -39,7 +47,7 @@
     },
     {
       "path": "client/web/scene.html",
-      "sha256": "7fa2bb4b7ab6c57ccc6da452c0a4e42765e4671534a8137035ee28aaf341d6e3"
+      "sha256": "8a4f7a02f99986044eb748d3746be6ce98ee10c68663a4bfa1c7af0c5f130e88"
     },
     {
       "path": "client/web/src3d/actor-shadow.js",
@@ -215,7 +223,7 @@
     },
     {
       "path": "client/web/src3d/loading.js",
-      "sha256": "4f170a733b8e32d970c2fa2c3b53385d98a69586d21449dfa4ca178024ae5221"
+      "sha256": "f6a0a7f3486fdda1a22c01f5c59a6a5a9825e711f650a0caff1c8a24136ecac6"
     },
     {
       "path": "client/web/src3d/main.js",
@@ -1072,14 +1080,6 @@
     {
       "path": "shared/world/worldmap.json",
       "sha256": "3f1d645d5b97b6ca377babacd5a344dfc7ac6836aee34226cbd7b448b6cb9645"
-    },
-    {
-      "path": "client/web/data/heightmap.f32",
-      "sha256": "c3085e1d224c3d1935d74e19d7ba4255e03f849d102d531143aa99ce6a84a653"
-    },
-    {
-      "path": "client/web/data/farfield.f32",
-      "sha256": "4e6c4e1ce4d7c48c358b5a76a9d07036e7dbc8bf63825e718791080eef77fc28"
     }
   ],
   "packed": {

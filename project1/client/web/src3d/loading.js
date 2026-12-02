@@ -11,6 +11,7 @@ export function createLoadingScreen() {
   const message=document.getElementById('loading-message'),progress=document.getElementById('loading-progress');
   const percent=document.getElementById('loading-percent'),footnote=document.getElementById('loading-footnote');
   const begin=document.getElementById('loading-begin');
+  const title=document.getElementById('loading-title'),journalTitle=title.textContent;
   const RESET_FOOTNOTE='Take a breath. We’re getting the whole place ready.';
   let handler=null;
   begin.addEventListener('click',()=>{
@@ -52,7 +53,7 @@ export function createLoadingScreen() {
     show(text='Letting the light settle…'){
       document.body.classList.remove('ready');document.body.dataset.loading='loading';
       screen.hidden=false;world.inert=true;world.setAttribute('aria-busy','true');
-      document.getElementById('loading-title').textContent='Tumbler';document.getElementById('loading-retry').hidden=true;
+      title.textContent=journalTitle;document.getElementById('loading-retry').hidden=true;
       message.textContent=text;showBar(0);reset();
     },
     reveal(){
@@ -62,7 +63,7 @@ export function createLoadingScreen() {
     },
     fail(error){
       this.show();document.body.dataset.loading='error';
-      document.getElementById('loading-title').textContent='A pause in the journey';
+      title.textContent='A pause in the journey';
       message.textContent='The light was interrupted. Please try again.';
       document.getElementById('loading-retry').hidden=false;reset();
     },
