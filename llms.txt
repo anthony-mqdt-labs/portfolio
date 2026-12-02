@@ -11,7 +11,7 @@ Frontend Engineer with 6+ years building production web and mobile applications 
 - [Glacial Valley](https://anthonymarquardt.com/project1): A WebGL 3D setting for practicing workflows and using agent-generated artifacts. Specs, invariant tests, per-change baselines, byte and frame budgets, QA and regression checks, gate scripts, and deployment smoke tests. Tags: WebGL, Three.js.
 - [Spark](https://github.com/anthony-mqdt-labs/spark): LLM inference proxy setting the stage for subsequent apps employing AI inference. Observability, config-as-data, keychain-backed secrets, and bounded auto-recovery. Tags: Python, LLM.
 - Symbiote: Desktop training app pairing an embedded terminal with an agent-powered workspace; knowledge transfer and pair programming on real codebases. Tags: Rust, GPUI, LLM.
-- [Glassworks](https://github.com/neko-ronin/orbius): A local-first light laboratory built on React and WebGL 2. Composes glass enclosures and what they hold with live GLSL authoring, a saved collection, and a built-in recorder. Tags: React, WebGL, GLSL.
+- Glassworks: A local-first light laboratory built on React and WebGL 2. Composes glass enclosures and what they hold with live GLSL authoring, a saved collection, and a built-in recorder. Tags: React, WebGL, GLSL.
 - [Dashboards](https://anthonymarquardt.com/dashboard/): Three live, tablet-sized dashboards (transit operations, a newsletter business, a sales CRM) built for easy reading over flair: a plain-sentence summary up top, takeaway chart titles, and color reserved for what needs attention. Tags: D3, SVG, Data viz.
 
 ## Experience
