@@ -672,7 +672,7 @@ const CONTENT = {
    "image": "granite-glacial-valley.webp",
    "note": "GPU-accelerated hardware or Apple M1 recommended. WebGL + 5GB RAM free required. A 3D setting for practicing workflows and using agent-generated artifacts. It has specs, invariant tests, per-change baselines, byte and frame budgets, QA and regression checks, gate scripts that fail loudly, and deployment smoke tests.",
    "tags": ["WebGL","Three.js"],
-   "highlight": ["5GB RAM free required""]
+   "highlight": ["5GB RAM free required"]
   },
   // {
   //  "name": "Banter",
@@ -1735,10 +1735,40 @@ function initCarousels() {
 /* ---- project1 gate: it crashes phones, so confirm before leaving ---- */
 const gate = $('#gate');
 let gateHref = '';
+/* Can this device run project1? Each check is a hint, not a guarantee: browsers
+   don't expose free RAM. Runs on the first click so idle visitors pay nothing. */
+function deviceUnsuitable() {
+  if (document.documentElement.classList.contains('no-webgl')) return true;
+  /* phones and tablets (iPadOS reports itself as a Mac, so touch gives it away) */
+  const ua = navigator.userAgent;
+  if ((navigator.userAgentData && navigator.userAgentData.mobile) ||
+      /Android|iPhone|iPad|iPod|Mobi/i.test(ua) ||
+      (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return true;
+  /* Chromium only (others leave it undefined): total RAM in GB, coarsely rounded */
+  if (navigator.deviceMemory && navigator.deviceMemory < 8) return true;
+  /* null when the browser would render on the CPU instead of a real GPU */
+  const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+  if (!gl) return true;
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  const lose = gl.getExtension('WEBGL_lose_context');
+  if (lose) lose.loseContext();   /* hand the probe context back right away */
+  return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(renderer);
+}
+let gateChecked = false;
+function prepareGate() {
+  if (gateChecked) return;
+  gateChecked = true;
+  if (!deviceUnsuitable()) return;
+  $('#gateMsg').textContent = 'Device is not suitable to run this application.';
+  gate.querySelector('button[value="continue"]').remove();
+  gate.querySelector('button[value="cancel"]').textContent = 'Close';
+}
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href$="/project1"]');
   if (!a || !gate.showModal) return;   /* no <dialog> support: let the link through */
   e.preventDefault();
+  prepareGate();
   gateHref = a.href;
   gate.returnValue = '';
   gate.showModal();
