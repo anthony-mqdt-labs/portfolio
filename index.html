@@ -709,14 +709,14 @@ const CONTENT = {
    ]
   },
   {
-   "name": "Live Dashboards",
-   "url": "https://anthonymarquardt.com/dashboard/",
+   "name": "Dashboards",
+   "url": "dashboard/index.html",
    "note": "Three live dashboards sized to fill a tablet: a transit control room, a newsletter business, and a sales team's CRM. They favor easy reading over flair. Each screen opens with one plain sentence about what needs attention, every chart title states its takeaway, and color is saved for the one thing that's off while everything else stays gray. The companies and numbers are made up.",
    "tags": ["D3","SVG","Data viz"],
    "carousel": [
-     { "src": "dashboard-shots/transit.webp", "alt": "Transit operations console: on-time performance below target, a fleet grid by route, and Route 7 buses bunching where signal priority is offline", "caption": "Transit operations" },
-     { "src": "dashboard-shots/newsletter.webp", "alt": "Newsletter business console: an email send in progress, opens per minute against the last send, and revenue gained and lost", "caption": "Newsletter business" },
-     { "src": "dashboard-shots/crm.webp", "alt": "Sales CRM console: progress to quarterly quota with a forecast, pipeline by stage, and late-stage deals flagged as at risk", "caption": "Sales CRM" }
+     { "src": "dashboard-shots/transit.webp", "href": "dashboard/index.html", "alt": "Transit operations console: on-time performance below target, a fleet grid by route, and Route 7 buses bunching where signal priority is offline", "caption": "Transit operations" },
+     { "src": "dashboard-shots/newsletter.webp", "href": "dashboard/newsletter.html", "alt": "Newsletter business console: an email send in progress, opens per minute against the last send, and revenue gained and lost", "caption": "Newsletter business" },
+     { "src": "dashboard-shots/crm.webp", "href": "dashboard/crm.html", "alt": "Sales CRM console: progress to quarterly quota with a forecast, pipeline by stage, and late-stage deals flagged as at risk", "caption": "Sales CRM" }
    ]
   }
  ],
@@ -821,6 +821,7 @@ function renderMain() {
                   ' loading="' + (j === 0 ? 'eager' : 'lazy') + '" decoding="async">';
             return '<figure class="carousel-slide' + (j === 0 ? ' is-active' : '') + '"' +
               ' data-caption="Plate ' + figNums[i] + ' — ' + esc(s.caption) + '"' +
+              (s.href ? ' data-href="' + esc(s.href) + '"' : '') +
               ' aria-hidden="' + (j === 0 ? 'false' : 'true') + '">' +
               media +
             '</figure>';
@@ -1577,6 +1578,9 @@ function initCarousel(root, opts = {}) {
       dot.setAttribute('aria-pressed', i === index ? 'true' : 'false');
     });
     label.textContent = slides[index].dataset.caption || '';
+    /* a slide with its own page retargets the plate's title link to it */
+    const link = slides[index].dataset.href && root.closest('.plate-entry')?.querySelector('.plate-name a');
+    if (link) link.href = slides[index].dataset.href;
     syncMedia();
   }
   function stop() {
