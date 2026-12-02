@@ -10,6 +10,7 @@ import {instanceMatrix} from './world.js';
 import {createCollisionIndex} from '../../../shared/activities/collision.js';
 import {radialProfile,trunkShape,crownShape,meshAsset,meshShape} from '../../../shared/activities/colliders.js';
 import {stairRecord} from '../../../shared/activities/stairs.js';
+import {grindEdges} from '../../../shared/activities/freeride.js';
 
 // Scene axes (y up, z south) to the core's (x east, y north, z up).
 const SCENE_TO_CORE=new T.Matrix4().set(1,0,0,0, 0,0,-1,0, 0,1,0,0, 0,0,0,1);
@@ -38,7 +39,7 @@ function triangles(primitives){
 }
 
 /** What one asset contributes, measured once and shared by its instances. */
-function readAsset(key,asset){
+function readAsset(key,asset,freeride){
   const prims=asset.primitives;
   if(key.startsWith('redwood/')){
     // The trunk is the widest bark per 2 m band below the crown (the climb taper);
@@ -51,12 +52,15 @@ function readAsset(key,asset){
   // The tree village (its trees' decks, galleries and stairs, and the skybridges) and the trails' footbridges are
   // walked on, not only around.
   const tree=key.startsWith('arboreal/village_tree'),solid=tree?prims.filter(p=>!foliage(p)):prims,walkable=key.startsWith('arboreal/')||key.startsWith('footbridge/');
+  const tris=triangles(solid);
   return {crown:tree?radialProfile(positions(prims.filter(foliage)),{band_m:1,percentile:.9}):null,walkable,
-    mesh:meshAsset(triangles(solid),2,{floors:walkable}),boxes:solid.map(p=>({box:p.geometry.boundingBox,matrix:p.local}))};
+    mesh:meshAsset(tris,2,{floors:walkable}),edges:freeride?grindEdges(tris,freeride):null,boxes:solid.map(p=>({box:p.geometry.boundingBox,matrix:p.local}))};
 }
 
-export function buildWorldCollision(placement,assets,treePlan=null,branchData=null,stairData=null){
-  const read=new Map(),shapes=[],branchTrees=[],graphs=new Map(),stairs=[];
+/** `freeride` (freeride.json), when given, also collects every structure's grindable top edges
+ * in world coordinates as `grindLines` (generators fly, so not theirs). */
+export function buildWorldCollision(placement,assets,treePlan=null,branchData=null,stairData=null,freeride=null){
+  const read=new Map(),shapes=[],branchTrees=[],graphs=new Map(),stairs=[],grindLines=[];
   const graphFor=(asset)=>{
     if(graphs.has(asset))return graphs.get(asset);
     const source=branchData?.profiles?.[treePlan?.targets?.[asset]];if(!source)return null;
@@ -69,7 +73,7 @@ export function buildWorldCollision(placement,assets,treePlan=null,branchData=nu
   };
   placement.instances.forEach((i,index)=>{
     if(['river','lake','hardstanding'].includes(i.kind))return;
-    if(!read.has(i.asset))read.set(i.asset,readAsset(i.asset,assets[i.asset]));
+    if(!read.has(i.asset))read.set(i.asset,readAsset(i.asset,assets[i.asset],freeride));
     const entry=read.get(i.asset),id=part=>`${i.id??index}:${part}`,[x,y,z]=i.position_m,scale=i.scale??[1,1,1],s=Math.max(...scale);
     if(entry.trunk){
       const graph=graphFor(i.asset);
@@ -84,6 +88,8 @@ export function buildWorldCollision(placement,assets,treePlan=null,branchData=nu
     if(scale.every(v=>v===scale[0])){
       const matrix=SCENE_TO_CORE.clone().multiply(instanceMatrix(i.position_m,i.yaw_deg,i.scale)).elements;
       shapes.push(meshShape({id:id('mesh'),asset:entry.mesh,kind,matrix,walkable:entry.walkable}));
+      if(entry.edges?.length&&kind!=='generator'){const m=matrix,at=(e,k)=>[0,1,2].map(a=>m[a]*e[k]+m[4+a]*e[k+1]+m[8+a]*e[k+2]+m[12+a]);
+        for(let k=0;k<entry.edges.length;k+=6)grindLines.push({kind:'edge',id:id('edge'+k/6),points:[at(entry.edges,k),at(entry.edges,k+3)]});}
       const stair=stairData?.assets?.[i.asset.split('/').pop()];
       if(stair&&scale[0]===1)stairs.push(stairRecord({id:id('stair'),data:stair,matrix}));
       return;
@@ -94,5 +100,5 @@ export function buildWorldCollision(placement,assets,treePlan=null,branchData=nu
       shapes.push({id:id(k),min:[b.min.x,-b.max.z,b.min.y],max:[b.max.x,-b.min.z,b.max.y],kind});
     });
   });
-  return Object.assign(createCollisionIndex(shapes),{branchesNear:createBranchIndex(branchTrees),stairs});
+  return Object.assign(createCollisionIndex(shapes),{branchesNear:createBranchIndex(branchTrees),stairs,grindLines});
 }

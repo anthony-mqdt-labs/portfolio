@@ -125,18 +125,29 @@ function loop(lesson, before, state, input, dt, bothOpen) {
     lesson.inverted = false;
   }
   if (lesson.phase === 'rotate' || lesson.phase === 'exit') {
-    const { rotation } = state;
-    if (Math.min(...rotation.pressure) < .75 || rotation.sections.some(side => side.load < .25)) {
+    const progress = loopProgress(lesson, before.rotation, state.rotation, lesson.heading);
+    if (!progress.loaded) {
       lesson.phase = 'lost-load';
       return;
     }
-    const old = pitchAngles(before.rotation, lesson.heading);
-    const now = pitchAngles(rotation, lesson.heading);
-    lesson.travel = lesson.travel.map((value, i) => value + angleDelta(old[i], now[i]));
-    lesson.inverted ||= rotateFlightVector(rotation.wing.orientation, UP)[2] < -.85;
+    lesson.travel = progress.travel;
+    lesson.inverted = progress.inverted;
     if (lesson.inverted && lesson.travel.every(angle => angle > 5.7)) lesson.phase = 'exit';
-    stableExit(lesson, state, input, dt, lesson.inverted && lesson.travel.every(angle => angle >= TAU), bothOpen);
+    stableExit(lesson, state, input, dt, progress.complete, bothOpen);
   }
+}
+
+/** One step of a clean loaded loop: pilot and wing velocity and nose each
+ * pitch through a full turn, the wing goes inverted, and both cells stay
+ * pressurized and loaded. `progress` carries {travel, inverted}. */
+export function loopProgress(progress, beforeRotation, rotation, heading) {
+  const loaded = !(Math.min(...rotation.pressure) < .75 || rotation.sections.some(side => side.load < .25));
+  if (!loaded) return { travel: progress.travel, inverted: progress.inverted, loaded, complete: false };
+  const old = pitchAngles(beforeRotation, heading);
+  const now = pitchAngles(rotation, heading);
+  const travel = progress.travel.map((value, i) => value + angleDelta(old[i], now[i]));
+  const inverted = progress.inverted || rotateFlightVector(rotation.wing.orientation, UP)[2] < -.85;
+  return { travel, inverted, loaded, complete: inverted && travel.every(angle => angle >= TAU) };
 }
 
 function tuck(lesson, state, input, dt, height, bothOpen) {

@@ -68,7 +68,11 @@ import { sha256, verifyFetched, checkVersion, WORLDMAP_VERSION } from './provena
 import {fetchAssetBytes} from './asset-bytes.js';
 import {VERSION} from './version.js';
 import { createSnowSampler, createTrailSampler, createSurfaceSampler, createRideHeight } from '../../../shared/activities/ride.js';
+import { createTraction, createGrindIndex } from '../../../shared/activities/freeride.js';
+import { createFreerideRig } from './freeride-rig.js';
 import { createWalkHeight, walkSpawn } from '../../../shared/activities/walk.js';
+import { createWaterContacts, pawSource, meshSource } from './water-contact.js';
+import { createWaterRipples } from './water-ripples.js';
 import { setController, stageFlightGuide, command } from '../../../shared/npc/folk.js';
 import {createLoadingScreen,warmScene,finishGpu,nextPaint} from './loading.js';
 
@@ -153,7 +157,7 @@ export async function main() {
   if(speedflying)checkVersion(speedflying,1,'scenic flight courses');
   placement={...placement,instances:[...placement.instances,...transition.instances]};
   checkVersion(manifest,1,'viewer manifest');checkVersion(worldmap,WORLDMAP_VERSION,'world map');
-  const [meadowData,flightConfig,rideConfig]=await Promise.all([fetchData(worldmap.activities.meadow_life),fetchData(worldmap.activities.flight),fetchData(worldmap.activities.ride)]);
+  const [meadowData,flightConfig,rideConfig,freerideConfig]=await Promise.all([fetchData(worldmap.activities.meadow_life),fetchData(worldmap.activities.flight),fetchData(worldmap.activities.ride),fetchData('shared/activities/freeride.json')]);
   const generatorsConfig=await fetchData(worldmap.activities.generators);checkVersion(generatorsConfig,1,'generator rotors');
   const characterConfig=await fetchData(worldmap.activities.character);
   const cameraPolicy=await fetchData(worldmap.activities.camera??'shared/activities/camera.json');checkVersion(cameraPolicy,1,'camera policy');
@@ -169,7 +173,7 @@ export async function main() {
   const forestLitterTexture=new T.Texture(litterBitmap);forestLitterTexture.colorSpace=T.SRGBColorSpace;
   forestLitterTexture.wrapS=forestLitterTexture.wrapT=T.RepeatWrapping;forestLitterTexture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());forestLitterTexture.needsUpdate=true;forestField.litter.value=forestLitterTexture;
   const snowStamp=await fetchData(rideConfig.snow_cover);
-  for(const [value,known,label] of [[worldmap,WORLDMAP_VERSION,'world map'],[placement,3,'placements'],[stampData,1,'grass stamp'],[habitats,1,'water habitats'],[meadowData,1,'meadow life'],[flightConfig,3,'flight'],[rideConfig,1,'ski and bike rules'],[snowStamp,1,'snow cover']])checkVersion(value,known,label);
+  for(const [value,known,label] of [[worldmap,WORLDMAP_VERSION,'world map'],[placement,3,'placements'],[stampData,1,'grass stamp'],[habitats,1,'water habitats'],[meadowData,1,'meadow life'],[flightConfig,3,'flight'],[rideConfig,1,'ski rules'],[freerideConfig,1,'freeride rules'],[snowStamp,1,'snow cover']])checkVersion(value,known,label);
   const sourceBlockGrid = new HeightGrid({ values: new Float32Array(blockBytes), ...manifest.height_grids.block, kind: 'block source' });
   const sourceFarGrid = new HeightGrid({ values: new Float32Array(farBytes), ...manifest.height_grids.far_field, kind: 'far field source' });
   const blockGrid = new HeightGrid({ values: applyGeologyTerrain(sourceBlockGrid.values,manifest.height_grids.block,geologyData?.terrain?.block), ...manifest.height_grids.block, kind: 'block' });
@@ -187,7 +191,7 @@ export async function main() {
   loading.phase('Unpacking the meadow, homes and trees…',1);
   // Bounded parallel loading avoids a serial network waterfall and limits peak
   // parsing memory. Source bytes fall out of scope as each asset is decoded.
-  const paths = [...new Set([...placement.instances.map(i => i.asset),...habitats.plantings.map(i=>i.asset),...aquatic.plantings.map(i=>i.asset),'waterside/duck.glb',...meadowData.species.map(i=>i.asset),'waterside/river_fish.glb','waterside/fish_tail.glb','waterside/frog.glb','waterside/dragonfly_wings.glb',flightConfig.wing_asset,flightConfig.motor_asset,...Object.values(flightConfig.modes).map(m=>m.wing_asset).filter(Boolean),...Object.values(rideConfig.modes).map(m=>m.asset)])];
+  const paths = [...new Set([...placement.instances.map(i => i.asset),...habitats.plantings.map(i=>i.asset),...aquatic.plantings.map(i=>i.asset),'waterside/duck.glb',...meadowData.species.map(i=>i.asset),'waterside/river_fish.glb','waterside/fish_tail.glb','waterside/frog.glb','waterside/dragonfly_wings.glb',flightConfig.wing_asset,flightConfig.motor_asset,...Object.values(flightConfig.modes).map(m=>m.wing_asset).filter(Boolean),...Object.values(rideConfig.modes).map(m=>m.asset),freerideConfig.unicycle.asset,freerideConfig.wing.asset])];
   for(const path of [characterConfig.asset,...treePlan.stages.map(stage=>stage.asset),...Object.values(treePlan.profiles??{}).flatMap(p=>p.stages.map(s=>s.asset))])if(!paths.includes(path))paths.push(path);
   paths.push(riverData.geometry,gorgeData.geometry);
   const assets = {};
@@ -248,7 +252,7 @@ export async function main() {
   const forestSoil=buildForestField(placement,assets,forestCover.habitat,{stamp:forestCover,span:farGrid.maxX*2,resolution:2048});
   const legacyForest=buildForest(placement,assets,renderer,{filter:i=>i.asset.startsWith('redwood/')&&!treePlan.targets[i.asset]});
   // On foot the ridge culling is aggressive; flying and the free camera keep the cautious test (ridge-cull.js).
-  const groundModes=new Set(['walk','ski','bike']);let onFoot=()=>false;
+  const groundModes=new Set(['walk','ski','unicycle']);let onFoot=()=>false;
   const adoptedForest=buildAdoptedRedwoods(placement,assets,renderer,treePlan,{detachEmpty:true,ridge:{...createRidgeCull(farGrid),aggressive:()=>onFoot()}});
   adoptedForest.stats.releasedSourceBytes=releaseCrownSources(assets,treePlan);
   const forest={group:new T.Group(),stats:{},update(camera,anchor){legacyForest.update(camera,anchor);adoptedForest.update(camera,controls.target);this.refreshStats();},
@@ -305,6 +309,7 @@ export async function main() {
   // Corn lilies stand over the grass in the wet ground by the water (wet-meadow.js).
   const cornLilies=buildCornLilies(grassCover,ground);scene.add(cornLilies.mesh);
   const ecology=buildEcology({...habitats,plantings:[...habitats.plantings,...aquatic.plantings],deep_schools:aquatic.deep_schools,rafts:aquatic.rafts},meadowData,assets,ground,closeMeadow,renderer,(x,y,z)=>navigation.sampleEnvironment(x,y,z));scene.add(ecology.group);
+  ecology.group.getObjectByName('water_rings').visible=false;  // the live ripples draw the rings now
   // A footbridge's length is its asset's extent along its own +Z (shared/geometry/footbridge/build.py).
   const spans=placement.instances.filter(i=>i.kind==='footbridge').map(i=>{
     const box=new T.Box3();for(const p of assets[i.asset].primitives){p.geometry.computeBoundingBox();box.union(p.geometry.boundingBox.clone().applyMatrix4(p.local));}
@@ -318,7 +323,7 @@ export async function main() {
   scene.add(rideRig);
   const rideHeight=createRideHeight((x,y)=>ground.height(x,y)??0,trail);
   const stairData=await fetchData('shared/geometry/arboreal/village_stairs.json');checkVersion(stairData,1,'village stairs');
-  const hitTest=buildWorldCollision(placement,assets,treePlan,branchData,stairData);
+  const hitTest=buildWorldCollision(placement,assets,treePlan,branchData,stairData,freerideConfig);
   const character=createCharacter(assets[characterConfig.asset],characterConfig);scene.add(character.object);
   const firstPerson=createFirstPersonFlight(characterConfig,{compile:root=>{const target=renderer.getRenderTarget();try{renderer.setRenderTarget(cloudPass.opaque);return renderer.compileAsync(root,camera,scene);}finally{renderer.setRenderTarget(target);}}}),leftGrip=new T.Vector3(),rightGrip=new T.Vector3();scene.add(firstPerson.group);
   // The gondola's stations are floors to walk on: their decks and the ramps up to them.
@@ -346,6 +351,21 @@ export async function main() {
     return forestSoil.sample(x,y)>.48?'litter':'bare';
   };
   const balanceSurface=(x,y)=>({snow:'snow',trail:'grass',grass:'grass',litter:'grass'})[groundSurface(x,y)]??'granite';
+  // Freeride traction (shared/activities/freeride.js) reads the same ground, plus 'waterside':
+  // soft banks within 6 m of a river or lake, sampled once per 2 m cell.
+  const watersideCells=new Map();
+  const waterside=(x,y)=>{
+    const key=Math.floor(x/2)*65536+Math.floor(y/2);let near=watersideCells.get(key);
+    if(near===undefined){if(watersideCells.size>40000)watersideCells.clear();near=[[6,0],[-6,0],[0,6],[0,-6],[4,4],[-4,-4]].some(([dx,dy])=>walkHeight.waterAt(x+dx,y+dy));watersideCells.set(key,near);}
+    return near;
+  };
+  const freeTraction=createTraction(freerideConfig,(x,y)=>{const g=groundSurface(x,y);return g==='stone'?'stone':g!=='snow'&&waterside(x,y)?'waterside':g;});
+  // Rails: every structure's top edges (collision.js), both gondola cables, and branches live.
+  const cableLines=[-1,1].map(side=>{const r=gondolaLine.config.track_m/2,points=[];
+    for(let d=0;d<=gondolaLine.length;d+=freerideConfig.grind.wire_step_m){const [x,y]=gondolaLine.at(Math.min(d,gondolaLine.length));points.push([x+gondolaLine.n[0]*side*r,y+gondolaLine.n[1]*side*r,gondolaLine.z(Math.min(d,gondolaLine.length))]);}
+    return {kind:'wire',id:`cable${side}`,points};});
+  const grind=createGrindIndex([...hitTest.grindLines,...cableLines],freerideConfig,hitTest.branchesNear);
+  const freerideRig=createFreerideRig(assets[freerideConfig.unicycle.asset],assets[freerideConfig.wing.asset],freerideConfig,characterConfig.flight_attachment?.position_m);scene.add(freerideRig.group);
   const localHost=/^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(location.hostname);
   const experimentalParakite=localHost&&new URLSearchParams(location.search).has('rotational-parakite');
   // Parakite-only sites sit after the shared launches, so a launch index means the same thing in every mode.
@@ -359,7 +379,7 @@ export async function main() {
   const salvage=maintenanceYardEnabled?createSalvageLayer({
     scene,panel:yardPanel,config:await fetchData('shared/activities/salvage.json'),height:walkHeight,hitTest,
   }):null;
-  const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>document.getElementById('haptics').checked});
+  const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{freeride:{config:freerideConfig,rig:freerideRig,world:{height:rideHeight,traction:freeTraction,grind,hitTest,balance:balanceConfig,flight:flightConfig}},cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>document.getElementById('haptics').checked});
   const yardPlayer=()=>{
     const s=navigation.state;
     return navigation.mode==='walk'&&(!s?.mode||s.mode==='ground')?s:null;
@@ -420,7 +440,13 @@ export async function main() {
       return y;
     })});
   };
-  const soundscape=createSoundscape(habitats,treeSpots(placement.instances),chargeBytes,organoidVoice,{worldmap,rafts:aquatic.rafts}),cameraShake=new T.Vector3();
+  // Everything touching the water this frame (water-contact.js): the cat's paws, every wing, the animals.
+  const waterContacts=createWaterContacts(walkHeight.waterAt),pawContacts=pawSource(character.object);
+  const wingContacts=[...Object.entries(flightRig.wings).map(([name,w])=>meshSource(w.mesh,'wing.'+name)),
+    ...freerideRig.wing.children.filter(c=>c.isMesh).map(m=>meshSource(m,'wing.speed',{radius:.1}))];
+  // The contacts' live ripples and trails (water-ripples.js); they replace the ecology's drawn rings.
+  const waterRipples=createWaterRipples(renderer);
+  const soundscape=createSoundscape(habitats,treeSpots(placement.instances),chargeBytes,organoidVoice,{worldmap,rafts:aquatic.rafts,riverSurface,contacts:waterContacts}),cameraShake=new T.Vector3();
   // Tumble Hill: its props answer a katana blow (on the blade's swish) and a body running,
   // tumbling or rolling into them (shared/play/reactions.json).
   const play=createPlayProps({hill:tumbleHill,table:reactionTable,height:characterHeight,scene,cue:name=>soundscape.cue(name)});
@@ -474,15 +500,15 @@ export async function main() {
   const onPracticeFlight=()=>practiceSite>=0&&navigation.mode==='parakite'&&siteSelect.value===String(practiceSite);
   courseRetry.addEventListener('click',()=>{if(onPracticeFlight()||scenicCourse&&flightConfig.modes[navigation.mode])setActivity(navigation.mode);});
   function showStarts(mode){
-    const list=rideModes.includes(mode)?rideConfig.starts.filter(s=>s.mode===mode).map(s=>[s.id,s.label]):flightConfig.launches.map((l,i)=>[String(i),l.label]);
+    const list=mode==='unicycle'?freerideConfig.starts.map(s=>[s.id,s.label]):rideModes.includes(mode)?rideConfig.starts.filter(s=>s.mode===mode).map(s=>[s.id,s.label]):flightConfig.launches.map((l,i)=>[String(i),l.label]);
     if(mode==='parakite')list.push(...parakiteSites.map((l,i)=>[String(flightConfig.launches.length+i),l.label]));
     const key=list.map(([id])=>id).join();if(siteSelect.dataset.key===key)return;
     siteSelect.replaceChildren(...list.map(([id,label])=>new Option(label,id)));siteSelect.dataset.key=key;
   }
-  const helps={orbit:'Drag to orbit · Right-drag to pan · Wheel to approach',fly:'WASD: fly · Mouse: look (click to capture, Esc to release) · R: up · F: down · Hold Shift: slow',walk:'WASD: run · stick: walk, push fully to run ·Space / A: jump or wall push · Shift / LB: tuck and roll down a slope · Shift in water: dive toggle · F / Y: katana · Click / Q / B: slash · Hold R / RT: charge, release to cleave · Ctrl / R3: dodge or slide · Jump out of a slide to bound · Shift + Ctrl / LB + R3: dodge while running · I / RB: work on equipment · E / X: reharness · walk into a trunk to climb it · Drag / right stick: look',
+  const helps={orbit:'Drag to orbit · Right-drag to pan · Wheel to approach',fly:'WASD: fly · Mouse: look (click to capture, Esc to release) · R: up · F: down · Hold Shift: slow',walk:'WASD: run · stick: walk, push fully to run ·Space / A: jump or wall push · Shift / LB: tuck and roll down a slope · Shift in water: dive toggle · F / Y: katana · Click / Q / pad B: slash · Hold R / RT: charge, release to cleave · Ctrl / R3: dodge or slide · Jump out of a slide to bound · Shift + Ctrl / LB + R3: dodge while running · I / RB: work on equipment · E / X: reharness · B: unicycle · P: speed wing · walk into a trunk to climb it · Drag / right stick: look',
     parakite:'A/D steer · W dive / S flare · Drag to look · Launch to restart',
     ski:'A/D carve · W pole · S snowplough · Shift tuck ·Space hop · V view · Pad: stick, RT/LT, A hop, B tuck, Y view',
-    bike:'A/D steer · W pedal · S brake · Shift crouch ·Space hop · V view · Pad: stick, RT/LT, A hop, B crouch, Y view'};
+    unicycle:'A/D steer · W pedal · S brake / back-pedal · X dig in (grip) · Space hop (dig first: higher) · hop onto rails, edges, cables, branches and steer to balance · B unicycle · P speed wing (in the air: W bar, S flare) · Shift tuck · V view · Pad: stick, RT/LT, LB dig, A hop, D-pad ◀ unicycle ▶ wing'};
   function syncFlightUI(mode,site,weather){
     scenicCourse=flightConfig.modes[mode]&&site!=='here'?speedflying?.courses.find(c=>c.launch_id===flightConfig.launches[site]?.id)??null:null;
     scenicProgress=null;
@@ -496,11 +522,22 @@ export async function main() {
     document.body.dataset.rotationalFlight=String(rotating);
     const travel=mode==='parakite'?'forward: raise handles / dive · back: pull / flare':'forward: speedbar · back: brakes';
     const power=mode==='paramotor'?' · LB/RB: motor':'';
-    const flightHelp=`Stick ${travel} · LT/RT: independent handles${rotating?'':' · B + steer: wingovers'}${power} · Y: view · Land then X: unhook · A: launch / air retry · D-pad: wing / ridge · Menu: weather`;
+    const flightHelp=`Stick ${travel} · LT/RT: independent handles${flightConfig.modes[mode]?.solver==='rotational'?'':' · B + steer: wingovers'}${power} · Y: view · Land then X: unhook · A: launch / air retry · D-pad: wing / ridge · Menu: weather`;
     const pad=[...(navigator.getGamepads?.()??[])].some(p=>p?.connected);
-    const keyboardFlight=`A/D: ${mode==='parakite'?'weight shift + outside release':'weight shift + inside brake'} · W/S: ${mode==='parakite'?'raise handles / pull to flare':'speedbar / brakes'} · J/K: independent handles${rotating?'':' · Shift + steer: wingovers'}${mode==='paramotor'?' · R/F: motor':''} · V: view · E: unhook on safe ground · Space: ground launch · Launch: restart`;
+    const keyboardFlight=`A/D: ${mode==='parakite'?'weight shift + outside release':'weight shift + inside brake'} · W/S: ${mode==='parakite'?'raise handles / pull to flare':'speedbar / brakes'} · J/K: independent handles${flightConfig.modes[mode]?.solver==='rotational'?'':' · Shift + steer: wingovers'}${mode==='paramotor'?' · R/F: motor':''} · V: view · E: unhook on safe ground · Space: ground launch · Launch: restart`;
     const parakiteHelp=pad?'Left stick to fly · Y changes view · A retries in the air':'A/D steer · W dive · S pull · V changes view';
     document.getElementById('help').textContent=rotating?parakiteHelp:flightConfig.modes[mode]?(pad?flightHelp:keyboardFlight):pad&&mode==='orbit'?'A: take flight · D-pad: wing / ridge · Menu: weather':(helps[mode]??helps.orbit);
+  }
+  /** Freeride HUD: what he is on, speed, the ground's grip, poise, and the rail or tumble. */
+  function freerideReadout(s){
+    const kit=`${s.mount==='unicycle'?'Unicycle':'On foot'}${s.wing?' + speed wing':''}`,speed=Math.hypot(s.vx,s.vy,s.vz)*3.6;
+    const bar=(v,n=10)=>'▮'.repeat(Math.round(Math.max(0,Math.min(1,v))*n))+'▯'.repeat(n-Math.round(Math.max(0,Math.min(1,v))*n));
+    const head=`${kit} · ${speed.toFixed(0)} km/h · ${Math.round(s.startZ-s.z)} m down · ${(s.distance/1000).toFixed(2)} km`;
+    if(s.tumble){const b=s.tumble.balance;return `${head}\nDown (${b.phase}) · recovery ${bar(s.tumble.recover)}${s.tumble.recover>=freerideConfig.tumble.pop_ready?' · JUMP!':''}\n${navigation.message}`;}
+    if(s.grind){const lean=s.grind.phi/freerideConfig.grind.fall_rad,n=9,i=Math.round((lean+1)/2*(n-1));
+      return `${head}\nGrinding ${s.grind.kind} · ${s.grindDistance.toFixed(1)} m · balance ${[...Array(n)].map((_,k)=>k===i?'●':k===(n-1)/2?'|':'·').join('')}`;}
+    const ground=s.grounded?`${freerideConfig.surfaces[s.surface]?.label??s.surface} · grip ${s.mu.toFixed(2)}${s.dig>.5?' (dug in)':''}${s.slip>.05?` · sliding ${Math.round(s.slip*100)}%`:''}`:'airborne';
+    return `${head}\n${ground} · poise ${bar(s.poise)}${navigation.message?`\n${navigation.message}`:''}`;
   }
   function setActivity(mode){
     if(organoid.active)return;
@@ -509,12 +546,12 @@ export async function main() {
     if(siteSelect.value==='here'){siteSelect.querySelector('option[value="here"]').remove();siteSelect.selectedIndex=0;}
     showStarts(mode);navigation.select(mode,siteSelect.value);mode=navigation.mode;modeSelect.value=mode;document.body.dataset.flying=String(!!flightConfig.modes[mode]);
     updateHelp(mode);
-    document.getElementById('launch').textContent=mode==='ski'?'Drop in ↘':mode==='bike'?'Ride ↘':'Launch ↗';
+    document.getElementById('launch').textContent=mode==='ski'?'Drop in ↘':mode==='unicycle'?'Ride ↘':'Launch ↗';
     canvas.focus();updateShadow(true);}
   window.addEventListener('gamepadconnected',()=>updateHelp(navigation.mode));
   window.addEventListener('gamepaddisconnected',()=>updateHelp(navigation.mode));
   modeSelect.addEventListener('change',e=>setActivity(e.target.value));
-  siteSelect.addEventListener('change',()=>{if(siteSelect.value==='here')return;siteSelect.querySelector('option[value="here"]')?.remove();if(rideModes.includes(navigation.mode)||flightConfig.modes[navigation.mode])setActivity(navigation.mode);});
+  siteSelect.addEventListener('change',()=>{if(siteSelect.value==='here')return;siteSelect.querySelector('option[value="here"]')?.remove();if(rideModes.includes(navigation.mode)||navigation.mode==='unicycle'||flightConfig.modes[navigation.mode])setActivity(navigation.mode);});
   document.getElementById('launch').addEventListener('click',()=>{if(flightConfig.modes[navigation.mode]&&navigation.state.grounded){navigation.launchHere();return;}setActivity(['orbit','fly','walk'].includes(modeSelect.value)?'paraglider':modeSelect.value);if(flightConfig.modes[navigation.mode]&&navigation.state.grounded)navigation.launchHere();});
   // The bearing is where the wind comes from; it blows toward the opposite one, and north is scene -z.
   const airCues=createAirCues((x,y,z)=>navigation.sampleEnvironment(x,y,z),ground,{renderer});
@@ -555,8 +592,8 @@ export async function main() {
     figures:()=>[character.object,...(folkGroup?.children.filter(o=>o.name!=='player_parafoil')??[])],
     wings:()=>[...wingsOf(flightRig.group),...wingsOf(folkGroup)],
     instanced:()=>insects.filter(m=>m.name==='flight/bee.glb'),
-    live:[cabins,rideRig,falls?.group,...glass,...insects.filter(m=>m.name!=='flight/bee.glb'&&!(m.name===''&&!m.material.transparent))],
-    roots:()=>[character.object,flightRig.group,rideRig,folkGroup,cabins,...insects],
+    live:[cabins,rideRig,freerideRig.group,falls?.group,...glass,...insects.filter(m=>m.name!=='flight/bee.glb'&&!(m.name===''&&!m.material.transparent))],
+    roots:()=>[character.object,flightRig.group,rideRig,freerideRig.group,folkGroup,cabins,...insects],
   });
   const layered=lakeMesh&&lakeLevel!=null?createReflections(renderer,{level:lakeLevel,lake:lakeMesh,sky,clouds:cloudPass.volumes,opaque:cloudPass.opaque,movers}):null;
   if(layered){scene.add(layered.snapshot.marker);layered.setProbes(probeData&&!probeData.stale.length?probeData:null);}
@@ -583,7 +620,7 @@ export async function main() {
   const distantTreeShadows=createDistantTreeShadows(renderer,adoptedForest.distantShadowGroup,adoptedForest.distantShadowBounds);
   treeShadows.group.visible=false;
   const hemisphere = new T.HemisphereLight('#afd7e3', '#7a8452', 2.0); scene.add(hemisphere);hemisphere.layers.enable(MOVERS_LAYER);hemisphere.layers.enable(DEPTH_LAYER);
-  const actorShadows=createActorShadows(renderer,[rig,character.object,rideRig],style);
+  const actorShadows=createActorShadows(renderer,[rig,character.object,rideRig,freerideRig.group],style);
   const actorFocus=new T.Vector3();
   const shadowCentre = new T.Vector3(Infinity, Infinity, Infinity);
   let shadowRevision=-1,lastShadowTime=0,guidedShadowLead=null;
@@ -885,8 +922,8 @@ export async function main() {
   // Read-only inspection hook used for repeatable visual/performance checks.
   const visibilityToggle=document.getElementById('visibility-spotlight'),adaptiveToggle=document.getElementById('adaptive');
   const playerVisibility=createPlayerVisibility(camera,renderer,[placements.group,forest.group,geology?.group,riverGranite.group,gorgeGranite.group,gondola.group].filter(Boolean),[placements.group,gondola.group]);
-  window.tumbler = { underwater, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
-    get mode(){return reflectionSelect.value;},set mode(v){if(['off','mirror','layered'].includes(v))reflectionSelect.value=v;},layered,movers,probes:probeData,keep:mirrorKeep,get stats(){return reflectionSelect.value==='layered'?layered?.stats:mirror?.stats;},get target(){return mirror?.target;},get scale(){return mirror?.scale;},set scale(v){if(mirror)mirror.scale=v;},get reach(){return mirror?.reach;},set reach(v){if(mirror)mirror.reach=v;}},falls,organoid,tutor,parakiteTour,playerUI,setUiMode,arriveAt,places,startParakite,startParamotor,passTime,mountainMapStats,play,toTumbleHill,setTumbleMode, folk:folk.api,gondola,airCues,riverGranite,gorgeGranite,walkHeight,meadowAir,meadowWind,generators,startup,begin:beginGame,flightRig, distantTreeShadows, scene, camera, renderer, controls, navigation, character, firstPerson, paraSignals, paraPass, paraStreaks, soundscape, salvage, ride: { config: rideConfig, snowAt, surfaceAt, height: rideHeight, hitTest, worldmap, setActivity }, forest, treeShadows, cloudPass, actorShadows, ground, terrain, geology, speedflying, transition, forestFloor, forestSoil, ecology, closeMeadow, cornLilies, meadow, metrics, views, setView, setLight, provenance: {files:verifiedFiles}, stats: { terrain:terrain.stats,forest: forest.stats, meadow: meadow.stats, placements: placements.stats } };
+  window.tumbler = { underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
+    get mode(){return reflectionSelect.value;},set mode(v){if(['off','mirror','layered'].includes(v))reflectionSelect.value=v;},layered,movers,probes:probeData,keep:mirrorKeep,get stats(){return reflectionSelect.value==='layered'?layered?.stats:mirror?.stats;},get target(){return mirror?.target;},get scale(){return mirror?.scale;},set scale(v){if(mirror)mirror.scale=v;},get reach(){return mirror?.reach;},set reach(v){if(mirror)mirror.reach=v;}},falls,organoid,tutor,parakiteTour,playerUI,setUiMode,arriveAt,places,startParakite,startParamotor,passTime,mountainMapStats,play,toTumbleHill,setTumbleMode, folk:folk.api,gondola,airCues,riverGranite,gorgeGranite,walkHeight,meadowAir,meadowWind,generators,startup,begin:beginGame,flightRig, distantTreeShadows, scene, camera, renderer, controls, navigation, character, firstPerson, paraSignals, paraPass, paraStreaks, soundscape, salvage, ride: { config: rideConfig, snowAt, surfaceAt, height: rideHeight, hitTest, worldmap, setActivity }, freeride: { config: freerideConfig, rig: freerideRig, grind, traction: freeTraction }, forest, treeShadows, cloudPass, actorShadows, ground, terrain, geology, speedflying, transition, forestFloor, forestSoil, ecology, closeMeadow, cornLilies, meadow, metrics, views, setView, setLight, provenance: {files:verifiedFiles}, stats: { terrain:terrain.stats,forest: forest.stats, meadow: meadow.stats, placements: placements.stats } };
   async function prepareFirstView(){
     presenting=false;startup.ready=false;startup.rendered=false;startup.playing=false;
     loading.show();status.textContent='Letting the light settle…';
@@ -901,7 +938,7 @@ export async function main() {
     // camera move interpolating between two scenes.
     const warmOptions={
       prepare(){
-        terrain.update(camera,canvas.height);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);updateShadow();
+        terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);updateShadow();
         meadowViewFocus(camera,ground,meadowFocus,player());meadow.update(camera,meadowFocus);closeMeadow.update(camera,meadowFocus);cornLilies.update(camera,meadowFocus);
         airCues.update(camera,0);ecology.update(camera,elapsed);sky.position.copy(camera.position);
         const wind=navigation.sampleEnvironment(camera.position.x,-camera.position.z,camera.position.y);
@@ -1077,7 +1114,10 @@ export async function main() {
     playerVisibility.update(character.object.position.clone().add(new T.Vector3(0,1.1*characterConfig.scale,0)),spotlight&&!organoid.active&&navigation.mode!=='orbit'&&navigation.mode!=='fly'&&navigation.view==='chase',characterConfig.scale,treePlay);
     underwater.update(Math.min(delta,50)/1000,{...lightPresets[lightName],name:lightName},canvas.height);soundscape.setUnderwater(underwater.depth);airCues.update(camera,Math.min(delta,50)/1000);meadowAir.update(Math.min(delta,50)/1000);
     generators.update(Math.min(delta,50)/1000);
-    terrain.update(camera,canvas.height);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);updateShadow(false,true);meadowViewFocus(camera,ground,meadowFocus,player());pressMeadow(player(),Math.min(delta,50)/1000);meadow.update(camera,meadowFocus);closeMeadow.update(camera,meadowFocus);cornLilies.update(camera,meadowFocus);visitors.update(Math.min(delta,50)/1000);play.update(Math.min(delta,50)/1000,camera,[...(onFoot?[onFoot]:[]),...folk.api.world.cats.filter(c=>c.body.mode==='walk').map(c=>({...c.body.state,radius:.25}))]);ecology.update(camera,elapsed);soundscape.update(camera,navigation,(kind,maxM,limit)=>ecology.nearby(kind,camera,maxM,limit),paraSignals.sample);updateFoley(Math.min(delta,50)/1000);
+    terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);updateShadow(false,true);meadowViewFocus(camera,ground,meadowFocus,player());pressMeadow(player(),Math.min(delta,50)/1000);meadow.update(camera,meadowFocus);closeMeadow.update(camera,meadowFocus);cornLilies.update(camera,meadowFocus);visitors.update(Math.min(delta,50)/1000);play.update(Math.min(delta,50)/1000,camera,[...(onFoot?[onFoot]:[]),...folk.api.world.cats.filter(c=>c.body.mode==='walk').map(c=>({...c.body.state,radius:.25}))]);waterContacts.begin(Math.min(delta,50)/1000);ecology.update(camera,elapsed,waterContacts);
+    if(navigation.mode!=='orbit'&&navigation.mode!=='fly'&&character.object.visible)pawContacts.report(waterContacts,characterConfig.scale);
+    for(const wing of wingContacts)wing.report(waterContacts);
+    waterContacts.end();waterRipples.update(Math.min(delta,50)/1000,camera,waterContacts.contacts);soundscape.update(camera,navigation,(kind,maxM,limit)=>ecology.nearby(kind,camera,maxM,limit),paraSignals.sample);updateFoley(Math.min(delta,50)/1000);
 
     // The canopy owns its view-focused tile budget and conservative wind bounds.
     const flight=navigation.state;
@@ -1091,9 +1131,9 @@ export async function main() {
       const rotationalReadout=flight?.mode==='parakite';
       const lessonActive=!!navigation.flightLesson;
       const touchdown=flight?.landingQuality?
-        `${flight.landingQuality[0].toUpperCase()+flight.landingQuality.slice(1)} touchdown · ${(flight.landingSpeed??0).toFixed(1)} m/s down · ${((flight.landingGroundSpeed??0)*3.6).toFixed(0)} km/h along ground`+
+        `${flight.collapsed?'Collapsed wing · ':''}${flight.landingQuality[0].toUpperCase()+flight.landingQuality.slice(1)} touchdown · ${(flight.landingSpeed??0).toFixed(1)} m/s down · ${(flight.landingNormalSpeed??flight.landingSpeed??0).toFixed(1)} m/s into ground · ${((flight.landingGroundSpeed??0)*3.6).toFixed(0)} km/h along ground`+
         ((flight.landingRunM??0)>.5?` · ${Math.round(flight.landingRunM)} m run`:''):'Landed';
-      readout.textContent=rider?(rider.crashed?`Contact: ${rider.crashed} · Launch to go again`:
+      readout.textContent=navigation.mode==='unicycle'?freerideReadout(flight):rider?(rider.crashed?`Contact: ${rider.crashed} · Launch to go again`:
         `${rideConfig.modes[rider.mode].label} · ${(riderSpeed*3.6).toFixed(0)} km/h · ${Math.round(rider.startZ-rider.z)} m down · ${(rider.distance/1000).toFixed(2)} km · ${rider.grounded?rider.surface:'airborne'}`):
         !airborne?(navigation.mode==='walk'?(navigation.message||(flight.mode==='climb'?(flight.launchReady?'Crown perch · E / X: launch para':'Climbing · E / X: step onto a nearby branch · Space / A: jump off'):flight.mode==='stair'?(flight.stairPhase==='rail'?'Sliding the handrail · let go of Shift / LB to stop · Space / A: jump off':'Stair · tap Space / A toward the rail: vault · Space / A: jump · Shift / LB: slide the handrail'):flight.mode==='branch'?'On branch · move along limb · Space / A: leap toward another tree · E / X near trunk: climb':flight.mode==='tree-jump'?'Leaping to branch':null)||`On foot · V: ${navigation.view==='first'?'chase view':'first person'} · Space / A: ${flight.jumpPhase==='airborne'?flight.jumpStyle.replace('_',' '):'jump'}${flight.harnessMode?' · E / X: reharness':''}`):''):
         flight.launching?`${flight.launchStage==='running'?'Running for takeoff':'Inflating the wing'} · ${Math.round((flight.launchProgress??0)*100)}%\n${(flight.speed*3.6).toFixed(0)} km/h · E / X: cancel and unhook`:
@@ -1125,7 +1165,7 @@ export async function main() {
         const arrivalLabel={exit:'Valley exit · continue to the meadow',approach:scenicCourse.arrival?.label,landed:'Landed · fly again',retry:'Run ended · fly again'}[scenicProgress.phase];
         readout.textContent+=`\n${scenicCourse.label} · ${arrivalLabel??(next?`${arrow} ${next.label} · ${distance} m`:'Valley reached · keep exploring')}`;
       }
-      paraGuide.update(airborne?scenicCourse:null,scenicProgress,flight,document.getElementById('course-guide').checked);
+      paraGuide.update(airborne?scenicCourse:null,scenicProgress,flight,document.getElementById('course-guide').checked,air);
       document.body.dataset.flying=String(airborne);document.body.dataset.pilotView=navigation.view;
     }
     const practiceLanded=onPracticeFlight()&&flight?.grounded&&!flight.launching;

@@ -261,7 +261,7 @@ export function buildWater(waterInstances, parsedAssets, grid = null, worldmap=n
       group.add(mesh);
     }
   }
-  group.userData = { parts: drawn.size };
+  group.userData = { parts: drawn.size, update: camera => { for (const child of group.children) child.userData.update?.(camera); } };
   return group;
 }
 
@@ -283,6 +283,28 @@ function faceUp(positions, indices) {
     const vx = positions[c] - positions[a], vz = positions[c + 2] - positions[a + 2];
     if (uz * vx - ux * vz < 0) [indices[t + 1], indices[t + 2]] = [indices[t + 2], indices[t + 1]];
   }
+}
+
+/** A mesh rebuilt around the camera: `build(x, y)` (world metres) returns its arrays. It rebuilds once the camera
+ * has moved 24 m from the last centre, and hides above 60 m over the water, where its waves can't be seen.
+ * Drawn before the coarse water (renderOrder), so the stencil keeps the coarse surface out where it lies. */
+function nearMesh(name, material, build) {
+  const mesh = new Mesh(new BufferGeometry(), material);
+  mesh.name = name; mesh.renderOrder = -1; mesh.frustumCulled = false; mesh.visible = false;
+  let cx = Infinity, cy = Infinity;
+  mesh.userData.update = camera => {
+    const x = camera.position.x, y = -camera.position.z;
+    const level = mesh.geometry.attributes.position?.getY(0) ?? camera.position.y;
+    mesh.visible = camera.position.y - level < 60 && (mesh.geometry.index?.count ?? 0) > 0;
+    if (Math.hypot(x - cx, y - cy) < 24 || camera.position.y - level > 60) return;
+    cx = x; cy = y;
+    const out = build(x, y), geometry = new BufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute(out.positions, 3));
+    for (const [key, size] of [["current", 4], ["channel", 4], ["wave", 2]]) if (out[key]) geometry.setAttribute(key, new Float32BufferAttribute(out[key], size));
+    geometry.setIndex(out.indices);
+    mesh.geometry.dispose(); mesh.geometry = geometry; mesh.visible = out.indices.length > 0;
+  };
+  return mesh;
 }
 
 function waterMesh(name, positions, indices, material) {
@@ -316,6 +338,45 @@ function bendInside(line, i, t, declared) {
 // The river is drawn this much wider than declared on each bank (the wet channel runs 5 to 10 m past the map's
 // half width), so its edge tucks under the terrain and the depth fade, not a drawn line, ends it.
 const RIVER_BANK_OVERLAP_M = 24;
+// The slowest the river is drawn to run (m/s). Meadow reaches of Sierra rivers (the Merced in Yosemite Valley) run
+// about 0.5 to 1.5 m/s at summer flow; the map's near-level reaches computed 0.3, which read as a still canal.
+const RIVER_MIN_SPEED = .9;
+
+/** The river's running speed (m/s) at each point of the joined line, as both its look and its voice
+ * (water-audio.js) use it: a mountain river is never still, so the near-level reaches run at 0.9 m/s at least,
+ * faster over each riffle and slower through each pool. Also the metres along and each point's riffle. */
+export function riverSpeeds(line, halves, riverSurface = null) {
+  const metres = [0];
+  for (let i = 1; i < line.length; i += 1) metres.push(metres[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const riffles = poolRiffle(line, halves, metres, graniteWeight(riverSurface?.data?.bounds_xy_m));
+  const speeds = surfaceSpeeds(line, halves).map((s, i) => Math.min(3.2, Math.max(s, RIVER_MIN_SPEED) * (.8 + .7 * riffles[i])));
+  return { metres, riffles, speeds };
+}
+
+/** 1 well inside the granite reach's bounds, easing to 0 over its last 150 m: the same rule the terrain's bed
+ * uses (shared/terrain/river_bed.py granite_weight), so riffles on the surface stand over bars in the bed. */
+export function graniteWeight(bounds) {
+  if (!bounds) return () => 0;
+  const [x0, y0, x1, y1] = bounds;
+  return (x, y) => { const t = Math.max(0, Math.min(1, Math.min(x - x0, x1 - x, y - y0, y1 - y) / 150)); return t * t * (3 - 2 * t); };
+}
+
+/** How much of a riffle each line point is in, 0 (pool) to 1 (riffle crest). Alluvial rivers alternate pools and
+ * riffles about every 5 to 7 channel widths (Leopold); bedrock ledges in granite reaches set them closer, about
+ * 3.5 widths, and break harder. Each riffle draws its own strength, so the rhythm doesn't read as a ruler.
+ * `granite(x, y)`: how far into a granite reach a point lies, 0 to 1. The terrain carves the same pools and
+ * riffles into the bed (shared/terrain/river_bed.py pool_riffle); a test holds the two to the same numbers. */
+export function poolRiffle(line, halves, metres, granite = () => 0) {
+  let phase = .37;
+  return line.map((p, i) => {
+    const g = Math.min(1, granite(p[0], p[1]));
+    if (i) phase += (metres[i] - metres[i - 1]) / ((halves[i] + halves[i - 1]) * (6 - 2.5 * g));
+    const n = Math.floor(phase), seed = Math.sin(n * 91.7 + 3.1) * 43758.5453, strength = .55 + .45 * (seed - Math.floor(seed));
+    const crest = .5 + .5 * Math.cos(2 * Math.PI * (phase - n - .5));
+    const s = Math.min(1, Math.max(0, (crest - .55) / .37));
+    return Math.min(1, s * s * (3 - 2 * s) * strength * (1 + .5 * g));
+  });
+}
 
 /** The whole river as one line, upstream reach (reversed) + block + downstream reach, with its half widths.
  * The reaches start at the block river's end points; the shared points appear once. */
@@ -358,15 +419,39 @@ export function buildWaterBodies(worldmap, grid = null, { bedGrid = grid, riverS
     const positions = grown.flatMap(([x, y]) => [x, lake.surface_z_m, -y]);
     const indices = ShapeUtils.triangulateShape(grown.map(([x, y]) => new Vector2(x, y)), []).flat();
     meshes.push(waterMesh("lake", positions, indices, grid ? waterMaterial(grid, false, river?.polyline_xyz_m ?? river?.polyline, { halfWidths: river?.half_widths_m }) : toonMaterial({ color: "#55aa9f" })));
+    // Near the camera, a 1 m grid of the lake whose vertices ride its waves; drawn first, so where it lies the
+    // stencil keeps the coarse lake out. Rebuilt around the camera after it moves 24 m.
+    if (grid) {
+      const material = waterMaterial(grid, false, river?.polyline_xyz_m ?? river?.polyline, { halfWidths: river?.half_widths_m, waves: true });
+      meshes.push(nearMesh("lake_near", material, (cx, cy) => {
+        const N = 161, step = 1, x0 = Math.round(cx / 8) * 8 - 80, y0 = Math.round(cy / 8) * 8 - 80, out = { positions: [], indices: [] };
+        const inside = new Uint8Array(N * N);
+        for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) {
+          const x = x0 + c * step, y = y0 + r * step;
+          out.positions.push(x, lake.surface_z_m, -y);
+          inside[r * N + c] = insideOutline(grown, x, y) ? 1 : 0;
+        }
+        for (let r = 0; r + 1 < N; r += 1) for (let c = 0; c + 1 < N; c += 1) {
+          const a = r * N + c, b = a + 1, d = a + N, e = d + 1;
+          if (inside[a] || inside[b] || inside[d] || inside[e]) out.indices.push(a, d, b, b, d, e);
+        }
+        return out;
+      }));
+    }
   }
   if (river) {
     // One ribbon from source to mouth with one material: the block's edges at x = ±2048 are not the river's,
     // and two pieces met there as a hard line of different water (2026-11-26 seam marks).
-    const { line, widths: halves } = joined, speeds = surfaceSpeeds(line, halves);
+    const { line, widths: halves } = joined, { metres, riffles, speeds } = riverSpeeds(line, halves, riverSurface);
     // Seconds the current takes to reach each point: patterns drawn in this time ride at the local speed.
     const seconds = [0];
-    for (let i = 1; i < line.length; i += 1) seconds.push(seconds[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]) * 2 / (speeds[i - 1] + speeds[i]));
-    const positions = [], wet = [], indices = [], current = [], channel = [];
+    for (let i = 1; i < line.length; i += 1) seconds.push(seconds[i - 1] + (metres[i] - metres[i - 1]) * 2 / (speeds[i - 1] + speeds[i]));
+    // Standing waves: wavenumber k = g / v^2 at each point (a 1.1 to 5 m wavelength), and its phase integrated
+    // along the river here, once. Drawing k times metres-from-source in the shader multiplied every change in k
+    // by up to 33 km, so the waves chirped and faded out exactly over the fastest riffles (2026-11-29 review).
+    const waveK = speeds.map(v => 2 * Math.PI / Math.min(5, Math.max(1.1, 2 * Math.PI * v * v / 9.81))), wavePhase = [0];
+    for (let i = 1; i < line.length; i += 1) wavePhase.push(wavePhase[i - 1] + (metres[i] - metres[i - 1]) * (waveK[i - 1] + waveK[i]) / 2);
+    const positions = [], wet = [], indices = [], current = [], channel = [], wave = [];
     // Where the river runs on a raised bank (west of the block the plain lies 2 to 7 m under it), a ribbon
     // drawn its full width laid water over the low ground behind the bank, edged by its own straight rows.
     // Each side ends 6 m past the first ground standing over the surface, tucked under that bank.
@@ -376,26 +461,41 @@ export function buildWaterBodies(worldmap, grid = null, { bedGrid = grid, riverS
       for (let d = 2; d < most; d += 2) if (ground(x + nx * d * side, y + ny * d * side) >= z) return Math.min(most, d + 6);
       return most;
     };
-    for (let i = 0; i + 1 < line.length; i += 1) {
+    // One row of the river at segment i, fraction t: its centre, edges (each side tucked under its bank), flow,
+    // channel coordinates and wave phase. The coarse ribbon below and the fine one near the camera share it.
+    const rowAt = (i, t) => {
       const [ax, ay, az] = line[i], [bx, by, bz] = line[i + 1];
-      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 20));
-      for (let k = i ? 1 : 0; k <= steps; k += 1) {
-        const t = k / steps, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = az + (bz - az) * t;
-        const declared = halves[i] + (halves[i + 1] - halves[i]) * t, half = declared + RIVER_BANK_OVERLAP_M;
-        const [px, py] = line[Math.max(0, t === 0 ? i - 1 : i)], [qx, qy] = line[Math.min(line.length - 1, t === 1 ? i + 2 : i + 1)];
-        const length = Math.hypot(qx - px, qy - py);
-        const nx = -(qy - py) / length, ny = (qx - px) / length;
-        const speed = speeds[i] + (speeds[i + 1] - speeds[i]) * t, along = seconds[i] + (seconds[i + 1] - seconds[i]) * t;
-        const inner = bendInside(line, i, t, declared);
-        for (const side of [-1, 1]) {
-          const reach = toBank(x, y, z, nx, ny, side, side === inner.side ? Math.min(half, inner.limit) : half);
-          positions.push(x + nx * reach * side, z, -(y + ny * reach * side));
-          // Flow in scene x, z (north is -z); the channel's across is metres left of the line.
-          current.push((qx - px) / length, -(qy - py) / length, speed);
-          channel.push(along, reach * side);
-        }
-        wet.push(lake ? insideOutline(lake.outline_xy_m, x, y) : false);
+      const x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = az + (bz - az) * t;
+      const declared = halves[i] + (halves[i + 1] - halves[i]) * t, half = declared + RIVER_BANK_OVERLAP_M;
+      const [px, py] = line[Math.max(0, t === 0 ? i - 1 : i)], [qx, qy] = line[Math.min(line.length - 1, t === 1 ? i + 2 : i + 1)];
+      const length = Math.hypot(qx - px, qy - py);
+      const nx = -(qy - py) / length, ny = (qx - px) / length;
+      const inner = bendInside(line, i, t, declared);
+      const reach = side => toBank(x, y, z, nx, ny, side, side === inner.side ? Math.min(half, inner.limit) : half);
+      // The phase exactly integrated within the segment, k varying linearly along it.
+      const seg = metres[i + 1] - metres[i];
+      return { x, y, z, nx, ny, declared, left: reach(-1), right: reach(1), wet: lake ? insideOutline(lake.outline_xy_m, x, y) : false,
+        // Flow in scene x, z (north is -z).
+        flow: [(qx - px) / length, -(qy - py) / length], speed: speeds[i] + (speeds[i + 1] - speeds[i]) * t,
+        along: seconds[i] + (seconds[i + 1] - seconds[i]) * t, riffle: riffles[i] + (riffles[i + 1] - riffles[i]) * t,
+        metre: metres[i] + (metres[i + 1] - metres[i]) * t, waveNumber: waveK[i] + (waveK[i + 1] - waveK[i]) * t,
+        phase: wavePhase[i] + seg * t * (waveK[i] + (waveK[i + 1] - waveK[i]) * t / 2) };
+    };
+    /** Push a row as `columns` vertices from its left edge to its right. */
+    const pushRow = (r, columns, out) => {
+      for (let c = 0; c < columns; c += 1) {
+        const across = -r.left + (r.left + r.right) * c / (columns - 1);
+        out.positions.push(r.x + r.nx * across, r.z, -(r.y + r.ny * across));
+        out.current.push(r.flow[0], r.flow[1], r.speed, r.riffle);
+        // Seconds along, metres left of the line, metres along, and the declared half width (the fast core's span).
+        out.channel.push(r.along, across, r.metre, r.declared);
+        out.wave.push(r.phase, r.waveNumber);
       }
+    };
+    const coarse = { positions, current, channel, wave };
+    for (let i = 0; i + 1 < line.length; i += 1) {
+      const steps = Math.max(1, Math.ceil(Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]) / 20));
+      for (let k = i ? 1 : 0; k <= steps; k += 1) { const r = rowAt(i, k / steps); pushRow(r, 2, coarse); wet.push(r.wet); }
     }
     // Ribbon quads whose two centre points both lie in the lake are left out: the lake's surface is there.
     for (let row = 0; row + 1 < wet.length; row += 1) {
@@ -405,9 +505,31 @@ export function buildWaterBodies(worldmap, grid = null, { bedGrid = grid, riverS
     }
     const material = grid ? waterMaterial(bedGrid, true, null, { vertexCurrent: true, riverSurface }) : toonMaterial({ color: "#55aa9f" });
     const mesh = waterMesh("river", positions, indices, material);
-    mesh.geometry.setAttribute("current", new Float32BufferAttribute(current, 3));
-    mesh.geometry.setAttribute("channel", new Float32BufferAttribute(channel, 2));
+    mesh.geometry.setAttribute("current", new Float32BufferAttribute(current, 4));
+    mesh.geometry.setAttribute("channel", new Float32BufferAttribute(channel, 4));
+    mesh.geometry.setAttribute("wave", new Float32BufferAttribute(wave, 2));
     meshes.push(mesh);
+    // Near the camera, the same river every 2 m and 12 cells across, so its vertices can ride the waves.
+    if (grid) {
+      const material = waterMaterial(bedGrid, true, null, { vertexCurrent: true, riverSurface, waves: true });
+      meshes.push(nearMesh("river_near", material, (cx, cy) => {
+        const out = { positions: [], current: [], channel: [], wave: [], indices: [] }, COLUMNS = 13;
+        for (let i = 0; i + 1 < line.length; i += 1) {
+          if (toSegment(cx, cy, line[i], line[i + 1]) > 110 + Math.max(halves[i], halves[i + 1]) + RIVER_BANK_OVERLAP_M) continue;
+          const steps = Math.max(1, Math.ceil(Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]) / 2)), first = out.positions.length / 3;
+          const rows = [];
+          for (let k = 0; k <= steps; k += 1) { const r = rowAt(i, k / steps); rows.push(r.wet); pushRow(r, COLUMNS, out); }
+          for (let k = 0; k < steps; k += 1) {
+            if (rows[k] && rows[k + 1]) continue;
+            for (let c = 0; c + 1 < COLUMNS; c += 1) {
+              const a = first + k * COLUMNS + c, b = a + 1, d = a + COLUMNS, e = d + 1;
+              out.indices.push(a, d, b, b, d, e);
+            }
+          }
+        }
+        return out;
+      }));
+    }
   }
   return meshes;
 }

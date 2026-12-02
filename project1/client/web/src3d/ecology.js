@@ -28,7 +28,8 @@ export function buildEcology(habitats,meadowData,assets,ground,cover,renderer,sa
   const rings=[];let ringSeed=7;
   // A fixed sequence, not Math.random(), so two captures of one build agree (visual-review LESSONS).
   const chance=()=>{ringSeed=(Math.imul(1664525,ringSeed)+1013904223)>>>0;return ringSeed/4294967296;};
-  const ripple=(x,y,z,size=1,life=2.4)=>{if(rings.length>=RINGS)rings.shift();rings.push({x,y,z,size,life,age:0});};
+  let sink=null;
+  const ripple=(x,y,z,size=1,life=2.4,kind='splash')=>{if(rings.length>=RINGS)rings.shift();rings.push({x,y,z,size,life,age:0});sink?.splash(x,y,z,{radius:size*.4,strength:Math.min(1,size*.8),kind});};
   // Frogs: sit on their roost, turn now and then, and leap for the water when someone comes close.
   const frogState=new Map(habitats.habitats.map(h=>[h.id,h.frog_roosts_m.map((p,i)=>({mode:'sit',t:0,yaw:Math.sin(h.seed+i)*3,next:4+((h.seed*7+i*3)%9)}))]));
   const plantRecords=habitats.plantings.map(p=>({...p,scale:[p.scale,p.scale,p.scale]}));
@@ -127,7 +128,9 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
     const mesh=new T.InstancedMesh(g,material,Math.max(1,beeCount));mesh.frustumCulled=false;mesh.count=0;group.add(mesh);return mesh;
   })();
   function place(mesh,n,x,z,y,yaw=0,s=1,roll=0,pitch=0){position.set(x,y,-z);quat.setFromEuler(euler.set(pitch,yaw,roll,'YXZ'));scale.setScalar(s);matrix.compose(position,quat,scale);mesh.setMatrixAt(n,matrix);}
-  function update(camera,time){
+  /** `contacts`: the frame's water contacts (water-contact.js), told of every plop, leap, dabble and wake. */
+  function update(camera,time,contacts=null){
+    sink=contacts;
     bankForest.update(camera);rocks.update(camera);
     const dt=Math.min(.05,time-lastTime);lastTime=time;
     const watcher=player??{active:false,top:visits.bee.v.pos,nose:visits.butterfly.v.pos};
@@ -143,7 +146,7 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
       if(time>=school.nextRise&&!school.leap){
         const i=Math.floor(chance()*school.fish.length),f=school.fish[i];
         const x=cx+tx*f.p[0]-ty*f.p[1],y=cy+ty*f.p[0]+tx*f.p[1];
-        if(chance()<.25)school.leap={i,t:0};else ripple(x,y,surface+.03,.5+f.size*.3,2);
+        if(chance()<.25)school.leap={i,t:0};else ripple(x,y,surface+.03,.5+f.size*.3,2,'fish');
         school.nextRise=time+3+chance()*9;
       }
       school.fish.forEach((f,i)=>{
@@ -155,9 +158,9 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
         if(leap){
           // A 0.6 s arc out of the water and back along the fish's heading, nose up then down.
           const u=leap.t/.6,speed=Math.max(.6,Math.hypot(vx,vy));
-          if(leap.t===0)ripple(x,y,surface+.03,.6,1.6);
+          if(leap.t===0)ripple(x,y,surface+.03,.6,1.6,'fish');
           x+=vx/speed*u*.9;y+=vy/speed*u*.9;z=surface+Math.sin(Math.PI*u)*(.35+.2*f.size)-.05;pitch=-Math.cos(Math.PI*u)*1.1;  // +z-facing model: negative pitch is nose up
-          leap.t+=dt;if(leap.t>=.6){ripple(x,y,surface+.03,.9,2.2);school.leap=null;}
+          leap.t+=dt;if(leap.t>=.6){ripple(x,y,surface+.03,.9,2.2,'fish');school.leap=null;}
         }else if(z>surface-.1)return;
         place(fish,nf,x,y,z,heading,f.size,0,pitch);place(tail,nf,x,y,z,heading+Math.sin(time*(8+Math.hypot(...f.v)*8)+f.phase)*.3,f.size,0,pitch);nf++;
       });
@@ -171,7 +174,11 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
         const [x,y,z]=h.shore_m,period=1.6+((h.seed+i*.37)%1)*1.4,clock=time/period+h.seed*.13+i*.41,n=Math.floor(clock),u=clock-n;
         const at=k=>[x+(rnd(k,h.seed+i)-.5)*7,y+(rnd(k,h.seed+i+9)-.5)*5,z+.5+rnd(k,h.seed+i+17)*1.1];
         const a=at(n),b=at(n+1),dart=smooth(.78,1,u);
-        const px=a[0]+(b[0]-a[0])*dart+Math.sin(time*7+i)*.03,py=a[1]+(b[1]-a[1])*dart+Math.cos(time*6+i)*.03,pz=a[2]+(b[2]-a[2])*dart+Math.sin(time*5+i*2)*.04;
+        // On about one perch in three she dips to tap the water (laying eggs), then rises again.
+        const tap=rnd(n,h.seed+i+31)<.33?Math.sin(Math.PI*smooth(.2,.55,u))**2:0;
+        const px=a[0]+(b[0]-a[0])*dart+Math.sin(time*7+i)*.03,py=a[1]+(b[1]-a[1])*dart+Math.cos(time*6+i)*.03,hover=a[2]+(b[2]-a[2])*dart+Math.sin(time*5+i*2)*.04;
+        const pz=hover+(z-.01-hover)*tap;
+        if(tap>0)sink?.point(`dragonfly.${h.id}.${i}`,px,py,pz,{radius:.02,reach:.08,kind:'dragonfly'});
         const heading=Math.atan2(b[0]-a[0],-(b[1]-a[1]));
         place(dragon,nd,px,py,pz,heading,.9);place(wings,nd,px,py,pz,heading,.9);nd++;
       }
@@ -187,7 +194,7 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
           if(near){const wx=h.centre_m[0]-p[0],wy=h.centre_m[1]-p[1],d=Math.hypot(wx,wy)||1;f.mode='leap';f.t=0;f.dir=[wx/d,wy/d];f.yaw=Math.atan2(wx,-wy);}
         }else if(f.mode==='leap'){
           const u=Math.min(1,f.t/.5);x+=f.dir[0]*u*1.7;y+=f.dir[1]*u*1.7;z=p[2]+(h.centre_m[2]-p[2])*u+Math.sin(Math.PI*u)*.45;
-          if(u>=1){ripple(x,y,h.centre_m[2]+.03,.5,1.8);f.mode='under';f.t=0;f.next=8+chance()*10;}
+          if(u>=1){ripple(x,y,h.centre_m[2]+.03,.5,1.8,'frog');f.mode='under';f.t=0;f.next=8+chance()*10;}
         }else{
           // Under the water until all is quiet, then back on its roost.
           if(f.t<f.next||near){f.t=near?0:f.t;continue;}
@@ -205,7 +212,9 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
         const x=cx+d.p[0],y=cy+d.p[1],speed=Math.hypot(d.v[0],d.v[1]);
         // Dabbling: every quarter minute or so a calm duck upends, tail to the sky, then rights itself.
         const u=((time+d.phase*9)/(15+d.phase*2))%1,up=d.behaviour==='flee'?0:smooth(0,.03,u)*(1-smooth(.12,.16,u));
-        if(up>.5&&!d.wasUp)ripple(x,y,surface+.02,.35,1.4);d.wasUp=up>.5;
+        if(up>.5&&!d.wasUp)ripple(x,y,surface+.02,.35,1.4,'duck');d.wasUp=up>.5;
+        // Its breast cuts the water all the time: moving, that is a wake (trace), still, nothing.
+        sink?.point(d,x,y,surface,{radius:.12*d.size,reach:.3,kind:'duck'});
         // A wake behind a duck on the move.
         d.wakeAt=(d.wakeAt??0)+dt;if(d.wakeAt>(speed>.3?.35:2.6)){d.wakeAt=0;ripple(x-d.v[0]/Math.max(.01,speed)*.25,y-d.v[1]/Math.max(.01,speed)*.25,surface+.02,.3,speed>.3?1.6:2.2);}
         place(duck,nk++,x,y,surface+.012*Math.sin(time*1.3+d.phase)-.06*up,Math.atan2(d.v[0],-d.v[1]),d.size,0,1.75*up);  // models face +z: a positive pitch puts the head down, tail up

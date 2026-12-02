@@ -1,8 +1,10 @@
-/** Keyboard, pointer and Gamepad input; flight, ski and bike rules live in shared/. */
+/** Keyboard, pointer and Gamepad input; flight, ski and freeride rules live in shared/. */
 import * as T from '../vendor/three.module.min.js';
 import {stepParakiteFollowFlight} from '../../../shared/activities/parakite-follow.js';
 import {launchFlight,launchTreeFlight,stepFlight,sampleAir,flightFrame,pilotFrame,startFlightChallenge} from '../../../shared/activities/flight.js';
 import {rideStart,startRide,stepRide} from '../../../shared/activities/ride.js';
+import {startFreeride,stepFreeride} from '../../../shared/activities/freeride.js';
+import {createBalance} from '../../../shared/activities/balance.js';
 import {flightInput} from './flight-input.js';
 import {parakiteLessonLift,startParakiteLesson,stepParakiteLesson} from '../../../shared/activities/parakite-lesson.js';
 import {gaitFor,unharnessFlight,reharnessWalk,relaunchGround,relaunchRefusal,safeWalkGround,walkSpawn} from '../../../shared/activities/walk.js';
@@ -32,6 +34,10 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   let mode='orbit',state=null,previousFlight=null,accumulator=0,time=0,yaw=0,pitch=0,drag=false,view='chase',hop=false,snap=true,shot=null,preferredFlightMode='paraglider';
   let weather='soaring',timeOfDay='afternoon',siteIndex=0,feedbackTime=0,effects=1,aimY=null,aimV=0,challengeId='';
   let flightLesson=null;
+  // Freeride (options.freeride): B brings the unicycle in and out, P the speed wing. The wing can
+  // be out on foot too; walking carries it until he falls with it, then the wing flies him.
+  const fr=options.freeride??null;let walkWing=false,queuedUnicycle=false,queuedWing=false,freeEvent=null;
+  const hipsBone=character.model?.getObjectByName('hips');
   const parakiteOnly=l=>l===config.parakite_practice_launch||!!config.parakite_launches?.includes(l);
   // The air as it is now: the world's own wind record, plus which phase of the
   // day it is being sampled in. One record is handed to the flight step, the
@@ -51,7 +57,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   // toggle for the dive, as it always was. `clear()` retires both.
   let runToggled=false,runStick=0;
   const fallback={version:1,profiles:{climb:{distance:6.9,lift:.6,pitch:-.24,follow_rate:8,return_delay_s:.9},branch:{distance:5.8,lift:.25,pitch:-.3,follow_rate:.65,return_delay_s:2.4,follow_hold_s:.9,follow_ramp_s:2.2,max_turn_rad_s:.55},'tree-jump':{distance:6.9,lift:.6,pitch:-.3,follow_rate:0,return_delay_s:2.4},walk:{distance:5.4,lift:0,pitch:-.24,follow_rate:1.1,return_delay_s:1.8},flight:{distance:12,lift:0,pitch:-.34,follow_rate:1.1,return_delay_s:1.8},ride:{distance:6.5,lift:0,pitch:0,follow_rate:1.1,return_delay_s:1.8}},areas:[]};
-  const policy=()=>cameraMovementProfile(cameraProfile(options.cameraPolicy??fallback,mode==='walk'?(state?.mode??'walk'):riding()?'ride':mode==='gondola'?'gondola':'flight',[state?.x??0,state?.y??0,state?.z??0],options.forestSpacingM??0),mode==='walk'?(state?.speed??0):0,characterConfig.walk);
+  const policy=()=>cameraMovementProfile(cameraProfile(options.cameraPolicy??fallback,mode==='walk'?(state?.mode??'walk'):riding()||mode==='unicycle'?'ride':mode==='gondola'?'gondola':'flight',[state?.x??0,state?.y??0,state?.z??0],options.forestSpacingM??0),mode==='walk'?(state?.speed??0):0,characterConfig.walk);
   const flightPressed=new Set(),flightModes=Object.keys(config.modes);
   const pressed=new Set(),riding=()=>ride.config.modes[mode]!==undefined,chase=new T.Vector3();
   const keys=new Set(),blockedActions=new Set(),look=new T.Euler(0,0,0,'YXZ');
@@ -97,13 +103,14 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     if(held()||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||flightLesson&&e.code==='Space'&&e.target.tagName==='BUTTON')return;
     if(down&&(['Space','KeyE'].includes(e.code))&&(e.repeat||blockedActions.has(e.code)))return;
     if(down&&e.code==='Space')queuedPrimary=true;if(down&&e.code==='KeyE')queuedHarness=true;
-    if(down&&!e.repeat&&e.code==='Space')hop=true;if(down&&!e.repeat&&e.code==='KeyV'&&(mode==='walk'||mode==='gondola'||riding()||config.modes[mode]))toggleView();
+    if(down&&!e.repeat&&e.code==='Space')hop=true;if(down&&!e.repeat&&e.code==='KeyV'&&(mode==='walk'||mode==='gondola'||mode==='unicycle'||riding()||config.modes[mode]))toggleView();
     if(down&&!e.repeat&&e.code==='KeyF'&&mode==='walk')character.toggleKatana?.();
     if(down&&!e.repeat&&e.code==='ControlLeft'&&mode==='walk')queuedSlide=true;
     if(down&&!e.repeat&&(e.code==='ShiftLeft'||e.code==='ShiftRight')&&mode==='walk'&&state?.mode==='swim')runToggled=!runToggled;
     if(down&&!e.repeat&&e.code==='KeyQ')attack();
     if(down&&!e.repeat&&e.code==='KeyI')interact();
-    if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyR','KeyF','KeyJ','KeyK','KeyE','ControlLeft'].includes(e.code)){if(down)keys.add(e.code);else keys.delete(e.code);if(e.target===canvas)e.preventDefault();}}
+    if(down&&!e.repeat&&e.code==='KeyB'&&fr)queuedUnicycle=true;if(down&&!e.repeat&&e.code==='KeyP'&&fr)queuedWing=true;
+    if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyR','KeyF','KeyJ','KeyK','KeyE','KeyX','ControlLeft'].includes(e.code)){if(down)keys.add(e.code);else keys.delete(e.code);if(e.target===canvas)e.preventDefault();}}
   const kd=e=>key(e,true),ku=e=>key(e,false);
   window.addEventListener('keydown',kd);window.addEventListener('keyup',ku);window.addEventListener('blur',clear);
   document.addEventListener('visibilitychange',clear);window.addEventListener('gamepaddisconnected',clear);
@@ -146,7 +153,8 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     if(mode==='fly'&&next!=='fly')document.exitPointerLock?.();
     shot=(mode==='orbit'||mode==='fly')&&next==='walk'?{from:camera.position.clone(),q:camera.quaternion.clone(),fov:camera.fov,raw:new T.Vector3(),aim:new T.Quaternion(),t:0}:null;
     clear();message='';parkedWing=null;mode=next;view=startView(next);camera.fov=62;camera.updateProjectionMatrix();orbit.enabled=next==='orbit';rig.visible=config.modes[next]!==undefined;ride.rig.visible=riding()&&view==='chase';
-    character.object.visible=characterConfig.modes.includes(next);snap=true;
+    character.object.visible=characterConfig.modes.includes(next)||riding();snap=true;
+    if(fr){fr.rig.body.visible=false;fr.rig.wing.visible=false;if(next!=='walk')walkWing=false;}
     if(next==='orbit'){orbit.setTarget(camera.position.x,camera.position.y,camera.position.z-20);return;}
     const direction=new T.Vector3();camera.getWorldDirection(direction);yaw=Math.atan2(-direction.x,-direction.z);pitch=0;
     if(next==='fly'){state=null;pitch=Math.max(-1.35,Math.min(1.35,Math.asin(direction.y)));updateFly(0);return;}
@@ -160,6 +168,11 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       state={x,y,z:spawn?.[2]??height(x,y),heading:previous?.heading??(arrival&&!previous?arrival.heading:yaw+Math.PI/2),speed:0};
       pitch=-.24;if(arrival&&!previous){yaw=arrival.yaw;pitch=arrival.pitch;}
       character.object.rotation.set(0,state.heading+Math.PI/2,0);updateWalk(0,0,0);return;
+    }
+    if(next==='unicycle'){
+      const start=rideStart(fr.config,site,worldmap,ride.snowAt);
+      state=startFreeride(fr.config,{x:start.xy_m[0],y:start.xy_m[1],z:fr.world.height(...start.xy_m),heading:start.heading});
+      enterFreeride();snap=true;return;
     }
     if(riding()){
       state=startRide(ride.config,rideStart(ride.config,site,worldmap,ride.snowAt),ride.height);yaw=0;pitch=0;snap=true;hop=false;
@@ -264,9 +277,15 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       const y=!!pad?.buttons[3]?.pressed;if(y&&!flightPressed.has(3))toggleView();y?flightPressed.add(3):flightPressed.delete(3);
       time+=Math.min(dt,.05);updateCarried(dt,pad);return;
     }
-    if(!riding()){
+    if(fr&&(mode==='walk'||mode==='unicycle')){
+      const tap=i=>{const now=pad?.buttons[i]?.pressed??false,was=pressed.has(100+i);now?pressed.add(100+i):pressed.delete(100+i);return now&&!was;};
+      if(tap(14))queuedUnicycle=true;if(tap(15))queuedWing=true;
+      if(queuedUnicycle){queuedUnicycle=false;toggleUnicycle();}
+      if(queuedWing){queuedWing=false;toggleWing();}
+    }else queuedUnicycle=queuedWing=false;
+    if(!riding()&&mode!=='unicycle'){
       const edge=i=>{const now=pad?.buttons[i]?.pressed??false,was=flightPressed.has(i);now?flightPressed.add(i):flightPressed.delete(i);return now&&!was;};
-      const dev=!playerMode,previous=edge(14)&&dev,next=edge(15)&&dev,up=edge(12)&&dev,down=edge(13)&&dev,changeView=edge(3),changeWeather=edge(9)&&dev,stickView=edge(10);
+      const free=!!fr&&mode==='walk',dev=!playerMode,previous=edge(14)&&dev&&!free,next=edge(15)&&dev&&!free,up=edge(12)&&dev,down=edge(13)&&dev,changeView=edge(3),changeWeather=edge(9)&&dev,stickView=edge(10);
       const primary=(pad?.buttons[0]?.pressed??false)||keys.has('Space')||queuedPrimary;
       const harness=(pad?.buttons[2]?.pressed??false)||keys.has('KeyE')||queuedHarness;
       queuedPrimary=false;queuedHarness=false;
@@ -314,6 +333,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     const y=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))-ly;
     if(mode!=='walk'&&view==='chase'){const auto=director.step(dt,yaw,pitch,0,true,policy(),drag);yaw=auto.yaw;pitch=auto.pitch;}
     if(riding()){time+=Math.min(dt,.05);updateRide(dt,pad,x,y);return;}
+    if(mode==='unicycle'){time+=Math.min(dt,.05);updateFreeride(dt,pad,x,y);orbitAtCamera();return;}
     if(mode==='walk'){
       time+=Math.min(dt,.05);
       tuckHeld=keys.has('ShiftLeft')||keys.has('ShiftRight')||(pad?.buttons[4]?.pressed??false);
@@ -474,6 +494,11 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     if(tape&&dt>0)tape.frames.push([1,input,Math.round(dt*1e4)/1e4]);
     state=stepMoves(state,input,dt,characterConfig.walk,
       {height:walkHeight,hitTest,waterAt:water,floorHeight:options.walkHeight?.floorHeight??options.floorHeight??height,balance:options.balance});
+    // Falling with the wing out: the wing takes him (a jump's fall, or a step off an edge).
+    if(walkWing&&fr&&(!state.mode||state.mode==='walk')&&state.grounded===false&&(state.vz??0)<-2){
+      state=startFreeride(fr.config,{x:state.x,y:state.y,z:state.z,heading:state.heading,vx:state.vx??0,vy:state.vy??0,vz:Math.max(state.vz,-6),mount:'foot',wing:true,grounded:false});
+      enterFreeride();return;
+    }
     if(stunned||state.dodging)character.interruptAttack?.();
     if(queuedBranch)message=state.mode==='climb'?'No branch within reach · climb or circle toward a limb':'';
     else if(x||y)message='';
@@ -508,6 +533,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     const profile=policy();let distanceFollow=false,distanceEase=0,distanceStart=false;
     if(view==='chase'){const auto=director.step(dt,yaw,pitch,state.heading-Math.PI/2,state.speed>.15&&!busy,profile,drag,climbing,Math.hypot(state.x-fromX,state.y-fromY));yaw=auto.yaw;pitch=auto.pitch;boom.rotate(auto.transport??0);distanceFollow=auto.distanceFollow??false;distanceEase=auto.distanceEase??0;distanceStart=auto.distanceStart??false;}
     character.object.visible=view==='chase';
+    if(fr&&walkWing){hipsBone?.getWorldPosition(walkHips);fr.rig.update(dt,{...state,scale:characterConfig.scale,unicycle:false,wing:true,hips:walkHips});}
     if(view==='first'){
       camera.position.set(state.x,state.z+1.65*characterConfig.scale,-state.y);
       look.set(pitch,yaw,0);camera.quaternion.setFromEuler(look);snap=false;
@@ -662,6 +688,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     while(accumulator>=1/120){state=stepRide(state,{...input,hop},1/120,ride.config,ride.height,ride.surfaceAt,hitTest);hop=false;accumulator-=1/120;}
     const p=new T.Vector3(state.x,state.z,-state.y),h=state.heading;
     ride.rig.position.copy(p);ride.rig.rotation.set(-state.pitch,h+Math.PI/2,state.lean);
+    poseOnSkis(dt,input.tuck);
     const profile=policy();
     if(view==='chase'){
       chase.set(p.x-Math.cos(h+yaw)*profile.distance,p.y+2.6-pitch*4,p.z+Math.sin(h+yaw)*profile.distance);
@@ -673,6 +700,113 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       look.set(pitch+state.pitch*.6,h-Math.PI/2+yaw,-state.lean*.5);camera.quaternion.setFromEuler(look);
     }
     snap=false;orbit.target.copy(p);
+  }
+  // Cat Ronin stands on the skis: his body rides the skis' pose, each ankle is held to its binding
+  // (ride.json feet_m; +X is his left), and a tuck lowers him so his knees bend over them.
+  const skiFeet={L:new T.Vector3(),R:new T.Vector3()};let skiCrouch=0;
+  function poseOnSkis(dt,tuck){
+    const scale=characterConfig.scale,[half,ankle]=ride.config.modes[mode].feet_m;
+    skiCrouch+=(tuck*.22-skiCrouch)*(1-Math.exp(-dt*8));
+    ride.rig.scale.setScalar(scale);ride.rig.updateMatrixWorld(true);
+    skiFeet.L.set(half,ankle,0);skiFeet.R.set(-half,ankle,0);ride.rig.localToWorld(skiFeet.L);ride.rig.localToWorld(skiFeet.R);
+    character.object.position.copy(ride.rig.position);character.object.position.y-=skiCrouch*scale;
+    character.object.quaternion.copy(ride.rig.quaternion);
+    character.update(dt,'idle',0,{grounded:true,pedals:skiFeet});
+    character.object.visible=view==='chase';
+  }
+  const walkHips=new T.Vector3(),freeAnchor=new T.Vector3(),freeQuat=new T.Quaternion();
+  // A handoff between walking and freeride keeps the keys he is holding: pressing B mid-run
+  // rides on with W still down. Only the camera and integrators start over.
+  const handoff=()=>{director.reset();boom.reset();range.reset();terrainLift=0;movementYaw=null;accumulator=0;previousFlight=null;hop=false;crashRest=0;};
+  function enterFreeride(){
+    handoff();mode='unicycle';view='chase';yaw=0;pitch=0;message='';parkedWing=null;
+    orbit.enabled=false;rig.visible=false;ride.rig.visible=false;character.object.visible=true;camera.fov=62;camera.updateProjectionMatrix();
+    options.onFlightChange?.(mode,'here',weather);
+  }
+  /** Back on his feet where the freeride left him, carrying its speed; `trip` lands him in a stumble. */
+  function freerideToWalk(s,trip=false){
+    handoff();mode='walk';view='chase';walkWing=s.wing;fr.rig.body.visible=false;
+    const speed=Math.hypot(s.vx,s.vy);
+    state={x:s.x,y:s.y,z:s.z,heading:speed>.5?Math.atan2(s.vy,s.vx):s.heading,speed,vx:s.vx,vy:s.vy,vz:0,grounded:true,jumpPhase:'grounded'};
+    if(trip)state.balance={...createBalance(),phase:'trip',budget:0,vx:s.vx,vy:s.vy};
+    yaw=Math.atan2(-Math.cos(state.heading),Math.sin(state.heading));pitch=-.24;
+    character.object.rotation.set(0,state.heading+Math.PI/2,0);camera.fov=62;camera.updateProjectionMatrix();
+    options.onFlightChange?.(mode,'here',weather);updateWalk(0,0,0);
+  }
+  /** B: on foot it brings the unicycle under him (in the air too); riding, it puts it away on the
+   * ground, or steps off it in the air; while he tumbles it chooses whether he gets back on. */
+  function toggleUnicycle(){
+    if(mode==='walk'){
+      if(state?.mode&&state.mode!=='walk'){message='Find open ground to ride';return false;}
+      if(state.balance&&!['steady','stumble'].includes(state.balance.phase))return false;
+      const air=state.grounded===false;
+      state=startFreeride(fr.config,{x:state.x,y:state.y,z:state.z,heading:state.heading,vx:state.vx??0,vy:state.vy??0,vz:air?(state.vz??0)*.5:0,wing:walkWing,grounded:!air});
+      enterFreeride();return true;
+    }
+    if(mode!=='unicycle')return false;
+    if(state.tumble){state={...state,tumble:{...state.tumble,remount:!state.tumble.remount}};message=state.tumble.remount?'You will get back on':'You will get up on foot';return true;}
+    if(state.grounded&&state.mount==='unicycle'){freerideToWalk(state);return true;}
+    state={...state,mount:state.mount==='unicycle'?'foot':'unicycle',grind:null};return true;
+  }
+  /** P: the speed wing out or away, on foot or riding. */
+  function toggleWing(){
+    if(mode==='walk'){walkWing=!walkWing;if(!walkWing)fr.rig.wing.visible=false;return true;}
+    if(mode==='unicycle'){state={...state,wing:!state.wing};return true;}
+    return false;
+  }
+  const FREE_MESSAGES={tumble:'Down! Steer with the fall · X: dig in · Space: pop up when ready',pop_miss:'Too soon: roll with it and dig in first',pop:'',stood:'',grind_start:'',grind_lost:'Off the rail'};
+  /** Pedal, steer, brake, dig, tuck and hop; on a rail, steer to balance; down, steer with the
+   * tumble, dig in and jump. A chase camera, or first person on V / Y. */
+  function updateFreeride(dt,pad,x,y){
+    const button=i=>pad?.buttons[i]?.pressed??false,edge=i=>{const was=pressed.has(i),now=button(i);now?pressed.add(i):pressed.delete(i);return now&&!was;};
+    if(edge(0))hop=true;if(edge(3))toggleView();
+    // The stick in the world, camera-relative, for steering a tumble.
+    const a=state.heading+yaw,stick=[Math.cos(a)*y+Math.sin(a)*x,Math.sin(a)*y-Math.cos(a)*x];
+    const input={steer:x,push:Math.max(0,y)+(pad?.buttons[7]?.value??0),brake:Math.max(0,-y)+(pad?.buttons[6]?.value??0),
+      dig:Math.max(Number(keys.has('KeyX')),button(4)?1:0),tuck:Number(keys.has('ShiftLeft')||keys.has('ShiftRight')||button(1)),stick};
+    accumulator+=Math.min(dt,.05);let event=null;
+    while(accumulator>=1/120){state=stepFreeride(state,{...input,jump:hop},1/120,fr.config,fr.world);hop=false;accumulator-=1/120;event=state.event??event;if(state.onFoot)break;}
+    if(event){freeEvent=event;if(event in FREE_MESSAGES)message=FREE_MESSAGES[event];}
+    if(state.onFoot){freerideToWalk(state,event==='tumble_foot');return;}
+    const s=state,scale=characterConfig.scale,down=!!s.tumble,riding=s.mount==='unicycle';
+    const presented=fr.rig.update(dt,{...s,scale,unicycle:riding,wing:s.wing,down,flare:input.brake,airborne:!s.grounded,
+      wheelRate:Math.hypot(s.vx,s.vy)/fr.config.unicycle.wheel_radius_m,hips:freeAnchor,height:(px,py)=>fr.world.height(px,py)});
+    const p=new T.Vector3(s.x,s.z,-s.y);
+    if(down){
+      const bal=s.tumble.balance,phases=fr.world.balance.phases;
+      const shown={...bal,progress:bal.phase==='trip'?bal.t/phases.trip_s:bal.phase==='recover'?bal.t/phases.recover_s:0};
+      character.object.position.copy(p);character.object.quaternion.setFromAxisAngle(T.Object3D.DEFAULT_UP,s.heading+Math.PI/2);
+      character.update(dt,'balance',Math.hypot(s.vx,s.vy),{balance:shown,groundZ:s.z,groundHeight:(px,py)=>fr.world.height(px,py)});
+    }else if(presented){
+      fr.rig.body.getWorldPosition(character.object.position);character.object.quaternion.copy(fr.rig.body.getWorldQuaternion(freeQuat));
+      character.update(dt,'flight',0,{mode:'paraglider',grounded:false,flightAnchor:presented.seat,pedals:presented.pedals});
+    }else{
+      // On foot under the wing: hung in the harness, hips under the wing.
+      freeAnchor.set(s.x,s.z+.55*scale,-s.y);character.object.position.copy(p);
+      character.object.quaternion.setFromEuler(new T.Euler(0,s.heading+Math.PI/2,s.bank*.6,'YXZ'));
+      character.update(dt,'flight',0,{mode:'paraglider',bank:s.bank,grounded:false,flightAnchor:freeAnchor});
+    }
+    character.object.visible=view==='chase';
+    const speed=Math.hypot(s.vx,s.vy,s.vz),profile=policy(),h=s.heading;
+    if(view==='chase'){
+      const distance=(profile.distance*.8+(s.wing&&!s.grounded?Math.min(6,speed*.15):0))*Math.max(.7,scale),lift=(1+(s.wing&&!s.grounded?.8:0))*Math.max(.7,scale);
+      chase.set(p.x-Math.cos(h+yaw)*distance,p.y+lift+1.4-pitch*4,p.z+Math.sin(h+yaw)*distance);
+      // Up a tree or along a roof the boom would sit in a trunk or a wall: walk the eye in
+      // from him until the sight line is clear, as the stair camera does.
+      const from=[s.x,s.y,s.z+.9*scale],want=[chase.x,-chase.z,chase.y];let eye=from;
+      for(let k=1;k<=8;k++){const next=from.map((v,i)=>v+(want[i]-v)*k/8);if(hitTest?.(eye,next,.25))break;eye=next;}
+      chase.set(eye[0],eye[2],-eye[1]);
+      if(snap)camera.position.copy(chase);else camera.position.lerp(chase,1-Math.exp(-dt*6));
+      const look=new T.Vector3(p.x,p.y+.9*scale,p.z);
+      clearTerrainBoom(camera.position,look,height,cameraTerrainRadius(camera));camera.lookAt(look);
+    }else{
+      const eye=riding&&!down?fr.config.unicycle.saddle_m+.62:1.1;
+      camera.position.set(p.x+Math.cos(h)*.12,p.y+eye*scale,p.z-Math.sin(h)*.12);
+      look.set(pitch+s.pitch*.6-.15,h-Math.PI/2+yaw,-s.lean*.5);camera.quaternion.setFromEuler(look);
+    }
+    // Speed widens the view a little, as in flight.
+    const fov=62+Math.min(18,Math.max(0,speed-8)*.8)*effects;camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*3));camera.updateProjectionMatrix();
+    snap=false;
   }
   function setWeather(name){if(!config.weather[name])return;flightLesson=null;weather=name;if(state&&config.modes[mode])state={...state,weather};else if(mode==='walk'&&state?.harnessMode)state={...state,harnessWeather:weather};options.onFlightChange?.(mode,siteIndex,weather);}
   function prepareFlightLesson(id,guided=false){
@@ -757,7 +891,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     camera.position.copy(position);camera.quaternion.copy(quaternion);
   }
   function suspend(on){suspended=!!on;if(suspended){keys.clear();queuedPrimary=queuedHarness=hop=queuedSlide=false;}}
-  return {set puppet(fn){puppet=typeof fn==='function'?fn:null;},get puppet(){return puppet;},setPlayerMode,suspend,get suspended(){return suspended;},placeOnFoot,recordTape,stopTape,replayTape,constrainCamera(){clearCameraTerrain(camera.position,height,cameraTerrainRadius(camera));},cameraProfile:policy,select,warmArrival,introShot,glideFrom,update,poll,clear,changeHarness,launchHere,launchFromTree,get preferredFlightMode(){return preferredFlightMode;},set preferredFlightMode(next){if(config.modes[next])preferredFlightMode=next;},carry,alight,setWeather,setTimeOfDay,setChallenge,setPilotMotion,fixedEnvironmentSampler,sampleFloor:height,sampleEnvironment(x,y,z){return renderAir.sample(x,y,z);},setEffects(value){effects=value;},get message(){return message;},get underwater(){return mode==='walk'&&underwater;},get weather(){return weather;},get siteIndex(){return siteIndex;},get view(){return view;},get mode(){return mode;},get state(){return state;},get shot(){return shot;},cancelShot(){shot=null;},get shotActive(){return shot!==null;},get air(){return state&&config.modes[mode]?sampleAir(config,air,state,time,height):null;},get timeOfDay(){return timeOfDay;},
+  return {toggleUnicycle,toggleWing,get walkWing(){return walkWing;},get freeEvent(){return freeEvent;},set puppet(fn){puppet=typeof fn==='function'?fn:null;},get puppet(){return puppet;},setPlayerMode,suspend,get suspended(){return suspended;},placeOnFoot,recordTape,stopTape,replayTape,constrainCamera(){clearCameraTerrain(camera.position,height,cameraTerrainRadius(camera));},cameraProfile:policy,select,warmArrival,introShot,glideFrom,update,poll,clear,changeHarness,launchHere,launchFromTree,get preferredFlightMode(){return preferredFlightMode;},set preferredFlightMode(next){if(config.modes[next])preferredFlightMode=next;},carry,alight,setWeather,setTimeOfDay,setChallenge,setPilotMotion,fixedEnvironmentSampler,sampleFloor:height,sampleEnvironment(x,y,z){return renderAir.sample(x,y,z);},setEffects(value){effects=value;},get message(){return message;},get underwater(){return mode==='walk'&&underwater;},get weather(){return weather;},get siteIndex(){return siteIndex;},get view(){return view;},get mode(){return mode;},get state(){return state;},get shot(){return shot;},cancelShot(){shot=null;},get shotActive(){return shot!==null;},get air(){return state&&config.modes[mode]?sampleAir(config,air,state,time,height):null;},get timeOfDay(){return timeOfDay;},
     prepareFlightLesson,beginFlightLesson,placeGuidedFlight,endGuidedFlight,endFlightLesson(){flightLesson=null;},get flightLesson(){return flightLesson;},
     dispose(){renderAir.dispose();window.removeEventListener('keydown',kd);window.removeEventListener('keyup',ku);window.removeEventListener('blur',clear);window.removeEventListener('gamepaddisconnected',clear);document.removeEventListener('visibilitychange',clear);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointermove',move);}};
 }

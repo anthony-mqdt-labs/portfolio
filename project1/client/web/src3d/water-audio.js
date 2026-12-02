@@ -1,7 +1,8 @@
 /** The water's voices (phase 13), all procedural Web Audio: no samples, no dependency.
  *
  *  - the river: the soundscape's own water noise, moved to the nearest point of the river and voiced by the
- *    current there (surfaceSpeeds: louder and brighter where it runs), with a babbling rapid layer over 1.4 m/s;
+ *    current there (riverSpeeds, the same speed the water is drawn at: louder and brighter where it runs, over
+ *    every riffle), with a babbling rapid layer over 1.4 m/s;
  *  - the falls: a low roar placed at the curtain, heard across the valley;
  *  - the lake: lapping at the nearest shore point, a slow irregular swell;
  *  - under the surface: everything in the air bus is low-passed (the soundscape's `muffle`) and a soft pressure
@@ -11,7 +12,7 @@
  * Ambience goes to `bus` (the wind-and-water toggle); the swimmer's sounds go to `foley`, placed at the player.
  * Positions are scene metres (x, up, -north).
  */
-import {surfaceSpeeds} from './style.js';
+import {joinedRiver,riverSpeeds} from './terrain.js';
 
 const RAPID_MPS=1.4;      // the river babbles over this surface speed
 const LAP_M=60;           // lake lapping fades out this far from the shore
@@ -34,11 +35,12 @@ export function riverVoice(speed){
   return {level:.12+.2*s/3,cutoff:700+1500*s/3,rapid:Math.max(0,Math.min(1,(s-RAPID_MPS)/1.2))*.22};
 }
 
-export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,habitats=[],rafts=[]}){
+export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,habitats=[],rafts=[],riverSurface=null,contacts=null}){
   const t0=context.currentTime;
   const body=kind=>(worldmap.water?.bodies??[]).find(b=>b.kind===kind);
   const riverBody=body('river'),lake=body('lake');
-  const line=riverBody?.polyline_xyz_m??riverBody?.polyline??[],speeds=surfaceSpeeds(line,riverBody?.half_widths_m);
+  // The whole river, source to mouth, as the water is drawn: its voice follows the listener down every reach.
+  const joined=joinedRiver(worldmap),line=joined?.line??[],speeds=joined?riverSpeeds(line,joined.widths,riverSurface).speeds:[];
   const lip=worldmap.water?.form?.stream_xy_m?.at(-1)??null,lakeLevel=lake?.surface_z_m??30;
   const loop=(frequency,type='lowpass',q=.7)=>{
     const source=context.createBufferSource();source.buffer=buffer;source.loop=true;
@@ -90,6 +92,35 @@ export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,hab
   const quack=(x,y,z)=>{const p=placed(x,y,z,5),t=context.currentTime;
     for(let k=0;k<1+Math.floor(Math.random()*3);k++){const when=t+k*.22+Math.random()*.05,f=420+Math.random()*90;chirp(p,{from:f*1.2,to:f*.8,duration:.15,level:.07,when,type:'sawtooth'});burst(p,{frequency:1100,q:4,duration:.13,level:.05,when});}};
 
+  // Things touching the water (water-contact.js): each kind's continuous trace is one placed voice at the middle of
+  // its contacts, louder with speed and size and brighter with speed; an entry is a placed splash scaled by how
+  // hard and how big; an exit lets fall a few drips; the animals' plops, leaps and dabbles each have their own.
+  const TRACE={paw:{f:1500,q:.9,ref:3,max:60,gain:1.8,cap:.2,bright:700},wing:{f:2400,q:.7,ref:8,max:260,gain:.3,cap:.38,bright:140},
+    duck:{f:1100,q:1.3,ref:2,max:40,gain:.9,cap:.05,bright:300},dragonfly:{f:3200,q:2,ref:1,max:15,gain:3,cap:.03,bright:0}};
+  const traces=Object.fromEntries(Object.entries(TRACE).map(([kind,v])=>[kind,place(loop(v.f,'bandpass',v.q),v.ref,v.max)]));
+  const lastEntry=new Map();
+  function hear(list,t){
+    const sum={};
+    for(const c of list){
+      if(c.phase==='trace'&&TRACE[c.kind]){const g=sum[c.kind]??={w:0,x:0,y:0,z:0,speed:0};const w=c.speed*c.r+1e-4;g.w+=w;g.x+=c.x*w;g.y+=c.y*w;g.z+=c.z*w;g.speed=Math.max(g.speed,c.speed);}
+      else if(c.phase==='entry'){
+        if(t-(lastEntry.get(c.id)??-1)<.15)continue;lastEntry.set(c.id,t);
+        const size=Math.sqrt(c.r/.05),hard=c.impact+.5*c.speed;
+        burst(placed(c.x,c.y,c.z,4*size),{frequency:1700/size**.8,q:.8,duration:.12+.1*size+.03*hard,level:Math.min(.45,(.03+.07*hard)*size),attack:.004});
+      }else if(c.phase==='exit'&&c.kind==='paw'&&c.speed>.2){
+        const p=placed(c.x,c.y,c.z,3);for(let k=0;k<2;k++)chirp(p,{from:1500+Math.random()*900,to:800,duration:.04,level:.02,when:t+.08+k*.12+Math.random()*.05});
+      }else if(c.phase==='splash'){
+        const p=placed(c.x,c.y,c.z,4),s=c.strength??.5;
+        if(c.kind==='frog'){chirp(p,{from:420,to:140,duration:.09,level:.08*s+.03,type:'sine'});burst(p,{frequency:650,q:1.2,duration:.18,level:.07*s,attack:.003});}
+        else burst(p,{frequency:c.kind==='fish'?1500:950,q:1,duration:.12+.25*s,level:.03+.12*s,attack:.004});
+      }
+    }
+    for(const [kind,voice] of Object.entries(traces)){
+      const g=sum[kind],v=TRACE[kind];
+      if(g){at(voice.panner,g.x/g.w,g.y/g.w,g.z/g.w,t);voice.filter.frequency.setTargetAtTime(v.f+v.bright*Math.min(20,g.speed),t,.08);}
+      voice.level.gain.setTargetAtTime(g?Math.min(v.cap,g.w*v.gain):0,t,g?.06:.18);
+    }
+  }
   let nextFrog=0,nextDuck=0,stroke=0,lastState=null,under=0;
   return {
     /** `listener` in world metres {x, y, z}; `swimmer` the player's state on foot or swimming; `depth` the eye's
@@ -107,6 +138,7 @@ export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,hab
         lap.level.gain.setTargetAtTime(q.d<LAP_M?.09*(1-q.d/LAP_M):0,t,.5);
       }
       hum.level.gain.setTargetAtTime(depth>0?Math.min(.22,.06+depth*.012):0,t,.3);
+      if(contacts)hear(contacts.contacts,t);
       // Life near the listener, on its own clock.
       let near=null,nd=Infinity;for(const h of habitats){const d=Math.hypot(h.shore_m?.[0]-x,h.shore_m?.[1]-y);if(d<nd){nd=d;near=h;}}
       const dragonLevel=near&&nd<DRAGON_M&&depth<=0?.03*(1-nd/DRAGON_M):0;

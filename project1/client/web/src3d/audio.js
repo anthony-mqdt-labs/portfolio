@@ -65,7 +65,7 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
       source.start();return {source,filter,level,panner};}
     const tone=context.createOscillator(),toneLevel=context.createGain();tone.type='sine';tone.frequency.value=700;toneLevel.gain.value=0;tone.connect(toneLevel).connect(context.destination);tone.start();vario={tone,level:toneLevel};
     wind=noise(550,.055);waterNoise=noise(1400,.3,true);paraVoice=createParaVoice(context,context.destination,windWaterBus);
-    if(water)waterVoices=createWaterVoices(context,{bus:windWaterBus,foley:characterBus,river:waterNoise,buffer},{worldmap:water.worldmap,habitats:habitats.habitats,rafts:water.rafts??[]});
+    if(water)waterVoices=createWaterVoices(context,{bus:windWaterBus,foley:characterBus,river:waterNoise,buffer},{worldmap:water.worldmap,habitats:habitats.habitats,rafts:water.rafts??[],riverSurface:water.riverSurface,contacts:water.contacts});
     const oscillator=context.createOscillator();oscillator.type='sawtooth';oscillator.frequency.value=85;const level=context.createGain();level.gain.value=0;const filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=350;oscillator.connect(filter).connect(level).connect(context.destination);oscillator.start();motor={oscillator,level};
   }
   // Open the audio device and build its graph while the journal is still loading.

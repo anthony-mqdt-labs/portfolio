@@ -42,6 +42,8 @@ export const style = {
   air: {value:null},
   airGrid: {value:new T.Vector4(0,0,640,0)},
   wind: { value: new T.Vector2(1, 0) },
+  // The live ripples (water-ripples.js): its texture and its area (x0, z0 scene metres of the corner, size m, on).
+  ripple: { value: null }, rippleArea: { value: new T.Vector4(0, 0, 128, 0) },
   // Regional cloud detail must not change when the observer enters a local gust.
   cloudWind:{value:new T.Vector2(1,0)},
   // Water surface level (r) and distance to the nearest water (g) over the block, from
@@ -507,7 +509,7 @@ function heightTexture(grid) {
 
 /** `vertexCurrent`: the mesh carries its current per vertex (`current`: flow x, flow z, m/s; `channel`: seconds
  * along, metres across) instead of the textures below, which are too coarse over the whole river's 24 km. */
-export function waterMaterial(grid, river, polyline=null, { vertexCurrent = false, riverSurface = null, halfWidths = null } = {}) {
+export function waterMaterial(grid, river, polyline=null, { vertexCurrent = false, riverSurface = null, halfWidths = null, waves = false } = {}) {
   const heights = heightTexture(grid);
   const flowSize=128,flowBytes=new Uint8Array(flowSize*flowSize*4);
   const fall=surfaceSpeeds(polyline,halfWidths);
@@ -559,33 +561,83 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
     // ponytail: the first water drawn at a pixel wins, so a farther surface could hide a nearer one where two
     // separate waters overlap on screen; a depth-only water prepass fixes that if a view ever shows it.
     stencilWrite: true, stencilRef: 1, stencilFunc: T.NotEqualStencilFunc, stencilZPass: T.ReplaceStencilOp,
-    defines: {...(vertexCurrent?{VERTEX_CURRENT:''}:{}),...(riverSurface?{RIVER_BED:''}:{})},
+    defines: {...(vertexCurrent?{VERTEX_CURRENT:''}:{}),...(riverSurface?{RIVER_BED:''}:{}),...(waves?{VERTEX_WAVES:''}:{})},
     uniforms: { ...sunShadowUniforms(),uTime: style.time, uSun: style.sun, uWarmth: style.warmth, uHeights: { value: heights },
       uRiverBed:{value:riverBed},uRiverOrigin:{value:new T.Vector3(...(riverSurface?.data.grid.offset_xy_m??[0,0]),riverSurface?.data.grid.sample_m??4)},uRiverSize:{value:new T.Vector2(riverSurface?.data.grid.columns??1,riverSurface?.data.grid.rows??1)},
       uGrid: { value: new T.Vector4(grid.offsetX, grid.offsetY, grid.quad, grid.resolution) },
-      uLook:style.waterLook,uCloudDome:style.cloudDome,uCloudDomeMatrix:style.cloudDomeMatrix,uCloudDomeOn:style.cloudDomeOn,uProbeColour:style.probeColour,uProbeDistance:style.probeDistance,uProbeInfo:style.probeInfo,uProbePoints:style.probePoints,uMirror:style.mirror,uMirrorMatrix:style.mirrorMatrix,uMirrorLevel:style.mirrorLevel,uMirrorOn:style.mirrorOn,uAir:style.air,uAirGrid:style.airGrid,uWind:style.wind,uFlow:{value:flow},uChannel:{value:current},uRiver: { value: river ? 1 : 0 }, ...T.UniformsUtils.merge([T.UniformsLib.fog]) },
+      uLook:style.waterLook,uCloudDome:style.cloudDome,uCloudDomeMatrix:style.cloudDomeMatrix,uCloudDomeOn:style.cloudDomeOn,uProbeColour:style.probeColour,uProbeDistance:style.probeDistance,uProbeInfo:style.probeInfo,uProbePoints:style.probePoints,uMirror:style.mirror,uMirrorMatrix:style.mirrorMatrix,uMirrorLevel:style.mirrorLevel,uMirrorOn:style.mirrorOn,uAir:style.air,uAirGrid:style.airGrid,uWind:style.wind,uRipple:style.ripple,uRippleArea:style.rippleArea,uFlow:{value:flow},uChannel:{value:current},uRiver: { value: river ? 1 : 0 }, ...T.UniformsUtils.merge([T.UniformsLib.fog]) },
     fog: true,
     vertexShader: `varying vec3 vPlace; varying vec3 vView;
       #ifdef VERTEX_CURRENT
-        attribute vec3 current; attribute vec2 channel; varying vec3 vCurrent; varying vec2 vChannel;
+        attribute vec4 current; attribute vec4 channel; attribute vec2 wave; varying vec4 vCurrent; varying vec4 vChannel; varying vec2 vWave;
+      #endif
+      #ifdef VERTEX_WAVES
+        uniform float uTime; uniform vec2 uWind; varying vec2 vWaveSlope; uniform sampler2D uRipple; uniform vec4 uRippleArea;
+        float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+        float vnoise(vec2 x){vec2 i=floor(x),f=fract(x),u=f*f*f*(f*(f*6.-15.)+10.);
+          float a=hash(i),b=hash(i+vec2(1,0)),c=hash(i+vec2(0,1)),d=hash(i+1.);return a+(b-a)*u.x+(c-a)*u.y+(a-b-c+d)*u.x*u.y;}
       #endif
       #include <fog_pars_vertex>
       void main(){vPlace=(modelMatrix*vec4(position,1.)).xyz;vView=cameraPosition-vPlace;
       #ifdef VERTEX_CURRENT
-        vCurrent=current;vChannel=channel;
+        vCurrent=current;vChannel=channel;vWave=wave;
       #endif
-      vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
+      vec3 moved=position;
+      #ifdef VERTEX_WAVES
+      {
+        // Waves the geometry itself rides, near the camera only (the fine meshes around it), gone by 55 m so they
+        // meet the coarse water flat. Their slope goes to the fragment so the light follows the moving surface.
+        float h=0.;vec2 slope=vec2(0.);
+        float near=1.-smoothstep(35.,55.,length(vPlace.xz-cameraPosition.xz));
+        #ifdef VERTEX_CURRENT
+          vec2 flow=normalize(current.xy+vec2(1e-4,0.));
+          float bankward=clamp(abs(channel.y)/max(1.,channel.w),0.,1.3),lane=mix(.32,1.,sqrt(max(0.,1.-bankward*bankward)));
+          float speed=current.z*lane,k=wave.y;
+          // The riffle's standing waves as height: the fragment draws their slope from the same phase.
+          float riffleAt=current.w*smoothstep(.45,.85,lane);
+          float bars=smoothstep(.3,.7,vnoise(vec2(channel.z/16.,channel.y/6.)+vec2(4.2,7.9)));
+          float warp=1.4*vnoise(vec2(channel.z/9.,channel.y/7.)+vec2(1.3,2.6));
+          float phase=wave.x-k*.18*abs(channel.y)+6.283*warp+.5*sin(uTime*1.7+channel.z*.21);
+          float row=k*.6*channel.y+5.*warp+2.*vnoise(vec2(channel.z/5.,0.));
+          h+=.2*riffleAt*bars*(.85+.15*sin(uTime*1.1+channel.y*.5))/k*sin(phase)*(.6+.4*cos(row));
+          // Two long swells carried down at the local speed, broken across the channel.
+          for(int i=0;i<2;i++){
+            float lambda=i==0?3.1:7.3,amp=(i==0?.012:.02)*(.6+.4*sin(channel.y*.37+float(i)*2.1)),kk=6.283/lambda;
+            float arg=kk*(channel.z-speed*uTime)+float(i)*1.7;
+            h+=amp*sin(arg);slope+=flow*amp*kk*cos(arg);
+          }
+        #else
+          // Wind waves on still water, along the wind and a little either side, sized by its strength.
+          float strength=clamp(length(uWind),0.,1.5);vec2 wind=normalize(uWind+vec2(1e-4,0.));
+          for(int i=0;i<3;i++){
+            float lambda=i==0?2.3:i==1?4.1:6.7,amp=(i==0?.012:i==1?.022:.035)*strength,kk=6.283/lambda,turn=i==0?.42:i==1?-.31:.08;
+            vec2 dir=vec2(wind.x*cos(turn)-wind.y*sin(turn),wind.x*sin(turn)+wind.y*cos(turn));
+            float arg=kk*dot(vPlace.xz,dir)-sqrt(9.81*kk)*uTime+float(i)*2.3;
+            h+=amp*sin(arg);slope+=dir*amp*kk*cos(arg);
+          }
+        #endif
+        // The live ripples' height (water-ripples.js), wherever its grid reaches.
+        vec2 ru=(vPlace.xz-uRippleArea.xy)/uRippleArea.z;
+        if(uRippleArea.w>.5&&ru.x>0.&&ru.y>0.&&ru.x<1.&&ru.y<1.)h+=texture2D(uRipple,ru).r;
+        moved.y+=h*near;vWaveSlope=slope*near;vPlace.y+=h*near;vView=cameraPosition-vPlace;
+      }
+      #endif
+      vec4 mvPosition=modelViewMatrix*vec4(moved,1.);gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
       }`,
     fragmentShader: TREE_SHADOW_GLSL+ACTOR_SHADOW_GLSL+CLOUD_GROUND_LIGHT_GLSL+AIR_GLSL+ATMOSPHERE_SKY_GLSL+`
       uniform float uWarmth;
+      uniform sampler2D uRipple;uniform vec4 uRippleArea;
       uniform sampler2D uMirror;uniform mat4 uMirrorMatrix;uniform float uMirrorLevel,uMirrorOn;
       uniform sampler2D uRiverBed;uniform vec3 uRiverOrigin;uniform vec2 uRiverSize;
       uniform sampler2D uProbeColour,uProbeDistance,uCloudDome; uniform mat4 uCloudDomeMatrix; uniform float uCloudDomeOn; uniform vec4 uProbeInfo; uniform vec3 uProbePoints[8];
       uniform float uTime; uniform float uLook; uniform float uRiver; uniform vec3 uSun; uniform sampler2D uHeights; uniform sampler2D uFlow; uniform sampler2D uChannel; uniform vec4 uGrid;
       varying vec3 vPlace; varying vec3 vView;
       #ifdef VERTEX_CURRENT
-        varying vec3 vCurrent; varying vec2 vChannel;
+        varying vec4 vCurrent; varying vec4 vChannel; varying vec2 vWave;
+      #endif
+      #ifdef VERTEX_WAVES
+        varying vec2 vWaveSlope;
       #endif
       #include <fog_pars_fragment>
       float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -615,16 +667,19 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
       // speed (m/s). Running water's ripples are drawn out along the current
       // in proportion to that speed. Each octave fades out before it is finer
       // than a pixel, which removes the distant moire stripes.
-      vec2 ripples(vec2 p,vec2 flow,float speed,float footprint,out float calm,out float streak){
+      // ac: metres along and across the current. The lake passes its world position projected on the flow; the
+      // river passes its ribbon's own coordinates, because projecting a world position (thousands of metres out)
+      // on a flow that turns along a bend swings by hundreds of metres a metre and drew fixed rings (2026-11-27).
+      vec2 ripples(vec2 p,vec2 ac,vec2 flow,float speed,float footprint,out float calm,out float streak){
         float gust=noised(p*.012+vec2(uTime*.021,-uTime*.013)).x;
         calm=smoothstep(.15,.85,gust);streak=0.;
         vec2 across=vec2(-flow.y,flow.x);float drawn=1./(1.+1.6*speed*uRiver);
         vec2 slope=vec2(0.);
         for(int phase=0;phase<2;phase++){
           float t=fract(uTime*.09+float(phase)*.5),w=1.-abs(t*2.-1.);
-          vec2 q=p-flow*speed*(t-.5)*11.+float(phase)*vec2(17.3,-9.1);
+          vec2 offset=float(phase)*vec2(17.3,-9.1);
           // Coordinates along and across the current; the along axis is stretched.
-          vec2 u=vec2(dot(q,flow)*drawn,dot(q,across));
+          vec2 u=vec2((ac.x-speed*(t-.5)*11.+dot(offset,flow))*drawn,ac.y+dot(offset,across));
           float freq=.11,amp=.032;
           for(int octave=0;octave<6;octave++){
             float fade=1.-smoothstep(.12,.45,footprint*freq);
@@ -643,7 +698,11 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
         float depth=max(0.,vPlace.y-bed(world));
         vec2 p=vPlace.xz;
         #ifdef VERTEX_CURRENT
-          vec2 flow=normalize(vCurrent.xy+vec2(1e-4,0.));float speed=vCurrent.z;
+          vec2 flow=normalize(vCurrent.xy+vec2(1e-4,0.));
+          // The fast core: full speed over the middle of the declared channel, slowing to a third at its banks
+          // (the shear the eye reads as current), and each riffle runs its core faster still.
+          float bankward=clamp(abs(vChannel.y)/max(1.,vChannel.w),0.,1.3),lane=mix(.32,1.,sqrt(max(0.,1.-bankward*bankward)));
+          float speed=vCurrent.z*lane;
         #else
           vec3 current=texture2D(uFlow,uv).rgb;
           vec2 flow=normalize(current.rg*2.-1.+vec2(1e-4,0.));
@@ -651,11 +710,65 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
         #endif
         // Mean of the two pixel axes: the long axis alone flattens grazing water.
         vec2 axes=vec2(length(dFdx(p)),length(dFdy(p)));float footprint=(axes.x+axes.y)*.5,calm,streak;
-        vec2 slope=ripples(p,flow,speed,footprint,calm,streak);
+        #ifdef VERTEX_CURRENT
+          vec2 ac=vChannel.zy;
+        #else
+          vec2 ac=vec2(dot(p,flow),dot(p,vec2(-flow.y,flow.x)));
+        #endif
+        vec2 slope=ripples(p,ac,flow,speed,footprint,calm,streak);
         vec4 air=localAir(p);float windSpeed=length(air.xy);
         vec2 down=air.xy/max(.01,windSpeed),across=vec2(-down.y,down.x);
         float windRipple=sin(dot(p,down)*3.-uTime*windSpeed*1.7+sin(dot(p,across)*.16));
         slope+=down*windRipple*min(.045,windSpeed*.004)*(1.-smoothstep(.25,1.2,footprint))*(1.-.7*uRiver);
+        // Standing waves over each riffle: where the current runs fast over a shallow bar or a granite ledge the
+        // surface stands in a train of crests that holds still while the water runs through it, their spacing
+        // the wave's own, 2 pi v^2 / g (1.3 m at 1.4 m/s, 5 m at 2.8). The phase comes integrated along the river
+        // (terrain.js attribute wave: phase, wavenumber); bowed and broken in patches where the bed's cobbles lie, and gone
+        // before a pixel spans a crest.
+        float cap=0.,riffleAt=0.;
+        #ifdef VERTEX_CURRENT
+        {
+          float k=vWave.y,lambda=6.283/k;
+          // Every derivative first, in uniform control flow, so the costly part below can be skipped per pixel.
+          // Anti-aliased by each pattern's own change per pixel: grazing views squeeze the crests along the
+          // current far more than the mean footprint says.
+          float across=fwidth(vChannel.y),dPhase=fwidth(vWave.x)+k*.18*across,dRow=k*.6*across;
+          float held=(1.-smoothstep(.5,1.3,dPhase))*(1.-smoothstep(.5,1.3,dRow))*(1.-smoothstep(.25,.6,footprint/lambda));
+          riffleAt=vCurrent.w*smoothstep(.45,.85,lane);
+          if(riffleAt*held>.001){
+            float bars=smoothstep(.3,.7,noised(vec2(vChannel.z/16.,vChannel.y/6.)+vec2(4.2,7.9)).x),train=riffleAt*bars;
+            // Haystacks, not ruled lines: crests bowed downstream from the core and broken across the current into
+            // rows of humps (the egg-crate of a real riffle), wobbling as the jets under them shift.
+            float warp=1.4*noised(vec2(vChannel.z/9.,vChannel.y/7.)+vec2(1.3,2.6)).x;
+            float phase=vWave.x-k*.18*abs(vChannel.y)+6.283*warp+.5*sin(uTime*1.7+vChannel.z*.21);
+            float row=k*.6*vChannel.y+5.*warp+2.*noised(vec2(vChannel.z/5.,0.)).x;
+            float hump=.6+.4*cos(row),steep=.2*train*held*(.85+.15*sin(uTime*1.1+vChannel.y*.5));
+            slope+=flow*steep*cos(phase)*hump-vec2(-flow.y,flow.x)*steep*.32*sin(phase)*sin(row);
+            // The tallest humps trap air on their crests: soft, mottled and translucent, churning in place, thinning
+            // out downstream of each crest rather than ending at an edge.
+            float churn=noised(vec2(vChannel.z*.45,vChannel.y*.35)+vec2(uTime*.9,-uTime*.4)).x;
+            float lip=sin(phase+.6)*hump+.5*(churn-.5);
+            // Bubble clusters about 0.3 m across, gone before a pixel spans them.
+            float bubbles=mix(1.,smoothstep(.25,.75,noised(vec2(vChannel.z*3.1,vChannel.y*3.3)+vec2(uTime*1.7,uTime*.6)).x),1.-smoothstep(.04,.15,footprint));
+            // Only some crests break, in patches that come and go: every crest white read as rows of drawn dashes.
+            float breaking=smoothstep(.5,.8,noised(vec2(vChannel.z/7.,vChannel.y/4.)+vec2(9.,3.)+vec2(uTime*.07,0.)).x);
+            cap=smoothstep(.55,1.,lip)*bubbles*smoothstep(.4,.85,train)*held*breaking;
+          }
+        }
+        #endif
+        #ifdef VERTEX_WAVES
+          slope+=vWaveSlope;
+        #endif
+        // The live ripples (water-ripples.js): their slope on every water pixel inside the grid, their foam below.
+        float trail=0.,rippleSteep=0.;
+        {
+          vec2 ru=(vPlace.xz-uRippleArea.xy)/uRippleArea.z;
+          if(uRippleArea.w>.5&&ru.x>.002&&ru.y>.002&&ru.x<.998&&ru.y<.998){
+            float e=1./512.,cell=uRippleArea.z/512.;
+            float hx=texture2D(uRipple,ru+vec2(e,0.)).r-texture2D(uRipple,ru-vec2(e,0.)).r,hz=texture2D(uRipple,ru+vec2(0.,e)).r-texture2D(uRipple,ru-vec2(0.,e)).r;
+            vec2 g=vec2(hx,hz)/(2.*cell);slope+=g;trail=texture2D(uRipple,ru).b;rippleSteep=length(g);
+          }
+        }
         vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
         vec3 eye=normalize(vView);
         if(cameraPosition.y<vPlace.y){
@@ -738,7 +851,8 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
         // Caustics on the shallow bed, added after blending (premultiplied) so
         // they show however clear the water is.
         float caustic=pow(1.-abs(noised(p*.55+flow*speed*uTime*.4+vec2(uTime*.11,-uTime*.07)).x*2.-1.),6.)*exp(-depth*.5)*smoothstep(0.,.25,depth)*sunlight;
-        // Slicks and flecks on running water, only where it runs.
+        // Slicks and flecks on running water, only where it runs: a faint accent (one thresholded octave draws
+        // contoured blobs and grain when it is pushed, 2026-11-27).
         col=mix(col,mix(sky,vec3(.62,.68,.66),.4),streak*.16*uRiver*smoothstep(.7,2.,speed));
         // Running water read from afar: foam lines and broad aerated bands carried down the current,
         // and riffles where the river falls fastest. Drawn in the current's own coordinates (seconds
@@ -747,20 +861,42 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
         float carried=0.;
         if(uRiver>.5){
           #ifdef VERTEX_CURRENT
-            vec2 ch=vChannel;
+            vec2 ch=vChannel.xy;
           #else
             vec2 ch=texture2D(uChannel,uv).rg;
           #endif
-          float running=smoothstep(.8,1.2,speed)*smoothstep(.06,.3,footprint),wide=fwidth(ch.y)+.01,go=ch.x-uTime;
-          // Foam lines: thin, long, nearly parallel to the banks (twenty times longer than their spacing).
-          float lines=smoothstep(.86,.98,1.-abs(noised(vec2(go/100.,ch.y/6.)+vec2(3.1,0.)).x*2.-1.))*(1.-smoothstep(.25,.7,wide/6.));
-          lines*=smoothstep(.35,.65,noised(vec2(go/160.,ch.y/20.)+vec2(1.7,9.)).x);
-          float bands=smoothstep(.45,.85,noised(vec2(go/90.,ch.y/26.)+vec2(11.,4.)).x)*(1.-smoothstep(.3,.8,wide/26.));
-          float riffle=smoothstep(.55,.85,noised(vec2(ch.x/22.,ch.y/16.)+vec2(7.,2.)).x)*smoothstep(.9,1.6,speed)*(1.-smoothstep(.3,.8,wide/16.));
-          float broken=smoothstep(.45,.8,noised(vec2(go/8.,ch.y/3.)+vec2(2.,5.)).x)*(1.-smoothstep(.25,.7,wide/3.));
-          carried=running*clamp(lines*.32+bands*.1+riffle*(.18+.3*broken),0.,1.);
+          float running=smoothstep(.6,1.,speed)*smoothstep(.06,.3,footprint),wide=fwidth(ch.y)+.01;
+          #ifdef VERTEX_CURRENT
+            // The core runs at the line's own pace; slower lanes toward the banks fall behind it. Their lag resets
+            // every 24 s, crossfaded between two phases, so the lanes shear without winding the pattern up.
+            float lag=1.-lane;
+          #else
+            float lag=0.;
+          #endif
+          for(int phase=0;phase<2;phase++){
+            float t=fract(uTime/24.+float(phase)*.5),fade=1.-abs(t*2.-1.),go=ch.x-uTime+lag*(t-.5)*24.+float(phase)*37.;
+            // Foam lines: thin, long, nearly parallel to the banks, dashed where the surface tears.
+            float lines=smoothstep(.84,.97,1.-abs(noised(vec2(go/90.,ch.y/5.)+vec2(3.1,0.)).x*2.-1.))*(1.-smoothstep(.25,.7,wide/5.));
+            lines*=smoothstep(.35,.65,noised(vec2(go/150.,ch.y/18.)+vec2(1.7,9.)).x);
+            float bands=smoothstep(.45,.85,noised(vec2(go/90.,ch.y/26.)+vec2(11.,4.)).x)*(1.-smoothstep(.3,.8,wide/26.));
+            // Torn foam: the coordinates warped by a broader field so the patches tear into flecks, not boxes.
+            vec2 tear=vec2(go/10.,ch.y/3.5);tear+=1.3*vec2(noised(tear*.37+vec2(8.,1.)).x,noised(tear*.41+vec2(3.,6.)).x);
+            float broken=smoothstep(.5,.9,noised(tear+vec2(2.,5.)).x)*(1.-smoothstep(.25,.7,wide/3.5));
+            // Lines are dashed where the surface tears them: scum lines, not pen strokes.
+            carried+=fade*(lines*mix(.25,1.,broken)*.24+bands*.07+riffleAt*.22*broken);
+          }
+          carried=running*clamp(carried,0.,1.);
           col=mix(col,mix(sky,vec3(.74,.8,.78),.6),carried);
+          // Aerated water on the crests: paler and greyer than foam on a beach, lit by the sun on its near face.
+          col=mix(col,vec3(.74,.82,.82)*mix(.8,1.,max(0.,dot(n,uSun)))*mix(.7,1.,sunlight),cap*.45);
         }
+        // A ring's faces catch the sky: over clear shallow water a ripple a few centimetres high barely moves the
+        // reflection, yet a real one shows as a bright line. Lit by its own steepness, so only real ripples glint.
+        float rippleGlint=smoothstep(.02,.1,rippleSteep);
+        col=mix(col,mix(sky,vec3(.86,.93,.95),.5),rippleGlint*.3);
+        // The trail left by whatever moved through the water: aerated, pale and broken, fading as it settles.
+        float trailFoam=smoothstep(.04,.6,trail)*mix(.55,1.,noised(vPlace.xz*3.7+uTime*.3).x);
+        col=mix(col,vec3(.78,.85,.85)*mix(.7,1.,sunlight),trailFoam*.75);
         // Lapping foam only where the water thins, travelling up the shore.
         float shore=1.-smoothstep(.03,.3,depth);
         float foam=shore*smoothstep(.5,.95,noised(p*.9+vec2(uTime*.13,0.)).x+.15*sin(uTime*1.1-depth*16.));
@@ -774,6 +910,9 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
         opacity=max(opacity,fresnel*.94*mix(.5,1.,smoothstep(.5,3.5,depth)))*edge;
         opacity=max(opacity,foam*.25*smoothstep(0.,.08,depth));
         opacity=max(opacity,carried*.8*edge);
+        opacity=max(opacity,cap*.45*edge);
+        opacity=max(opacity,trailFoam*.7*smoothstep(0.,.08,depth));
+        opacity=max(opacity,rippleGlint*.35*edge);
         col+=light*edge/max(opacity,.3);
         gl_FragColor=vec4(col,opacity);
         #include <tonemapping_fragment>

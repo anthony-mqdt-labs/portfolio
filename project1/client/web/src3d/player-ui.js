@@ -265,11 +265,18 @@ export function createPlayerUI({places,arriveAt,startParakite,navigation,ground,
     if(edge(1))sleepPerch();
   }
 
-  let nextStats=0;
+  let nextStats=0,shownTouchdown=null;
   function renderFlightStats(now){
     const host=flightStatsDock?.()??root;
     if(flightStats.parentElement!==host){host.append(flightStats);nextStats=0;}
     const flight=navigation.state;
+    if(!paraModes.has(navigation.mode)||!flight?.grounded)shownTouchdown=null;
+    if(active()&&!open&&paraModes.has(navigation.mode)&&flight?.grounded&&!flight.launching&&flight.landingQuality&&
+      flight.landingVelocity&&shownTouchdown!==flight.landingVelocity){
+      shownTouchdown=flight.landingVelocity;
+      const quality=flight.landingQuality[0].toUpperCase()+flight.landingQuality.slice(1);
+      notice(`${flight.collapsed?'Collapsed wing · ':''}${quality} touchdown · ${(flight.landingNormalSpeed??flight.landingSpeed??0).toFixed(1)} m/s into ground · ${(flight.landingSpeed??0).toFixed(1)} m/s down`);
+    }
     const show=active()&&!open&&navigation.view==='chase'&&paraModes.has(navigation.mode)&&flight&&!flight.grounded;
     if(!show){flightStats.hidden=true;nextStats=0;return;}
     if(now<nextStats)return;

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "units": "metres, seconds, kilograms, watts",
-  "model": "recreational point mass on the ground: gravity along the slope, surface friction, braking, air drag, lean-limited steering, pedal or pole drive, free flight off lips",
+  "model": "recreational point mass on the ground: gravity along the slope, surface friction, braking, air drag, lean-limited steering, pole drive, free flight off lips",
   "snow_cover": "shared/world/out/snow_cover.json",
   "gravity_mps2": 9.81,
   "air_density_kgpm3": 1.1,
@@ -16,7 +16,8 @@
   "modes": {
     "ski": {
       "label": "Skiing",
-      "asset": "sports/skier.glb",
+      "asset": "sports/skis.glb",
+      "feet_m": [0.12, 0.09],
       "mass_kg": 80.0,
       "cda_m2": 0.55,
       "tuck_cda_fraction": 0.45,
@@ -50,43 +51,6 @@
           "drive_g": 0.1
         }
       }
-    },
-    "bike": {
-      "label": "Mountain biking",
-      "asset": "sports/bicycle.glb",
-      "mass_kg": 92.0,
-      "cda_m2": 0.5,
-      "tuck_cda_fraction": 0.8,
-      "power_w": 280.0,
-      "pole_mps2": 0.0,
-      "pole_fade_mps": 0.0,
-      "pivot_rps": 1.4,
-      "max_lean_deg": 45.0,
-      "hop_mps": 2.2,
-      "crash_landing_mps": 7.0,
-      "body_height_m": 1.1,
-      "body_radius_m": 0.4,
-      "brake_grip_rps": 0.0,
-      "surfaces": {
-        "trail": {
-          "rolling": 0.015,
-          "brake_g": 0.6,
-          "grip_rps": 10.0,
-          "drive_g": 0.55
-        },
-        "ground": {
-          "rolling": 0.045,
-          "brake_g": 0.45,
-          "grip_rps": 7.0,
-          "drive_g": 0.4
-        },
-        "snow": {
-          "rolling": 0.12,
-          "brake_g": 0.18,
-          "grip_rps": 3.0,
-          "drive_g": 0.12
-        }
-      }
     }
   },
   "starts": [
@@ -96,18 +60,6 @@
       "mode": "ski",
       "bowl": "granite-cirque",
       "below_head_m": 120.0
-    },
-    {
-      "id": "granite-trail",
-      "label": "Granite Ridge trail (T5)",
-      "mode": "bike",
-      "track": "T5"
-    },
-    {
-      "id": "east-bowl-trail",
-      "label": "Granite Cirque trail (T6)",
-      "mode": "bike",
-      "track": "T6"
     }
   ]
 }

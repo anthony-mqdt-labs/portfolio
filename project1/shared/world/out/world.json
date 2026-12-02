@@ -63,14 +63,14 @@
   },
   "outputs": [
     {
-      "bytes": 282862,
+      "bytes": 285322,
       "name": "heightmap.png",
-      "sha256": "1708cc788c3d5c72f4f5a24951706b2d56747c402c34bbb01b921be4bf5b9582"
+      "sha256": "57a6508d84ab40778d55d107512a9033585339cd4637daa26945a7344a45c24e"
     },
     {
-      "bytes": 15460,
+      "bytes": 16893,
       "name": "water_mask.png",
-      "sha256": "fbb42beead8944443f8a9d075d0a2bfb7a0c0cd7b7a7c47af994abd184e10389"
+      "sha256": "0996815941ebeade5be3e9881e8e79127292a6f7307d4b0453b13d93058cc50b"
     },
     {
       "bytes": 16375,
@@ -365,7 +365,7 @@
       ],
       "id": "river",
       "kind": "river",
-      "max_depth_m": 3.0,
+      "max_depth_m": 3.8000000000000007,
       "polyline_xyz_m": [
         [
           -2048.0,

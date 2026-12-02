@@ -100,10 +100,13 @@ export function createCharacter(asset, config) {
   /** Raise this leg's ankle `rise` metres (world up) with two-bone IK: bend the
    * knee in the plane it already bends in, swing the thigh onto the target and
    * keep the foot's world orientation, so the paw stays as level as the clip had it. */
-  function raiseFoot(leg,rise){
+  function raiseFoot(leg,rise){const ankle=leg.heel.getWorldPosition(v());reachFoot(leg,ankle.setY(ankle.y+rise));}
+  /** Put this leg's ankle on a world-space target (or as near as the leg reaches): the same
+   * two-bone solve, for a paw on a pedal as for a paw on a higher floor. */
+  function reachFoot(leg,target){
     for(const bone of [leg.thigh,leg.shin,leg.heel])legPose.push([bone,bone.quaternion.clone()]);
     const hip=leg.thigh.getWorldPosition(v()),knee=leg.shin.getWorldPosition(v()),ankle=leg.heel.getWorldPosition(v());
-    const shinBefore=leg.shin.getWorldQuaternion(q()),target=ankle.clone().setY(ankle.y+rise);
+    const shinBefore=leg.shin.getWorldQuaternion(q());target=target.clone();
     const upper=knee.clone().sub(hip),lower=ankle.clone().sub(knee),a=upper.length(),b=lower.length();
     const reach=Math.max(Math.abs(a-b)+1e-3,Math.min(a+b-1e-4,target.distanceTo(hip)));
     const bend=Math.acos(Math.max(-1,Math.min(1,(reach*reach-a*a-b*b)/(2*a*b))))-upper.angleTo(lower);
@@ -428,6 +431,8 @@ export function createCharacter(asset, config) {
       object.worldToLocal(attachmentTarget.copy(context.flightAnchor));
       model.position.add(attachmentTarget.sub(attachmentPoint));
     }
+    // Riding (navigation.js freeride): each ankle follows its pedal, {L, R} in world space.
+    if(context.pedals){model.updateWorldMatrix(true,true);for(const leg of legs)reachFoot(leg,context.pedals[leg.thigh.name.endsWith('.L')?'L':'R']);}
     footContacts=[];
     if(pose!=='flight'&&context.groundZ!==undefined){
       // Each foot: how far it must rise. A planted paw stands on its own floor;

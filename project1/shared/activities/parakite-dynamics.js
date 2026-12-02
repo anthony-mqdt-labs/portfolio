@@ -20,8 +20,14 @@ const stillAir = () => [0, 0, 0];
  * Left/right groups are equivalent force application points inside the span.
  */
 export function parakitePrototype(config, maxStepS = 1 / 480) {
-  const turnRules = config.modes.parakite;
-  const rules = config.coupled;
+  return wingPrototype(config.modes.parakite, config.coupled, maxStepS);
+}
+
+/** The same rig for any wing description (a flight mode or the freeride speed
+ * wing). Fabric inertia scales with the wing's size at the shared wing mass;
+ * the parakite's factors are exactly 1. */
+export function wingPrototype(wing, rules, maxStepS = 1 / 480) {
+  const turnRules = wing;
   const polar = coupledPolar(turnRules, rules);
   const trimVelocity = [turnRules.trim_mps, 0, -turnRules.sink_mps];
   const drag = DYNAMIC_PRESSURE * rules.pilot_drag_area_m2 * Math.hypot(...trimVelocity);
@@ -44,14 +50,34 @@ export function parakitePrototype(config, maxStepS = 1 / 480) {
       -Math.cos(pilotPitch - wingPitch) * wingAnchorDrop],
     lengthM: lineReach,
   }));
-  const fabric = [15, 2.2, 16];
+  const b = turnRules.span_m / 6.6, c = turnRules.chord_m / 1.95;
+  const fabric = [15 * b * b, 2.2 * c * c,
+    16 * (turnRules.span_m ** 2 + turnRules.chord_m ** 2) / (6.6 ** 2 + 1.95 ** 2)];
   const rig = {
     pilot: { massKg: rules.pilot_mass_kg, inertiaKgM2: [11, 16, 8] },
     wing: { massKg: rules.wing_mass_kg, inertiaKgM2: canopyAirInertia(turnRules).map((value, i) => value + fabric[i]) },
     harnessDampingNms: turnRules.harness_damping_nms ?? 0,
     lines, maxStepS,
   };
-  const initial = (position, { heading = 0, air = [0, 0, 0], velocity } = {}) => {
+  // Under steady thrust the pilot hangs further forward and the rig climbs:
+  // balance weight, drag and thrust so a powered start begins in trim.
+  // `path` (rad, optional) aligns the start with a given flight-path angle
+  // instead of the trim descent, for a wing deployed in flight.
+  const poweredPose = (thrustN, path) => {
+    const climb = thrustN * turnRules.trim_mps / ((rules.pilot_mass_kg + rules.wing_mass_kg) * G);
+    const v = path === undefined ? [turnRules.trim_mps, 0, climb - turnRules.sink_mps]
+      : [turnRules.trim_mps * Math.cos(path), 0, turnRules.trim_mps * Math.sin(path)];
+    const speed = Math.hypot(...v);
+    const force = add(add([0, 0, rules.pilot_mass_kg * G], v, DYNAMIC_PRESSURE * rules.pilot_drag_area_m2 * speed), v, -thrustN / speed);
+    const n = Math.hypot(...force), u = force.map(value => value / n);
+    return { up: u, pilotPitch: -Math.atan2(u[0], u[2]), wingPitch: Math.atan2(v[2], v[0]) + rules.trim_alpha_rad };
+  };
+  // `frameVelocity` ([along heading, 0, up], m/s) replaces the trim velocity when the caller
+  // knows the flight-frame speed and descent but not a world velocity.
+  const initial = (position, { heading = 0, air = [0, 0, 0], velocity, frameVelocity, thrustN = 0, alignToVelocity = false } = {}) => {
+    const flow = alignToVelocity && velocity ? add(velocity, air, -1) : null;
+    const path = flow ? Math.atan2(flow[2], Math.hypot(flow[0], flow[1])) : undefined;
+    const pose = thrustN > 0 || path !== undefined ? poweredPose(thrustN, path) : { up, pilotPitch, wingPitch };
     const sin = Math.sin(heading / 2);
     const cos = Math.cos(heading / 2);
     const yaw = [0, 0, sin, cos];
@@ -59,11 +85,11 @@ export function parakitePrototype(config, maxStepS = 1 / 480) {
       const [, y, , w] = pitchOrientation(pitch);
       return [-sin * y, cos * y, sin * w, cos * w];
     };
-    const worldVelocity = velocity ?? add(rotateFlightVector(yaw, trimVelocity), air);
+    const worldVelocity = velocity ?? add(rotateFlightVector(yaw, frameVelocity ?? trimVelocity), air);
     return {
-      pilot: { position: [...position], velocity: [...worldVelocity], orientation: orientation(pilotPitch), angularMomentum: [0, 0, 0] },
-      wing: { position: add(position, rotateFlightVector(yaw, up), centreSeparation), velocity: [...worldVelocity],
-        orientation: orientation(wingPitch), angularMomentum: [0, 0, 0] },
+      pilot: { position: [...position], velocity: [...worldVelocity], orientation: orientation(pose.pilotPitch), angularMomentum: [0, 0, 0] },
+      wing: { position: add(position, rotateFlightVector(yaw, pose.up), centreSeparation), velocity: [...worldVelocity],
+        orientation: orientation(pose.wingPitch), angularMomentum: [0, 0, 0] },
       lineTensionN: [lineTension, lineTension],
       pressure: [1, 1],
     };
@@ -90,8 +116,26 @@ export function canopyAirInertia(mode, rho = 2 * DYNAMIC_PRESSURE) {
   return [roll + cellAir * b * b / 12, pitch + cellAir * c * c / 12, yaw + cellAir * (b * b + c * c) / 12];
 }
 
+// The yaw, roll and pitch damping coefficients below were tuned on the 6.6 m
+// Speedflying wing at 24 m/s with chord as the length. Real rate damping
+// grows with span squared over speed (q S b times p b / 2V), so a wing scales
+// them by its b^2 / (V_trim c) against that reference; exactly 1 for it.
+// ponytail: scaled at trim speed, keeping the tuned V^2 form; a per-speed
+// b / 2V law would also change the Speedflying wing.
+const DAMPING_REFERENCE = 6.6 ** 2 / (24 * 1.95);
+const dampingScale = mode => mode.span_m ** 2 / (mode.trim_mps * mode.chord_m) / DAMPING_REFERENCE;
+// Pitch damping likewise grows with chord over speed (q S c times q c / 2V).
+// ponytail: that ratio to the power 0.3, tuned. The section model also applies
+// pitch damping to a banked turn's pitch-rate component and to a loop's pitch
+// rate, and the full ratio over-damps turning and loops while 0.3 still settles
+// the phugoid after a throttle cut; a separate turn-rate term would allow the
+// full law.
+const PITCH_REFERENCE = 1.95 / 24;
+const pitchDampingScale = mode => (mode.chord_m / mode.trim_mps / PITCH_REFERENCE) ** .3;
+
 function wingSections(body, model, pressure, controls, tensions, airAt, time, separation = []) {
   const { turnRules, rules, polar } = model;
+  const rateDamping = dampingScale(turnRules), pitchRateDamping = pitchDampingScale(turnRules);
   const forward = rotateFlightVector(body.orientation, [1, 0, 0]);
   const up = rotateFlightVector(body.orientation, [0, 0, 1]);
   const span = rotateFlightVector(body.orientation, [0, 1, 0]);
@@ -156,7 +200,7 @@ function wingSections(body, model, pressure, controls, tensions, airAt, time, se
     const pitchRate = dot(body.angularVelocity, span);
     // Handle travel controls pitch throughout the flight envelope. Scale the
     // damping by inverse section speed for a reduced pitch rate.
-    const pitchDamping = (.085 - .045 * pitchAuthority) * turnRules.trim_mps / Math.max(12, speed);
+    const pitchDamping = (.085 - .045 * pitchAuthority) * turnRules.trim_mps / Math.max(12, speed) * pitchRateDamping;
     // With the risers released, prop the folded section into the airflow.
     // This reduced aerodynamic moment stands in for reopening fabric and
     // riser geometry. Pressure still needs forward flow and line support.
@@ -173,12 +217,12 @@ function wingSections(body, model, pressure, controls, tensions, airAt, time, se
         pitchDampingNms * pitchRate;
     const yawRate = dot(body.angularVelocity, up);
     const yawMoment = scale * speed * turnRules.chord_m * pressure[i] *
-      (clamp(Math.atan2(sideSpeed, Math.max(0, along)), -.65, .65) * .18 - yawRate * .045);
+      (clamp(Math.atan2(sideSpeed, Math.max(0, along)), -.65, .65) * .18 - yawRate * .045 * rateDamping);
     // Roll damping beyond the two-section lift model (the arc's tilted
     // sections). Lateral trim after a released turn comes from the pendulum,
     // with no world-referenced levelling torque.
     const rollRate = dot(body.angularVelocity, forward);
-    const rollMoment = -scale * speed * turnRules.chord_m * pressure[i] * rollRate * .025;
+    const rollMoment = -scale * speed * turnRules.chord_m * pressure[i] * rollRate * .025 * rateDamping;
     const load = tensions[i].tensionN / (model.rig.pilot.massKg * G / 2);
     return {
       alpha, stall, staticStall, speed, load,
@@ -194,7 +238,8 @@ const pressureStep = (previous, target, dt, rules) =>
 /** Section forces sample instantaneous local three-dimensional flow, including
  * angular motion of the load points. Pressure lags flow and support by side.
  */
-export function stepParakitePrototype(state, model, dt, { controls = {}, airAt = stillAir } = {}) {
+export function stepParakitePrototype(state, model, dt,
+  { controls = {}, airAt = stillAir, pilotLoads } = {}) {
   if (!(dt > 0) || !Number.isFinite(dt)) return state;
   const { rig, rules } = model;
   const loads = (name, body, lines, time) => {
@@ -203,7 +248,8 @@ export function stepParakitePrototype(state, model, dt, { controls = {}, airAt =
     const air = airAt(body.position, time);
     const flow = add(body.velocity, air, -1);
     const drag = DYNAMIC_PRESSURE * rules.pilot_drag_area_m2 * Math.hypot(...flow);
-    return [{ source: 'air', force: flow.map(value => -value * drag), air }];
+    const own = [{ source: 'air', force: flow.map(value => -value * drag), air }];
+    return pilotLoads ? own.concat(pilotLoads(body, time)) : own;
   };
   const next = stepRotationalFlight(state, rig, dt, { loads });
   const { wing, lines } = rotationalFlightSnapshot(next, rig);
@@ -241,9 +287,11 @@ export function stepParakitePrototypeInput(state, model, dt, input, airAt = stil
 }
 
 const flightModels = new WeakMap();
-function rotationalModel(config) {
-  if (!flightModels.has(config)) flightModels.set(config, parakitePrototype(config));
-  return flightModels.get(config);
+/** Rotational model for one flight mode, cached per mode object. */
+export function modeModel(config, mode) {
+  const wing = config.modes[mode];
+  if (!flightModels.has(wing)) flightModels.set(wing, wingPrototype(wing, config.coupled));
+  return flightModels.get(wing);
 }
 
 export function rotationalBasis(body) {
@@ -257,28 +305,53 @@ export function rotationalBasis(body) {
 /** Advance the experimental wing with the ordinary input-mixed handle
  * positions. The pose fields mirror the existing flight-frame contract.
  */
-export function advanceRotationalParakite(state, config, dt, steer, airAt) {
-  const model = rotationalModel(config);
+export function advanceRotationalWing(state, config, dt, steer, airAt,
+  { handles = [state.handleRight, state.handleLeft], thrust } = {}) {
+  const model = modeModel(config, state.mode);
+  const mode = model.turnRules;
   const position = [state.x, state.y, state.z - config.landing_clearance_m + config.coupled.harness_height_m];
   const air = airAt(position, 0);
+  // World velocity where known, otherwise the flight-frame speed and descent the
+  // caller set, carried by the air as the original seed was.
+  const world = [state.vx, state.vy, state.vz];
   const previous = state.rotation ?? model.initial(position, {
     heading: state.heading, air,
-    velocity: [state.vx, state.vy, state.vz].every(Number.isFinite) ? [state.vx, state.vy, state.vz] : undefined,
+    velocity: world.every(Number.isFinite) ? world : undefined,
+    frameVelocity: Number.isFinite(state.speed) ? [state.speed, 0, state.vario ?? state.vertical ?? -model.turnRules.sink_mps] : undefined,
+    thrustN: thrust ? Math.min(thrust.maxThrustN * thrust.engine, thrust.maxPowerW * thrust.engine / Math.max(1, state.speed ?? 0)) : 0,
   });
-  state.weightShift = pilotWeightShift(state.weightShift ?? 0, steer, config.modes.parakite, dt);
-  const controls = { handles: [state.handleRight, state.handleLeft], steer: state.weightShift };
-  const rotation = stepParakitePrototype(previous, model, dt, { controls, airAt });
+  state.weightShift = pilotWeightShift(state.weightShift ?? 0, steer, mode, dt);
+  const controls = { handles, steer: state.weightShift };
+  // Paramotor: thrust along the pilot's forward axis at the centre of mass,
+  // capped by force and by shaft power against airspeed along the thrust line.
+  const thrustN = (body, time) => {
+    const air = airAt(body.position, time);
+    const along = dot(add(body.velocity, air, -1), rotationalBasis(body).forward);
+    return { air, newtons: Math.min(thrust.maxThrustN * thrust.engine, thrust.maxPowerW * thrust.engine / Math.max(1, along)) };
+  };
+  const pilotLoads = thrust && ((body, time) => {
+    const { air, newtons } = thrustN(body, time);
+    return [{ source: 'engine', force: rotationalBasis(body).forward.map(value => value * newtons), air }];
+  });
+  if (!state.rotation) previous.initialEngineWorkJ = state.engineWorkJ ?? 0;
+  const rotation = stepParakitePrototype(previous, model, dt, { controls, airAt, pilotLoads });
   const { wing, pilot, lines } = rotationalFlightSnapshot(rotation, model.rig);
   const basis = rotationalBasis(wing);
   const velocity = pilot.velocity;
   const relative = add(velocity, airAt(pilot.position, rotation.timeS), -1);
   const [x, y, z] = pilot.position;
+  if (previous.initialEngineWorkJ !== undefined) rotation.initialEngineWorkJ = previous.initialEngineWorkJ;
   state.rotation = rotation;
+  if (thrust) {
+    state.thrustN = thrustN(pilot, rotation.timeS).newtons;
+    state.engineWorkJ = (rotation.initialEngineWorkJ ?? 0) + rotation.ledger.engineWorkJ;
+  }
   state.coupled = {
     pilotPosition: pilot.position, wingPosition: wing.position, pilotVelocity: velocity, wingVelocity: wing.velocity,
     lineSlackM: (lines[0].slackM + lines[1].slackM) / 2,
     lineSlackBySideM: lines.map(line => line.slackM),
     energyJ: rotation.ledger.energyJ, initialEnergyJ: rotation.ledger.initialEnergyJ,
+    initialEngineWorkJ: rotation.initialEngineWorkJ ?? 0, engineWorkJ: rotation.ledger.engineWorkJ,
     massKg: model.rig.pilot.massKg + model.rig.wing.massKg,
   };
   state.distance += Math.hypot(x - state.x, y - state.y);
@@ -307,14 +380,16 @@ export function advanceRotationalParakite(state, config, dt, steer, airAt) {
     'Wing deflated · raise handles to rebuild flow') :
     left < .65 ? 'Left wing folded · steer right gently' : right < .65 ? 'Right wing folded · steer left gently' :
     state.load < .2 ? 'Lines slack · ease the pull' : state.stall > .2 ? 'Low energy · ease handles' :
-    state.vario > 1 ? 'Flare · climbing' : Math.abs(state.bank) > .72 && state.vario < -4 ? 'Spiral · ease the turn' : 'Speed wing';
+    thrust && state.engine > .1 && state.vario > .2 ? 'Powered climb' :
+    state.vario > 1 ? 'Flare · climbing' : Math.abs(state.bank) > .72 && state.vario < -4 ? 'Spiral · ease the turn' :
+    state.mode === 'parakite' ? 'Speed wing' : 'Trim glide';
 }
 
 /** Project the rigid state after an external world contact. Account for
  * impulse and correction explicitly in the mechanical energy ledger.
  */
 export function updateRotationalContact(state, config, shift, velocity, tipSide = 0) {
-  const { rig } = rotationalModel(config);
+  const { rig } = modeModel(config, state.mode);
   const before = state.rotation;
   const pilot = { ...before.pilot, position: add(before.pilot.position, shift), velocity };
   const wing = { ...before.wing, position: add(before.wing.position, shift) };
@@ -333,6 +408,7 @@ export function updateRotationalContact(state, config, shift, velocity, tipSide 
   state.rotation = rotation;
   state.pressure = (pressure[0] + pressure[1]) / 2;
   state.tuckSide = pressure[1] - pressure[0];
+  if (tipSide) state.rollRate = dot(rotationalFlightSnapshot(rotation, rig).wing.angularVelocity, rotationalBasis(wing).forward);
   state.coupled = { ...state.coupled, pilotPosition: pilot.position, wingPosition: wing.position,
     pilotVelocity: velocity, energyJ, contactWorkJ: rotation.ledger.contactWorkJ };
 }

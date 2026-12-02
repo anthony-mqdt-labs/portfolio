@@ -343,6 +343,15 @@
       "bytes": 19864,
       "sha256": "243332b1fdddf05c744bbdca2698a31624580ea256d4c9014e2c316f84af6c24"
     },
+    "flight/speedwing.glb": {
+      "packed": "flight/speedwing.meshopt.glb",
+      "mode": "float",
+      "worst_mm": 0.167,
+      "source_bytes": 753672,
+      "source_sha256": "0e4aac754ac40e38e1cd413fdc9a61fbfe7b00f6a5b3049fa2f76317c49eaab9",
+      "bytes": 119228,
+      "sha256": "410e0cb04e4f961b04d71985724cb1669621b265575ded587ede366fabd94e5f"
+    },
     "granite/terrain_patch.glb": {
       "packed": "granite/terrain_patch.meshopt.glb",
       "mode": "exact",
@@ -415,23 +424,14 @@
       "bytes": 686016,
       "sha256": "34b90468c0805a5dfe24cd36565a3a47eb218cdfee37b89f29faf4cf9d9a016e"
     },
-    "sports/bicycle.glb": {
-      "packed": "sports/bicycle.meshopt.glb",
+    "sports/unicycle.glb": {
+      "packed": "sports/unicycle.meshopt.glb",
       "mode": "float",
-      "worst_mm": 0.061,
-      "source_bytes": 90740,
-      "source_sha256": "5579a3decbe943c2e871ab737082b75c13a6649822712bfc177e10b88e39abfb",
-      "bytes": 18312,
-      "sha256": "6916d958f275d5ee16a3e5c3fe8067125d4b76284d90973977fb5d06fc0c58b7"
-    },
-    "sports/skier.glb": {
-      "packed": "sports/skier.meshopt.glb",
-      "mode": "float",
-      "worst_mm": 0.049,
-      "source_bytes": 27948,
-      "source_sha256": "2f2c233f98cbee4518d04e5f7efa2a7e8f2d4f44985ae3f4a35c2dd4f4f44366",
-      "bytes": 9580,
-      "sha256": "a41f80a94eb2bdb2a920c0bdd7b520bc7048783d0764e5de3b3583f1009a4dd7"
+      "worst_mm": 0.031,
+      "source_bytes": 851412,
+      "source_sha256": "acb8f6b81dbd5d3ffc9b83369e86da19cea109561c073d5c8029a51986e4298f",
+      "bytes": 87944,
+      "sha256": "b836cb9dade3a8456ae731f37405f27a884c2d00c1c32e842ba5bd8fcfee3810"
     },
     "structures/turbine.glb": {
       "packed": "structures/turbine.meshopt.glb",
@@ -713,6 +713,7 @@
     "granite/bedrock_0_0.glb": "saves under 10% compressed",
     "granite/bedrock_1_0.glb": "saves under 10% compressed",
     "river-granite/river_granite.glb": "river-granite.js reads it as a row-major vertex grid",
+    "sports/skis.glb": "saves under 10% compressed",
     "structures/greenhouse.glb": "saves under 10% compressed",
     "structures/house.glb": "saves under 10% compressed",
     "structures/water_tower.glb": "saves under 10% compressed"

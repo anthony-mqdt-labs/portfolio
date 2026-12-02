@@ -13,7 +13,7 @@
   "counts": {
     "grass_area_m2": 248963072.0,
     "grass_cells": 243128,
-    "trees": 84809
+    "trees": 84743
   },
   "generator": "shared/ecology/build_landscape_transition.py",
   "grass": {
@@ -738253,25 +738253,6 @@
       "asset": "redwood/mountain_pine.glb",
       "kind": "forest_tree",
       "position_m": [
-        -9390.216,
-        -2454.458,
-        232.855
-      ],
-      "scale": [
-        0.8628130643444426,
-        0.8628130643444426,
-        0.8628130643444426
-      ],
-      "tags": [
-        "forest_slope",
-        "landscape_transition"
-      ],
-      "yaw_deg": 75.528
-    },
-    {
-      "asset": "redwood/mountain_pine.glb",
-      "kind": "forest_tree",
-      "position_m": [
         -7089.391,
         -2461.985,
         1811.45
@@ -745924,25 +745905,6 @@
         "landscape_transition"
       ],
       "yaw_deg": 306.999
-    },
-    {
-      "asset": "redwood/redwood_canopy.glb",
-      "kind": "redwood",
-      "position_m": [
-        -9202.724,
-        -2283.188,
-        206.755
-      ],
-      "scale": [
-        1.0385883933839803,
-        1.0385883933839803,
-        1.0385883933839803
-      ],
-      "tags": [
-        "forest_slope",
-        "landscape_transition"
-      ],
-      "yaw_deg": 119.88
     },
     {
       "asset": "redwood/silver_fir.glb",
@@ -756170,25 +756132,6 @@
       "asset": "redwood/redwood_canopy.glb",
       "kind": "redwood",
       "position_m": [
-        -9287.765,
-        -2069.278,
-        192.336
-      ],
-      "scale": [
-        0.9539833227305394,
-        0.9539833227305394,
-        0.9539833227305394
-      ],
-      "tags": [
-        "forest_slope",
-        "landscape_transition"
-      ],
-      "yaw_deg": 159.023
-    },
-    {
-      "asset": "redwood/redwood_canopy.glb",
-      "kind": "redwood",
-      "position_m": [
         -9116.6,
         -2066.918,
         192.429
@@ -759414,25 +759357,6 @@
         "landscape_transition"
       ],
       "yaw_deg": 352.085
-    },
-    {
-      "asset": "redwood/redwood_canopy.glb",
-      "kind": "redwood",
-      "position_m": [
-        -9070.987,
-        -2002.642,
-        190.723
-      ],
-      "scale": [
-        1.0336841397377678,
-        1.0336841397377678,
-        1.0336841397377678
-      ],
-      "tags": [
-        "forest_slope",
-        "landscape_transition"
-      ],
-      "yaw_deg": 80.875
     },
     {
       "asset": "redwood/silver_fir.glb",
@@ -768895,25 +768819,6 @@
         "landscape_transition"
       ],
       "yaw_deg": 225.801
-    },
-    {
-      "asset": "redwood/mountain_pine.glb",
-      "kind": "forest_tree",
-      "position_m": [
-        -9032.929,
-        -1862.556,
-        187.182
-      ],
-      "scale": [
-        0.9929482027010528,
-        0.9929482027010528,
-        0.9929482027010528
-      ],
-      "tags": [
-        "forest_slope",
-        "landscape_transition"
-      ],
-      "yaw_deg": 92.88
     },
     {
       "asset": "redwood/redwood_canopy.glb",
@@ -848147,4 +848052,100 @@
     },
     {
       "asset": "redwood/mountain_pine.glb",
-      "kind": "fo
+      "kind": "forest_tree",
+      "position_m": [
+        7195.856,
+        -436.48,
+        30.654
+      ],
+      "scale": [
+        0.838481305071869,
+        0.838481305071869,
+        0.838481305071869
+      ],
+      "tags": [
+        "forest_slope",
+        "landscape_transition"
+      ],
+      "yaw_deg": 261.582
+    },
+    {
+      "asset": "redwood/mountain_pine.glb",
+      "kind": "forest_tree",
+      "position_m": [
+        7313.263,
+        -422.466,
+        24.181
+      ],
+      "scale": [
+        1.0965263262989489,
+        1.0965263262989489,
+        1.0965263262989489
+      ],
+      "tags": [
+        "forest_slope",
+        "landscape_transition"
+      ],
+      "yaw_deg": 135.542
+    },
+    {
+      "asset": "redwood/mountain_pine.glb",
+      "kind": "forest_tree",
+      "position_m": [
+        7358.022,
+        -427.624,
+        24.18
+      ],
+      "scale": [
+        1.0153784618141224,
+        1.0153784618141224,
+        1.0153784618141224
+      ],
+      "tags": [
+        "forest_slope",
+        "landscape_transition"
+      ],
+      "yaw_deg": 354.131
+    },
+    {
+      "asset": "redwood/mountain_pine.glb",
+      "kind": "forest_tree",
+      "position_m": [
+        7420.336,
+        -425.188,
+        24.18
+      ],
+      "scale": [
+        0.9637482344554028,
+        0.9637482344554028,
+        0.9637482344554028
+      ],
+      "tags": [
+        "forest_slope",
+        "landscape_transition"
+      ],
+      "yaw_deg": 166.038
+    },
+    {
+      "asset": "redwood/silver_fir.glb",
+      "kind": "forest_tree",
+      "position_m": [
+        8239.672,
+        -423.05,
+        24.165
+      ],
+      "scale": [
+        0.869838327540346,
+        0.869838327540346,
+        0.869838327540346
+      ],
+      "tags": [
+        "forest_slope",
+        "landscape_transition"
+      ],
+      "yaw_deg": 280.722
+    },
+    {
+      "asset": "redwood/silver_fir.glb",
+      "kind": "forest_tree",
+     
