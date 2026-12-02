@@ -408,6 +408,7 @@ main{display:block;}
   font-weight:600;letter-spacing:-0.01em;line-height:1.1;
 }
 .plate-note{margin:0 0 12px;font-size:0.95rem;line-height:1.7;color:var(--dim);max-width:52ch;}
+.plate-hl{background:none;color:var(--accent-ink);}
 .plate-tags{margin:0;display:flex;flex-wrap:wrap;gap:4px;}
 .plate-tag{
   list-style:none;
@@ -670,7 +671,8 @@ const CONTENT = {
    "url": "https://anthonymarquardt.com/project1",
    "image": "granite-glacial-valley.webp",
    "note": "GPU-accelerated hardware or Apple M1 recommended. WebGL required. A 3D setting for practicing workflows and using agent-generated artifacts. It has specs, invariant tests, per-change baselines, byte and frame budgets, QA and regression checks, gate scripts that fail loudly, and deployment smoke tests.",
-   "tags": ["WebGL","Three.js"]
+   "tags": ["WebGL","Three.js"],
+   "highlight": ["gate scripts that fail loudly, and deployment smoke tests"]
   },
   // {
   //  "name": "Banter",
@@ -683,6 +685,7 @@ const CONTENT = {
    "url": "https://github.com/anthony-mqdt-labs/spark",
    "note": "LLM inference super-visor with an exposed gateway. Similar to Ollama or LM Studio but not competing with scope. It served a need for consuming inferenece that was optimized for different runtimes. It also acts as a control plane for encrypted API keys. A small quality of life tool that isn't as necessary anymore but handy when I need to wire an LLM to spike a feature really quickly.",
    "tags": ["Python","LLM"],
+   "highlight": ["quality of life tool"],
    "carousel": [
      { "src": "spark-shots/spark-list-slide.webp", "alt": "spark list: runnable models with size and research state columns", "caption": "List — disk truth" },
      { "src": "spark-shots/spark-doctor-slide.webp", "alt": "spark doctor: host budgets, runtime health, and next steps", "caption": "Doctor — diagnostics" },
@@ -695,12 +698,14 @@ const CONTENT = {
    "url": "https://github.com/anthony-mqdt-labs/symbiote",
    "image": "symbiote-plate.webp",
    "note": "Desktop training app. Very new and ongoing. It is a follow-up to a prior app that aimed to be a native stand-in for boot.dev and LeetCode offerings. Symbiote pivots toward knowledge transfer and pair programming on real codebases. An analogy might be Cursor or Zed, but leaning toward edification and training. Its plans extend beyond soon-to-be-antiquated programming: imagine the code editor replaced with an interface like Apple's Freeform for non-coding projects, perhaps with generative UI. It's just an exploration for now.",
-   "tags": ["Rust","GPUI","LLM"]
+   "tags": ["Rust","GPUI","LLM"],
+   "highlight": ["training app"]
   },
   {
    "name": "Glassworks",
    "note": "3D Object Studio. A light-hearted one-shot test of OAI Astra. I can't take credit for it, but my addition here lets me convey that its UX was terrible — and I've enjoyed improving it over time. The clicking dials aren't optimal for a virtual interface, but they add emotional, nostalgic impact and hark back to music-production applications. I can explore many different UI designs, from professional to CLI, and apply studio-like functionality for a more whimsical audience. No link provided as the UX is still not adequate enough to represent me.",
    "tags": ["React","WebGL","GLSL"],
+   "highlight": ["3D Object Studio"],
    "carousel": [
      { "video": "orbius-shots/orbius-operation.mp4", "poster": "orbius-shots/orbius-operation.jpg", "alt": "The Glassworks interface: opening a glass composition from the collection, orbiting it, and entering the full-stage show mode", "caption": "The Instrument" },
      { "video": "orbius-shots/orbius-beach-boys.mp4", "poster": "orbius-shots/orbius-beach-boys.jpg", "alt": "Audio-reactive glass: a radial cymatic pattern pulsing with the music", "caption": "Audio-reactive — with sound", "audio": true },
@@ -713,6 +718,7 @@ const CONTENT = {
    "url": "dashboard/index.html",
    "note": "Three live dashboards sized to fill a tablet: a transit control room, a newsletter business, and a sales team's CRM. They favor easy reading over flair. Each screen opens with one plain sentence about what needs attention, every chart title states its takeaway, and color is saved for the one thing that's off while everything else stays gray. The companies and numbers are made up.",
    "tags": ["D3","SVG","Data viz"],
+   "highlight": ["easy reading over flair"],
    "carousel": [
      { "src": "dashboard-shots/transit.webp", "href": "dashboard/index.html", "alt": "Transit operations console: on-time performance below target, a fleet grid by route, and Route 7 buses bunching where signal priority is offline", "caption": "Transit operations" },
      { "src": "dashboard-shots/newsletter.webp", "href": "dashboard/newsletter.html", "alt": "Newsletter business console: an email send in progress, opens per minute against the last send, and revenue gained and lost", "caption": "Newsletter business" },
@@ -867,7 +873,7 @@ function renderMain() {
       '<div class="plate-body">' +
         '<p class="plate-num" aria-hidden="true">' + String(i + 1).padStart(2, '0') + '</p>' +
         '<h3 class="plate-name">' + name + '</h3>' +
-        '<p class="plate-note">' + esc(p.note) + '</p>' +
+        '<p class="plate-note">' + (p.highlight || []).reduce((t, h) => t.split(esc(h)).join('<mark class="plate-hl">' + esc(h) + '</mark>'), esc(p.note)) + '</p>' +
         '<ul class="plate-tags" aria-label="Tags">' +
           p.tags.map((t) => '<li class="plate-tag">' + esc(t) + '</li>').join('') +
         '</ul>' +
