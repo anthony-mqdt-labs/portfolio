@@ -285,6 +285,7 @@ main{display:block;}
   display:block;width:100%;height:100%;
   object-fit:contain;background:var(--panel);
 }
+.carousel-img--cover{object-fit:cover;}
 .carousel-video{
   position:absolute;inset:0;display:block;width:100%;height:100%;
   object-fit:cover;background:var(--panel);
@@ -355,7 +356,7 @@ main{display:block;}
 }
 .carousel-lightbox::backdrop{background:rgba(0,0,0,0.72);}
 .carousel-lightbox .plate-visual{aspect-ratio:3034/2038;}
-/* enlarged single-image plate (Glacial Valley, Symbiote) */
+/* enlarged single-image plate (Symbiote) */
 .image-lightbox .lightbox-figure{margin:0;}
 .image-lightbox .lightbox-image{
   display:block;width:100%;height:auto;
@@ -669,10 +670,13 @@ const CONTENT = {
   {
    "name": "Glacial Valley",
    "url": "https://anthonymarquardt.com/project1",
-   "image": "granite-glacial-valley.webp",
    "note": "GPU-accelerated hardware or Apple M1 recommended. WebGL + 5GB RAM free required. A 3D setting for practicing workflows and using agent-generated artifacts. It has specs, invariant tests, per-change baselines, byte and frame budgets, QA and regression checks, gate scripts that fail loudly, and deployment smoke tests.",
    "tags": ["WebGL","Three.js"],
-   "highlight": ["5GB RAM free required"]
+   "highlight": ["5GB RAM free required"],
+   "carousel": [
+     { "src": "granite-glacial-valley.webp", "fit": "cover", "alt": "Glacial Valley: granite ridges under cumulus clouds above a forested valley and a winding river", "caption": "Granite ridges" },
+     { "src": "glacial-shots/glacial-valley-lake.webp", "fit": "cover", "alt": "Glacial Valley: a turquoise lake fed by a waterfall, ringed by pine forest below granite peaks", "caption": "Lake and falls" }
+   ]
   },
   // {
   //  "name": "Banter",
@@ -822,7 +826,7 @@ function renderMain() {
                   ' muted loop playsinline preload="' + (j === 0 ? 'auto' : 'none') + '"' +
                   ' aria-label="' + esc(s.alt || '') + '"></video>' +
                 (s.audio ? audioToggleHTML() : '')
-              : '<img class="carousel-img" src="' + esc(s.src) + '" alt="' + esc(s.alt) + '"' +
+              : '<img class="carousel-img' + (s.fit === 'cover' ? ' carousel-img--cover' : '') + '" src="' + esc(s.src) + '" alt="' + esc(s.alt) + '"' +
                   ' loading="' + (j === 0 ? 'eager' : 'lazy') + '" decoding="async">';
             return '<figure class="carousel-slide' + (j === 0 ? ' is-active' : '') + '"' +
               ' data-caption="Plate ' + figNums[i] + ' — ' + esc(s.caption) + '"' +
@@ -1682,7 +1686,7 @@ function openLightbox(source) {
   close.focus();
 }
 
-/* enlarge a single-image plate (Glacial Valley, Symbiote) */
+/* enlarge a single-image plate (Symbiote) */
 function openImageLightbox(source) {
   let dialog = document.querySelector('.image-lightbox');
   if (!dialog) {
