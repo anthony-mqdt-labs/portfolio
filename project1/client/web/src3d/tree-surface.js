@@ -11,7 +11,7 @@ export function setTreeLighting({sun='#fff1d3',fill='#dcebf3',ground='#7d8064',i
   for(const [key,hex]of Object.entries({sun,fill,ground})){const color=new T.Color(hex),base=referenceLight[key],scale=key==='sun'?intensity/2.3:ambient/2.1;treeLighting[key].value.set(color.r/base.r,color.g/base.g,color.b/base.b).multiplyScalar(scale);}
 }
 export const treeLightingKey=()=>Object.values(treeLighting).flatMap(u=>u.value.toArray().map(v=>v.toFixed(4))).join(',');
-export function createTreeSurface(recipe,{sun,shadowShader=null,interval='studyInterval',sprayMap=null,palette=['#294b37','#3f6a47','#648658'].map(c=>new T.Color(c).toArray()),inspection=false,mask=false,capture=false}={}) {
+export function createTreeSurface(recipe,{sun,shadowShader=null,interval='studyInterval',sprayMap=null,palette=['#294b37','#3f6a47','#648658'].map(c=>new T.Color(c).toArray()),inspection=false,mask=false,capture=false,needleSwap=null,octSurface=false}={}) {
   const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:!inspection&&!mask,alphaToCoverage:Boolean(sprayMap)});
   const sideCutoff=sprayMap&&recipe.spraySideCutoff!==undefined;
   if(inspection||mask)material.toneMapped=false;
@@ -19,22 +19,33 @@ export function createTreeSurface(recipe,{sun,shadowShader=null,interval='studyI
   material.defaultAttributeValues={[interval]:[0,1],leafKind:[0],canopyAO:[1]};
   material.onBeforeCompile=shader=>{
     shadowShader?.(shader);Object.assign(shader.uniforms,forestUniforms());
+    if(needleSwap)Object.assign(shader.uniforms,{uNeedleMask:needleSwap.mask,uNeedleMaskSize:needleSwap.maskSize,
+      uNeedleEnabled:needleSwap.enabled,uNeedleOrigin:needleSwap.origin});
     if(sprayMap){shader.uniforms.uTreeSprayMap={value:sprayMap};shader.uniforms.uTreePalette={value:palette.map(rgb=>new T.Vector3(...rgb))};shader.uniforms.uTreeCutoff={value:recipe.sprayCutoff??(recipe.leafProfile==="redwood"?.37:.3)};}
     if(sideCutoff)shader.uniforms.uTreeSideCutoff={value:recipe.spraySideCutoff};
     Object.assign(shader.uniforms,{uVisibilityFeather:visibilityFeather,uTreePlayFocus:inspection||mask||capture?{value:new T.Vector4()}:treePlayFocus,uTreeRedBark:{value:+material.userData.treeRedBark},uTreeSun:sun,uTreeSunTint:treeLighting.sun,uTreeSkyTint:treeLighting.fill,uTreeGroundTint:treeLighting.ground,uTreeBands:{value:recipe.toonBands},uTreeRim:{value:recipe.rimStrength},
       uTreeOcclusion:{value:recipe.canopyShade},uTreeTransmission:{value:recipe.transmission*Math.exp((.4-recipe.leafThickness)*1.4)}});
     shader.vertexShader=`attribute float leafKind,canopyAO;attribute vec2 ${interval};varying float vTreeLeaf,vTreeAO;varying vec2 vTreeInterval,vTreeUV;varying vec3 vTreeNormal,vTreeWorld,vTreeLocal;\n`+shader.vertexShader;
+    if(needleSwap)shader.vertexShader='attribute float needleCard;uniform vec3 uNeedleOrigin;varying vec2 vNeedleCard;\n'+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       mat4 treeWorld=modelMatrix;
       #ifdef USE_INSTANCING
       treeWorld*=instanceMatrix;
       #endif
+      ${needleSwap?"vNeedleCard=vec2(needleCard,float(distance(treeWorld[3].xyz,uNeedleOrigin)<.01));":""}
       vTreeLocal=position;vTreeLeaf=leafKind;vTreeAO=canopyAO;vTreeInterval=${interval};vTreeUV=uv;
       mat3 basis=mat3(treeWorld);
       vTreeNormal=normalize(cross(basis[1],basis[2])*normal.x+cross(basis[2],basis[0])*normal.y+cross(basis[0],basis[1])*normal.z);vTreeWorld=(treeWorld*vec4(position,1.)).xyz;
     `);
     shader.fragmentShader=(sideCutoff?'uniform float uTreeSideCutoff;\n':'')+(sprayMap?'uniform sampler2D uTreeSprayMap;uniform vec3 uTreePalette[3];uniform float uTreeCutoff;\n':'')+VISIBILITY_FEATHER_GLSL+'uniform vec4 uTreePlayFocus;uniform vec3 uTreeSun,uTreeSunTint,uTreeSkyTint,uTreeGroundTint;uniform float uTreeBands,uTreeRim,uTreeOcclusion,uTreeTransmission;varying float vTreeLeaf,vTreeAO;varying vec2 vTreeInterval,vTreeUV;varying vec3 vTreeNormal,vTreeWorld,vTreeLocal;\n'+FOREST_FIELD_GLSL+TREE_WOOD_GLSL+shader.fragmentShader;
+    if(octSurface)shader.fragmentShader='layout(location=1) out highp vec4 octSurfaceData;\n'+shader.fragmentShader;
+    if(needleSwap)shader.fragmentShader='uniform sampler2D uNeedleMask;uniform float uNeedleMaskSize,uNeedleEnabled;varying vec2 vNeedleCard;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
+      ${needleSwap?`if(uNeedleEnabled>.5&&vNeedleCard.x>.5&&vNeedleCard.y>.5){
+        float coverage=texture2D(uNeedleMask,vec2((vNeedleCard.x+.5)/uNeedleMaskSize,.5)).r;
+        float dither=fract(dot(floor(gl_FragCoord.xy),vec2(.569840296,.438447187)));
+        if(${needleSwap.detail?'dither>=coverage':'dither<coverage'})discard;
+      }`:''}
       ${sprayMap?`if(vTreeLeaf>1.5){vec4 spray=texture2D(uTreeSprayMap,vTreeUV);float alpha=spray.a;
         // The source PNG carries the original canonical redwood colors.
         // Remap its monotone green channel onto this species' exact three
@@ -74,11 +85,19 @@ export function createTreeSurface(recipe,{sun,shadowShader=null,interval='studyI
         rim*uTreeRim*.08*uTreeSunTint)*mix(.60,1.,sunlight);
       if(vTreeLeaf<.5)outgoingLight=treeWoodLight(diffuseColor.rgb,vTreeLocal,vTreeWorld,N,L,uTreeSunTint,uTreeSkyTint,uTreeGroundTint,sunlight*${shadowShader?'forestCanopyLight(vTreeWorld)':'1.'},ao);
       ${mask?'outgoingLight=vec3(0.);':inspection?'outgoingLight=vTreeLeaf>.5?vec3(0.,1.,0.):vec3(1.,0.,0.);':''}
-      ${capture?'outgoingLight*=diffuseColor.a;':''}
+      ${octSurface?`vec3 albedo=diffuseColor.rgb;
+        if(vTreeLeaf<.5){
+          float relief;
+          albedo=treeWoodAlbedo(albedo,vTreeLocal,relief);
+          N=treeReliefNormal(N,vTreeWorld,relief);
+        }
+        float materialAO=vTreeLeaf>.5?.5+.5*ao:.49*ao;
+        octSurfaceData=vec4(N*.5+.5,materialAO)*diffuseColor.a;
+        outgoingLight=albedo*diffuseColor.a;`:capture?'outgoingLight*=diffuseColor.a;':''}
       #include <opaque_fragment>
     `);
   };
-  material.customProgramCacheKey=()=> `tree-surface-v9-${interval}-${Boolean(shadowShader)}-${Boolean(sprayMap)}-${Boolean(sideCutoff)}-${inspection}-${mask}-${capture}`;
-  if(!mask)material.studioMaskMaterial=createTreeSurface(recipe,{sun,shadowShader,interval,sprayMap,palette,mask:true,capture});
+  material.customProgramCacheKey=()=> `tree-surface-v9-${interval}-${Boolean(shadowShader)}-${Boolean(sprayMap)}-${Boolean(sideCutoff)}-${inspection}-${mask}-${capture}-${needleSwap?.detail??"none"}-${octSurface}`;
+  if(!mask)material.studioMaskMaterial=createTreeSurface(recipe,{sun,shadowShader,interval,sprayMap,palette,mask:true,capture,needleSwap});
   return material;
 }

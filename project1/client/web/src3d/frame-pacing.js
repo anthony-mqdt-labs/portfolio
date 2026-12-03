@@ -13,6 +13,11 @@ export function createFramePacer(fps=WEB_FPS){
    if(gap>0&&gap<500){gaps.push(gap);if(gaps.length>9)gaps.shift();}
    tick=time;
    if(next===null){last=time;next=time+frameMs;return true;}
+   // When the display is already pacing us at the target or slower, keep
+   // its next refresh even if its timestamp arrives a little early.
+   if(ordered.length>=5&&refresh>=frameMs-.25&&gap>=frameMs*.75){
+    last=time;next=time+frameMs;return true;
+   }
    // Preserve the target phase instead of accumulating each refresh's rounding.
    // Quantized displays may alternate refresh counts while retaining the target.
    if(time<next-WEB_FRAME_TOLERANCE_MS)return false;

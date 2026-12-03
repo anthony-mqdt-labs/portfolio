@@ -22,6 +22,33 @@ import {mirrorView,mirrorWorthDrawing} from './mirror.js';
 export const MOVERS_LAYER=5,SKY_LAYER=6,DEPTH_LAYER=7;
 // The snapshot marker sorts after the static world (renderOrder 0) and before the movers.
 export const SNAPSHOT_ORDER=999,MOVER_ORDER=1000;
+const PROBE_ONLY_ENTER=.06,PROBE_ONLY_EXIT=.09;
+
+/** Project the ordered lake outline. Clip before dividing by w so a shoreline
+ * crossing the camera's near plane cannot invert the footprint. */
+export function lakeScreenFraction(outline,viewProjection,projected=outline.map(()=>new T.Vector4())){
+  let polygon=projected;
+  for(let i=0;i<outline.length;i++)polygon[i].copy(outline[i]).applyMatrix4(viewProjection);
+  for(const axis of ['z','x','y']){
+    for(const side of [1,-1]){
+      const clipped=[];
+      for(let i=0;i<polygon.length;i++){
+        const a=polygon[i],b=polygon[(i+1)%polygon.length];
+        const da=a.w+side*a[axis],db=b.w+side*b[axis];
+        if(da>=0)clipped.push(a);
+        if((da>=0)!==(db>=0))clipped.push(a.clone().lerp(b,da/(da-db)));
+      }
+      polygon=clipped;
+      if(polygon.length<3)return 0;
+    }
+  }
+  let twiceArea=0;
+  for(let i=0;i<polygon.length;i++){
+    const a=polygon[i],b=polygon[(i+1)%polygon.length];
+    twiceArea+=(a.x*b.y-b.x*a.y)/(a.w*b.w);
+  }
+  return Math.min(1,Math.abs(twiceArea)/8);
+}
 // Probe panoramas: azimuth across, sin(elevation) from PROBE_SIN_MIN to 1 down each probe's
 // rows (equal area: rows crowd toward the horizon, where the shores are). Probes stand a hand
 // over the water, so every point a reflected ray reaches lies at or above their horizon. Distance is coded
@@ -153,6 +180,7 @@ export const COMPOSITE_GLSL=`
   uniform sampler2D uSsrColor,uSsrDepth,uMovers,uMoversDepth,uProbeColour,uProbeDistance,uSky,uHeights;
   uniform mat4 uSsrViewProjection,uReflectVirtualInverse,uMoversInverse;uniform vec4 uSsrNearFar,uGrid,uBounds;uniform vec2 uProbeRange;
   uniform vec3 uReflectEye,uReflectForward,uReflectLayers,uFogColor;uniform vec3 uProbePoints[8];uniform vec4 uProbeInfo;uniform float uLevel,uFog;
+  uniform bool uProbeOnly;
   varying vec2 vUv;
   // The ground under a point, over the same two triangles per cell the terrain draws (the water's own grid).
   float bed(vec2 world){
@@ -286,6 +314,11 @@ export const COMPOSITE_GLSL=`
     float base=(uLevel-uReflectEye.y)/d.y;
     vec3 q=uReflectEye+d*base;
     if(q.x<uBounds.x||q.z<uBounds.y||q.x>uBounds.z||q.z>uBounds.w)return sky;
+    if(uProbeOnly){
+      vec3 colour;float distance;
+      probes(q,d,sky,colour,distance);
+      return colour;
+    }
     float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     vec3 cs;float ts,hidden,edge,slack;float state=ssrTrace(q,d,jitter,cs,ts,hidden,edge,slack);
     if(uReflectLayers.x>1.5&&uReflectLayers.x<2.5)return vec3(state>.5&&state<1.5?1.:0.,state<.5?1.:0.,state>1.5?1.:0.)*(1.-.5*hidden);
@@ -351,13 +384,16 @@ export function createReflections(renderer,{level,lake,sky,clouds=null,opaque,mo
   lake.geometry.computeBoundingBox();
   const bounds=lake.geometry.boundingBox.clone().applyMatrix4(lake.matrixWorld);
   const corners=[[bounds.min.x,bounds.min.z],[bounds.min.x,bounds.max.z],[bounds.max.x,bounds.min.z],[bounds.max.x,bounds.max.z]];
+  const vertices=lake.geometry.attributes.position;
+  const outline=Array.from({length:vertices.count},(_,i)=>new T.Vector4(vertices.getX(i),vertices.getY(i),vertices.getZ(i),1).applyMatrix4(lake.matrixWorld));
+  const projected=outline.map(()=>new T.Vector4());
   sky.layers.enable(SKY_LAYER);
   const u={uSsrColor:{value:null},uSsrDepth:{value:null},uMovers:{value:live.texture},uMoversDepth:{value:live.depthTexture},uSky:{value:back.texture},
     uProbeColour:style.probeColour,uProbeDistance:style.probeDistance,uHeights:lake.material.uniforms.uHeights,uGrid:lake.material.uniforms.uGrid,
     uSsrViewProjection:{value:viewProjection},uReflectVirtualInverse:{value:new T.Matrix4()},uMoversInverse:{value:new T.Matrix4()},
     uSsrNearFar:{value:new T.Vector4()},uBounds:{value:new T.Vector4(bounds.min.x-60,bounds.min.z-60,bounds.max.x+60,bounds.max.z+60)},uProbeRange:{value:new T.Vector2(...PROBE_LOG_RANGE)},
     uReflectEye:{value:new T.Vector3()},uReflectForward:{value:new T.Vector3()},uReflectLayers:{value:new T.Vector3(1,1,1)},uFogColor:{value:new T.Color()},
-    uProbePoints:style.probePoints,uProbeInfo:style.probeInfo,uLevel:{value:level},uFog:{value:0}};
+    uProbePoints:style.probePoints,uProbeInfo:style.probeInfo,uLevel:{value:level},uFog:{value:0},uProbeOnly:{value:false}};
   const pass=new T.Scene(),quadCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:u,
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:COMPOSITE_GLSL}));
@@ -368,8 +404,8 @@ export function createReflections(renderer,{level,lake,sky,clouds=null,opaque,mo
     renderer.setRenderTarget(result);renderer.render(pass,quadCamera);renderer.setRenderTarget(previous);
   });
   u.uSsrColor.value=snapshot.target.texture;u.uSsrDepth.value=snapshot.target.depthTexture;
-  const stats={drawn:false,width:0,height:0,calls:0,triangles:0,snapshots:0,probes:0};
-  let probes=null,time='golden';
+  const stats={drawn:false,width:0,height:0,calls:0,triangles:0,snapshots:0,probes:0,coverage:0,mode:'off'};
+  let probes=null,time='golden',probeOnly=false;
   function setProbes(loaded){probes=loaded;stats.probes=loaded?loaded.count:0;applyProbes();}
   function setTime(name){time=name;applyProbes();}
   function applyProbes(){
@@ -379,15 +415,24 @@ export function createReflections(renderer,{level,lake,sky,clouds=null,opaque,mo
     probes?.points.forEach((p,i)=>u.uProbePoints.value[i].fromArray(p));
   }
   function update(scene,camera,enabled){
-    stats.drawn=false;snapshot.state.armed=false;
+    stats.drawn=false;stats.mode='off';stats.coverage=0;snapshot.state.armed=false;
     if(!enabled)return false;
     const eye=camera.position,farthest=Math.max(...corners.map(([x,z])=>Math.hypot(x-eye.x,z-eye.z)));
     if(!mirrorWorthDrawing(eye.y,level,farthest))return false;
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     if(!frustum.intersectsBox(bounds))return false;
+    stats.coverage=lakeScreenFraction(outline,viewProjection,projected);
+    if(stats.coverage===0)return false;
+    // Keep the layer diagnostics and the full fallback when baked data is unavailable.
+    const layersControl=u.uReflectLayers.value;
+    probeOnly=u.uProbeInfo.value.x>0&&layersControl.x===1&&layersControl.y===1&&layersControl.z===1&&
+      stats.coverage<(probeOnly?PROBE_ONLY_EXIT:PROBE_ONLY_ENTER);
+    u.uProbeOnly.value=probeOnly;
     renderer.getDrawingBufferSize(size);
-    const width=Math.max(1,Math.round(size.x*api.scale)),height=Math.max(1,Math.round(size.y*api.scale));
-    if(live.width!==width||live.height!==height){live.setSize(width,height);result.setSize(width,height);back.setSize(Math.ceil(width*.5),Math.ceil(height*.5));}
+    const targetScale=api.scale*(probeOnly?.5:1);
+    const width=Math.max(1,Math.round(size.x*targetScale)),height=Math.max(1,Math.round(size.y*targetScale));
+    if(!probeOnly)live.setSize(width,height);
+    result.setSize(width,height);back.setSize(Math.ceil(width*.5),Math.ceil(height*.5));
     mirrorView(camera,level,virtual,style.mirrorMatrix.value);
     oblique.copy(virtual.projectionMatrix);
     // The composite turns a mirror uv back into the reflected ray with the plain projection, and a
@@ -400,7 +445,7 @@ export function createReflections(renderer,{level,lake,sky,clouds=null,opaque,mo
     const before={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
     let shadowUpdate=false,undo=null;const autoClear=renderer.autoClear,previous=renderer.getRenderTarget(),color=renderer.getClearColor(savedColor),alpha=renderer.getClearAlpha();
     // A colour background makes every render clear its target; the passes clear their own.
-    const background=scene.background,layers=virtual.layers.mask;
+    const background=scene.background,layers=virtual.layers.mask,worldAutoUpdate=scene.matrixWorldAutoUpdate;
     try{
       // The sun's shadow update belongs to the main pass.
       shadowUpdate=renderer.shadowMap.needsUpdate;renderer.shadowMap.needsUpdate=false;
@@ -409,28 +454,37 @@ export function createReflections(renderer,{level,lake,sky,clouds=null,opaque,mo
       // plane through the sky dome): what every ray that meets nothing shows.
       virtual.projectionMatrix.copy(camera.projectionMatrix);virtual.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
       renderer.setRenderTarget(back);renderer.setClearColor(0,1);renderer.clear();
-      virtual.layers.set(SKY_LAYER);renderer.render(scene,virtual);
-      if(clouds){
-        const depths=clouds.children.map(box=>box.material.uniforms.uDepth.value);
-        for(const box of clouds.children)box.material.uniforms.uDepth.value=far;
-        virtual.layers.set(0);renderer.render(clouds,virtual);
-        clouds.children.forEach((box,i)=>{box.material.uniforms.uDepth.value=depths[i];});
+      virtual.layers.set(SKY_LAYER);renderer.render(sky,virtual);
+      if(probeOnly){
+        renderer.setRenderTarget(result);renderer.render(pass,quadCamera);
+      }else{
+        if(clouds){
+          const depths=clouds.children.map(box=>box.material.uniforms.uDepth.value);
+          for(const box of clouds.children)box.material.uniforms.uDepth.value=far;
+          try{virtual.layers.set(0);renderer.render(clouds,virtual);}
+          finally{clouds.children.forEach((box,i)=>{box.material.uniforms.uDepth.value=depths[i];});}
+        }
+        // The movers' stand-ins, clipped at the water by the oblique near plane, with their depth.
+        if((stats.frames=(stats.frames??0)+1)%60===1)movers.scan();
+        movers.prepare();
+        virtual.projectionMatrix.copy(oblique);virtual.projectionMatrixInverse.copy(oblique).invert();
+        renderer.setRenderTarget(live);renderer.setClearColor(0,0);renderer.clear();
+        // Color and depth use the same mover transforms. The depth pass only
+        // changes material flags, so update the scene graph once for both.
+        if(worldAutoUpdate)scene.updateMatrixWorld();
+        scene.matrixWorldAutoUpdate=false;
+        virtual.layers.set(MOVERS_LAYER);renderer.render(scene,virtual);
+        undo=movers.depthOnly();virtual.layers.set(DEPTH_LAYER);renderer.render(scene,virtual);
       }
-      // The movers' stand-ins, clipped at the water by the oblique near plane, with their depth.
-      if((stats.frames=(stats.frames??0)+1)%60===1)movers.scan();
-      movers.prepare();
-      virtual.projectionMatrix.copy(oblique);virtual.projectionMatrixInverse.copy(oblique).invert();
-      renderer.setRenderTarget(live);renderer.setClearColor(0,0);renderer.clear();
-      virtual.layers.set(MOVERS_LAYER);renderer.render(scene,virtual);
-      undo=movers.depthOnly();virtual.layers.set(DEPTH_LAYER);renderer.render(scene,virtual);
     }finally{
       undo?.();virtual.layers.mask=layers;
+      scene.matrixWorldAutoUpdate=worldAutoUpdate;
       scene.background=background;renderer.shadowMap.needsUpdate=shadowUpdate;renderer.setRenderTarget(previous);renderer.autoClear=autoClear;renderer.setClearColor(color,alpha);
     }
-    snapshot.arm(size.x,size.y);
+    if(!probeOnly)snapshot.arm(size.x,size.y);
     stats.snapshots=snapshot.state.taken;
     stats.calls=renderer.info.render.calls-before.calls;stats.triangles=renderer.info.render.triangles-before.triangles;
-    stats.width=width;stats.height=height;stats.drawn=true;
+    stats.width=width;stats.height=height;stats.drawn=true;stats.mode=probeOnly?'probes':'live';
     style.mirror.value=result.texture;style.mirrorLevel.value=level;style.mirrorOn.value=1;
     return true;
   }

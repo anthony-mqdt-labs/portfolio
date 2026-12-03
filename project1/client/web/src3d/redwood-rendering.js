@@ -9,11 +9,14 @@ import {treeLightingKey} from './tree-surface.js';
 import {treeMaterial} from './tree-material.js';
 import {bakeBoughCards} from './tree-cards.js';
 import {bakeCards} from './tree-impostors.js';
+import {bakeOctahedralImpostor} from './octahedral-impostor.js';
 import {bakeTreeSlices} from './tree-slices.js';
 import {paletteOverride} from '../../../shared/geometry/tree-design/forest-palette.js';
 import {fitCrown} from '../../../shared/geometry/tree-design/fit-crown.js';
 import {fitForestCrown} from '../../../shared/geometry/tree-design/forest-sprays.js';
-import {TREE_BUDGETS,allocateTreeLods,treeTransitionDraws,treeBudgetsForQuality,treeTransitionBudgets} from './tree-budget.js';
+import {prepareClimbNeedles,createClimbNeedleView} from './climb-needles.js';
+import {retainWood} from '../../../shared/geometry/tree-design/card-clusters.js';
+import {TREE_BUDGETS,PROMOTED_TREE_BUDGETS,TREE_IMPOSTOR_PX,allocateTreeLods,treeTransitionDraws,treeBudgetsForQuality,treeTransitionBudgets} from './tree-budget.js';
 
 const triangles=g=>(g.index?.count??g.attributes.position.count)/3;
 const lightKey=()=>style.sun.value.toArray().map(v=>v.toFixed(4)).join(',')+','+treeLightingKey();
@@ -71,6 +74,29 @@ export function browserTreeStages(stages,kind){
   }};
   return [stages[0],mid,spatial,{...spatial,lod:3}];
 }
+const HALF_SLICE_WOOD={giant:317,redwood:291,pine:347,fir:310,village:300};
+// An upper-hemisphere atlas can extrapolate a few degrees around the
+// horizon. Keep spatial coverage when the eye sees appreciable underside.
+const MIN_IMPOSTOR_ELEVATION_Y=-.17;
+export function climbTreeStages(stages,kind){
+  const [,mid,spatial,far]=browserTreeStages(stages,kind);
+  const cards={...spatial.cards,layers:6,woodTriangles:HALF_SLICE_WOOD[kind]};
+  return [{...mid,lod:0},{...spatial,lod:1,cards},{...far,lod:2,cards},{...mid,lod:3,representation:'octahedral'}];
+}
+
+/** Retain every spray and the rooted bole; spend remaining faces on complete
+ * branch components so simplification cannot leave open tubes or half cards. */
+export function halveTreeMesh(geometry,boleIndices){
+  const indices=geometry.index.array,leaf=geometry.attributes.leafKind,wood=[],sprays=[];
+  for(let i=boleIndices;i<indices.length;i+=3){
+    const a=indices[i],b=indices[i+1],c=indices[i+2];
+    (leaf.getX(a)>0||leaf.getX(b)>0||leaf.getX(c)>0?sprays:wood).push(a,b,c);
+  }
+  const budget=Math.floor(indices.length/6)-(boleIndices+sprays.length)/3;
+  const remaining=budget>0?retainWood(geometry.attributes.position.array,wood,budget).indices:[];
+  geometry.setIndex([...indices.subarray(0,boleIndices),...remaining,...sprays]);
+  return geometry;
+}
 export function fittedTreeGeometry(source,crown,stage,village=false,taper=.78,retainedBoleIndexCount=Infinity,override=undefined) {
   const box=boundsOf(source.primitives.filter(p=>/foliage/.test(p.materialName)));
   // Crown primitives share one vertex buffer as authored, but each owns its own once
@@ -118,10 +144,10 @@ export function fittedTreeGeometry(source,crown,stage,village=false,taper=.78,re
 }
 /** Fit three cross sections and a tip to the rooted wood already in LOD 2.
  * The lowest section includes the flare and keeps the original support height. */
-function farBole(position,faces){
+function farBole(position,faces,sides){
  const bounds=new T.Box3(),point=new T.Vector3();
  for(const id of faces)bounds.expandByPoint(point.fromBufferAttribute(position,id));
- const {min,max}=bounds,positions=[],indices=[],sides=8;
+ const {min,max}=bounds,positions=[],indices=[];
  for(const fraction of [0,.07,.52]){
   const y=T.MathUtils.lerp(min.y,max.y,fraction),section=new T.Box2();
   for(let i=0;i<faces.length;i+=3){
@@ -156,7 +182,7 @@ function farBole(position,faces){
 
 /** The far draw keeps every indexed slice face in its original order. Its wood
  * is a continuous low-poly bole, with the full fitted wood kept for shadows. */
-export function farStageGeometry(geometry,{bole=true}={}){
+export function farStageGeometry(geometry,{bole=true,sides=8}={}){
  const {position,sliceTile,color}=geometry.attributes,index=geometry.index,cards=[],wood=[];
  const vertex=i=>index?index.getX(i):i;
  for(let i=0;i<(index?.count??position.count);i+=3){
@@ -164,7 +190,7 @@ export function farStageGeometry(geometry,{bole=true}={}){
   (sliceTile.getX(a)>=0?cards:wood).push(a,b,c);
  }
  const vertices=[...new Set(cards)],remap=new Map(vertices.map((id,i)=>[id,i]));
- const stem=bole&&wood.length?farBole(position,wood):null;
+ const stem=bole&&wood.length?farBole(position,wood,sides):null;
  const far=new T.BufferGeometry();
  for(const [name,attribute]of Object.entries(geometry.attributes)){
   const values=[];
@@ -195,44 +221,119 @@ export function releaseCrownSources(assets,plan){
 function batchGeometry(base,count){
   const g=new T.BufferGeometry();g.setIndex(base.index);for(const [name,a]of Object.entries(base.attributes))g.setAttribute(name,a);
   g.boundingBox=base.boundingBox;g.boundingSphere=base.boundingSphere;
+  if(base.userData.treePalette)g.userData.treePalette=base.userData.treePalette;
   g.setAttribute('forestInterval',new T.InstancedBufferAttribute(new Float32Array(count*2),2).setUsage(T.DynamicDrawUsage));return g;
 }
 export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) {
   const group=new T.Group();group.name='studio_redwoods';
   const distantShadowGroup=new T.Group(),distantShadowBounds=new T.Box3();
   const types=new Map(),batches=[],pools=[],beautyMeshes=[],records=[],kits=[],bases=[],materials=[],shapeCache=new Map(),shadowCrowns=new Map();
+  const climbOnly=!!options.climbOnly,farthest=3,firstFrozenStage=climbOnly?2:3,firstPooled=climbOnly?1:2;
+  const climbNeedles=climbOnly?createClimbNeedleView(group,renderer):null;
+  const climbItems=new Map();
+  const defaultBudgets=climbOnly?PROMOTED_TREE_BUDGETS:TREE_BUDGETS;
   const distantTileCells=options.distantTileCells??12,detachEmpty=options.detachEmpty??false;
   const setCount=(mesh,count)=>{
     mesh.count=count;mesh.visible=count>0;
     if(detachEmpty&&mesh.visible&&!mesh.parent)group.add(mesh);
     if(detachEmpty&&!mesh.visible&&mesh.parent)group.remove(mesh);
   };
+  // The transform belongs to the published tree. If it occupies the same
+  // slot, the buffer already contains the right matrix, even across freezes.
+  const beautyUploads=new WeakMap();
+  function writeTree(mesh,index,item,lo,hi){
+    let upload=beautyUploads.get(mesh);
+    if(!upload){
+      upload={ids:new Int32Array(mesh.instanceMatrix.count),matrixFirst:Infinity,matrixLast:-1,fadeFirst:Infinity,fadeLast:-1};
+      beautyUploads.set(mesh,upload);
+    }
+    const id=item.id+1;
+    if(upload.ids[index]!==id){
+      mesh.setMatrixAt(index,item.matrix);
+      upload.ids[index]=id;
+      upload.matrixFirst=Math.min(upload.matrixFirst,index);
+      upload.matrixLast=index;
+    }
+    const intervals=mesh.geometry.attributes.forestInterval;
+    lo=Math.fround(lo);hi=Math.fround(hi);
+    if(intervals.getX(index)!==lo||intervals.getY(index)!==hi){
+      intervals.setXY(index,lo,hi);
+      upload.fadeFirst=Math.min(upload.fadeFirst,index);
+      upload.fadeLast=index;
+    }
+  }
+  function uploadSpan(attribute,first,last){
+    if(last<first)return;
+    let start=first*attribute.itemSize,end=(last+1)*attribute.itemSize;
+    // Preserve edits from selections that have not been consumed by a render.
+    for(const pending of attribute.updateRanges){
+      start=Math.min(start,pending.start);
+      end=Math.max(end,pending.start+pending.count);
+    }
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(start,end-start);
+    attribute.needsUpdate=true;
+  }
+  function finishBeauty(mesh,count){
+    setCount(mesh,count);
+    const upload=beautyUploads.get(mesh);
+    if(!upload)return;
+    uploadSpan(mesh.instanceMatrix,upload.matrixFirst,upload.matrixLast);
+    uploadSpan(mesh.geometry.attributes.forestInterval,upload.fadeFirst,upload.fadeLast);
+    upload.matrixFirst=upload.fadeFirst=Infinity;
+    upload.matrixLast=upload.fadeLast=-1;
+  }
   if(!Number.isInteger(distantTileCells)||distantTileCells<1)throw Error('Distant tree batches require a positive number of selection tiles');
-  const stats={trees:0,near:0,mid:0,far:0,tiles:0,shadowProxies:0,shadowRevision:0,lodCounts:[0,0,0,0],
-    trianglesByLod:[0,0,0,0],budgets:[...(options.budgets??TREE_BUDGETS)],costsByAsset:{},capturesByAsset:{},textureBytes:0,culled:0,selectionMs:0,presentation:(plan.design?.name??'studio r'+plan.source.studioRevision)+' / spatial canopy at every distance / bounded priority detail'};
-  for(const tree of placement.instances)if(plan.targets[tree.asset]){if(!types.has(tree.asset))types.set(tree.asset,[]);types.get(tree.asset).push(tree);stats.trees++;}
+  const stats={trees:0,near:0,mid:0,far:0,tiles:0,shadowProxies:0,shadowRevision:0,lodCounts:Array(farthest+1).fill(0),
+    trianglesByLod:Array(farthest+1).fill(0),budgets:[...(options.budgets??defaultBudgets)],costsByAsset:{},capturesByAsset:{},textureBytes:0,culled:0,selectionMs:0,presentation:(plan.design?.name??'studio r'+plan.source.studioRevision)+' / bounded priority detail'};
+  const instanceIndex=new Map();
+  placement.instances.forEach((tree,index)=>{if(plan.targets[tree.asset]){if(!types.has(tree.asset))types.set(tree.asset,[]);types.get(tree.asset).push(tree);instanceIndex.set(tree,index);stats.trees++;}});
   for(const [path,entries]of types){
-    const source=assets[path],village=plan.targets[path]==='village',profile=plan.profiles?.[village?'giant':plan.targets[path]],stages=(options.presentationStages??browserTreeStages)(profile?.stages??plan.stages,plan.targets[path]),shapeKey=village?'village':path;
+    const source=assets[path],village=plan.targets[path]==='village',profile=plan.profiles?.[village?'giant':plan.targets[path]],stages=(options.presentationStages??(climbOnly?climbTreeStages:browserTreeStages))(profile?.stages??plan.stages,plan.targets[path]),shapeKey=village?'village':path;
     let prepared=shapeCache.get(shapeKey);
     if(!prepared){
       const stageCache=new Map();
+      let reducedGeometry;
       prepared=stages.map(stage=>{
-        const key=JSON.stringify([stage.asset,stage.representation,stage.recipe,stage.cards]);
+        const halfMesh=climbOnly&&stage.lod===0&&stage.representation==='mesh';
+        const key=JSON.stringify([stage.asset,stage.representation,stage.recipe,stage.cards,halfMesh]);
         if(stageCache.has(key))return stageCache.get(key);
         const crown=assets[stage.asset],sprayMap=crown.primitives.find(p=>p.texture)?.texture??null;
-        const g=fittedTreeGeometry(source,crown,stage,village,plan.silhouette.taper,plan.silhouette.retainedBoleIndexCount,paletteOverride(plan.targets[path])),material=treeMaterial(stage.recipe,{sprayMap,palette:g.userData.treePalette});
-        if(stage.representation==='mesh'){bases.push(g);materials.push(material);const entry={geometry:g,material,triangles:triangles(g)};stageCache.set(key,entry);return entry;}
-        const bake=()=>{const sourceMaterial=treeMaterial(stage.recipe,{sprayMap,palette:g.userData.treePalette,shadowShader:null,capture:true});try{return stage.representation==='slices'?bakeTreeSlices(renderer,g,sourceMaterial,stage.cards):stage.representation==='lattice'?bakeBoughCards(renderer,g,sourceMaterial,'lattice',stage.cards):bakeCards(renderer,g,sourceMaterial,'multiview',stage.cards);}finally{sourceMaterial.dispose();g.dispose();}};
+        const borrowed=stage.representation==='octahedral';
+        const g=borrowed?reducedGeometry:fittedTreeGeometry(source,crown,stage,village,plan.silhouette.taper,plan.silhouette.retainedBoleIndexCount,paletteOverride(plan.targets[path]));
+        if(!g)throw new Error('The octahedral LOD requires the reduced LOD 1 geometry');
+        if(halfMesh){
+          const solids=source.primitives.filter(p=>village?(stage.includeBole&&p.materialName==='redwood_bark'):!/foliage/.test(p.materialName));
+          const bole=solids.reduce((n,p)=>n+Math.min(p.geometry.index?.count??p.geometry.attributes.position.count,plan.silhouette.retainedBoleIndexCount),0);
+          reducedGeometry=halveTreeMesh(g,bole);
+        }
+        if(stage.representation==='mesh'){
+          const needles=halfMesh?prepareClimbNeedles(g,stage.recipe):null;
+          const material=treeMaterial(stage.recipe,{sprayMap,palette:g.userData.treePalette,needleSwap:needles?.carrier});
+          bases.push(g);materials.push(material);const entry={geometry:g,material,triangles:triangles(g),needles,sprayMap};stageCache.set(key,entry);return entry;
+        }
+        const bake=()=>{
+          const octSurface=stage.representation==='octahedral'&&options.relitOctahedral!==false;
+          const sourceMaterial=treeMaterial(stage.recipe,{sprayMap,palette:g.userData.treePalette,shadowShader:null,capture:true,octSurface});
+          try{
+            if(stage.representation==='octahedral')return bakeOctahedralImpostor(renderer,g,sourceMaterial,octSurface?stage.recipe:null);
+            if(stage.representation==='slices')return bakeTreeSlices(renderer,g,sourceMaterial,stage.cards);
+            if(stage.representation==='lattice')return bakeBoughCards(renderer,g,sourceMaterial,'lattice',stage.cards);
+            return bakeCards(renderer,g,sourceMaterial,'multiview',stage.cards);
+          }finally{sourceMaterial.dispose();sourceMaterial.studioMaskMaterial?.dispose();if(!borrowed)g.dispose();}
+        };
         const kit=bake();kit.bake=bake;
         kit.dispose=()=>{kit.target.dispose();kit.geometry.dispose();kit.material.dispose();kit.material.studioMaskMaterial?.dispose();};
-        g.dispose();material.dispose();kits.push(kit);bases.push(kit.geometry);materials.push(kit.material);
+        kits.push(kit);bases.push(kit.geometry);materials.push(kit.material);
         const entry={...kit,triangles:triangles(kit.geometry)};stageCache.set(key,entry);return entry;
       });
       // Keep the same canopy at the 24 px handoff. The occupied village
       // already draws its bole separately at every distance.
-      if(prepared[3]===prepared[2]&&prepared[2].geometry.hasAttribute('sliceTile')){
-        const slim=farStageGeometry(prepared[2].geometry,{bole:!village});
-        bases.push(slim);prepared[3]={...prepared[2],geometry:slim,triangles:triangles(slim)};
+      const slimRank=climbOnly?2:3;
+      const spatial=prepared[slimRank-1];
+      if(prepared[slimRank]===spatial&&spatial.geometry.hasAttribute('sliceTile')){
+        const slim=farStageGeometry(spatial.geometry,{bole:!village,sides:climbOnly?4:8});
+        bases.push(slim);prepared[slimRank]={...spatial,geometry:slim,triangles:triangles(slim)};
       }
       shapeCache.set(shapeKey,prepared);
     }
@@ -250,9 +351,9 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
     for(const p of prepared)visualBox.union(p.geometry.boundingBox);
     for(const tree of entries){const [x,y]=tree.position_m,key=`${Math.floor(x/128)},${Math.floor(y/128)}`;if(!tiles.has(key))tiles.set(key,[]);tiles.get(key).push(tree);}
     const distant=new Map(),distantKey=tile=>tile.split(',').map(v=>Math.floor(Number(v)/distantTileCells)).join(',');
-    for(const [tile,items]of tiles){const key=distantKey(tile);if(!distant.has(key)){const pool={capacity:0,bounds:new T.Sphere(),meshes:[],batches:[],frozen:false};distant.set(key,pool);pools.push(pool);}distant.get(key).capacity+=items.length;}
+    for(const [tile,items]of tiles){const key=distantKey(tile);if(!distant.has(key)){const pool={capacity:0,bounds:new T.Sphere(),meshes:[],batches:[],frozen:false,maxHeight:0};distant.set(key,pool);pools.push(pool);}distant.get(key).capacity+=items.length;}
     const make=(base,material,name,count,bounds)=>{const mesh=new T.InstancedMesh(batchGeometry(base,count),material,count);mesh.count=0;mesh.visible=false;mesh.matrixAutoUpdate=false;mesh.matrixWorldAutoUpdate=false;mesh.name=`studio_${name}_${path}`;mesh.boundingSphere=bounds.clone();mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);if(!detachEmpty)group.add(mesh);return mesh;};
-    for(const [key,pool]of distant)for(const lod of [2,3]){
+    for(const [key,pool]of distant)for(let lod=firstPooled;lod<=farthest;lod++){
       const p=prepared[lod],mesh=make(p.geometry,p.material,`lod${lod}_distant_${key}`,pool.capacity,pool.bounds);mesh.userData.pool=pool;pool.meshes[lod]=mesh;beautyMeshes.push(mesh);
     }
     for(const [tile,entries]of tiles){
@@ -260,13 +361,15 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
       for(const tree of entries){
         const matrix=instanceMatrix(tree.position_m,tree.yaw_deg,tree.scale,null,tree.tags?.includes('world_space'));
         const box=sourceBox.clone().applyMatrix4(matrix),visibleBox=visualBox.clone().applyMatrix4(matrix),bound=visibleBox.getBoundingSphere(new T.Sphere());sphere.union(bound);
-        const item={id:records.length,matrix,box,bound,visibleBox,height:box.max.y-box.min.y,costs:prepared.map(p=>p.triangles),previous:-1,batch};
+        const item={id:records.length,trunkId:climbOnly?`${tree.id??instanceIndex.get(tree)}:trunk`:null,matrix,box,bound,visibleBox,height:box.max.y-box.min.y,costs:prepared.map(p=>p.triangles),previous:-1,batch};
         batch.items.push(item);records.push(item);
+        if(climbOnly)climbItems.set(item.trunkId,{item,detail:prepared[0].needles});
       }
       sphere.radius*=1.15;
       const pool=distant.get(distantKey(tile));pool.bounds.union(sphere);batch.bounds=sphere.clone();
+      for(const item of batch.items)pool.maxHeight=Math.max(pool.maxHeight,item.height);
       batch.pool=pool;pool.batches.push(batch);
-      batch.meshes=prepared.map((p,lod)=>{if(lod>=2)return pool.meshes[lod];const mesh=make(p.geometry,p.material,`lod${lod}_${tile}`,entries.length,sphere);mesh.userData.pool=pool;beautyMeshes.push(mesh);return mesh;});
+      batch.meshes=prepared.map((p,lod)=>{if(lod>=firstPooled)return pool.meshes[lod];const mesh=make(p.geometry,p.material,`lod${lod}_${tile}`,entries.length,sphere);mesh.userData.pool=pool;beautyMeshes.push(mesh);return mesh;});
       batch.proxy=make(shadow.geometry,shadowMaterial,`canopy_shadow_${tile}`,entries.length,sphere);batch.proxy.castShadow=true;
       if(depth)batch.proxy.customDepthMaterial=depth;
       batch.proxy.onBeforeRender=()=>batch.proxy.geometry.setDrawRange(0,0);
@@ -280,10 +383,13 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
       distantShadowGroup.add(distantProxy);
       batches.push(batch);
     }
-    for(const pool of distant.values())for(const lod of [2,3])pool.meshes[lod].boundingSphere.copy(pool.bounds);
+    for(const pool of distant.values())for(let lod=firstPooled;lod<=farthest;lod++)pool.meshes[lod].boundingSphere.copy(pool.bounds);
   }
   stats.meanTreeHeightM=records.reduce((sum,item)=>sum+item.height,0)/Math.max(1,records.length);
   stats.tiles=batches.length;stats.drawBatches=beautyMeshes.length;stats.textureBytes=kits.reduce((sum,kit)=>sum+(kit.textureBytes??0),0);let requestedBudgets=[...stats.budgets];let lastKey='',bakedLight=lightKey(),fading=false,lastLive=new Set(),lastVisible=new Set();
+  const size=new T.Vector2();
+  const noRefill=new Set();
+  let ridgeChanged=false,selection=null;
   const frustum=new T.Frustum(),matrix=new T.Matrix4(),lastPosition=new T.Vector3(Infinity,Infinity,Infinity),lastAnchor=lastPosition.clone(),lastDirection=new T.Vector3(),direction=new T.Vector3();
   function updateShadowCasters(lightFrustum){
     // Reject whole tiles before visiting trees in the grown valley. The
@@ -306,93 +412,165 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
   }
   // Ridge culling (ridge-cull.js): a slice of the tiles is tested each update, and when a sweep ends the frozen far
   // pools whose tiles changed are refilled without the hidden ones. A jump restarts the sweep with everything shown.
-  let ridge=options.ridge;const sweepFrom=new T.Vector3(Infinity,0,0),changedPools=new Set();let cursor=0;stats.ridgeHidden=0;
+  let ridge=options.ridge;const sweepFrom=new T.Vector3(Infinity,0,0),sweepDirection=new T.Vector3(),changedPools=new Set();
+  const ridgeBounds=new T.Sphere(),resetPools=new Set();
+  let cursor=0,lastWalking=false,lastAggressive=false;stats.ridgeHidden=0;
   function cullRidges(eye){
+    ridgeChanged=false;
+    resetPools.clear();
+    if(changedPools.size===0&&!ridge)return noRefill;
     if(!ridge){const done=new Set(changedPools);changedPools.clear();return done;}
-    if(sweepFrom.distanceToSquared(eye)>200*200){
-      for(const b of batches)if(b.hidden){b.hidden=false;changedPools.add(b.pool);}
-      cursor=0;sweepFrom.copy(eye);
-    }
-    const aggressive=ridge.aggressive(),end=Math.min(batches.length,cursor+(options.ridgeSlice??2500));
+    const walking=ridge.walking?.()===true,aggressive=ridge.aggressive(),eyeMove=sweepFrom.distanceToSquared(eye);
+    const turned=walking&&direction.dot(sweepDirection)<.97;
+    if(walking!==lastWalking||aggressive!==lastAggressive||turned||eyeMove>(walking?16*16:200*200)){
+      for(const b of batches)if(b.hidden){b.hidden=false;resetPools.add(b.pool);changedPools.add(b.pool);ridgeChanged=true;}
+      cursor=0;sweepFrom.copy(eye);sweepDirection.copy(direction);lastWalking=walking;lastAggressive=aggressive;
+    }else if(walking&&cursor===0&&eyeMove<9&&changedPools.size===0)return noRefill;
+    const end=Math.min(batches.length,cursor+(options.ridgeSlice??(walking?512:2500)));
     for(;cursor<end;cursor++){
-      const b=batches[cursor],c=b.bounds.center,hidden=ridge.hidden(eye,c.x,c.y+b.bounds.radius,c.z,aggressive);
-      if(hidden!==!!b.hidden){b.hidden=hidden;changedPools.add(b.pool);}
+      const b=batches[cursor],c=b.bounds.center,radius=b.bounds.radius;
+      // Offscreen batches do not need expensive walking rays. Keep a margin
+      // for camera motion during the sweep, and clear stale results in the
+      // skipped area so turning into it begins with the trees shown.
+      let inView=true;
+      if(walking){
+        ridgeBounds.center.copy(c);
+        ridgeBounds.radius=radius+16+.18*eye.distanceTo(c);
+        inView=frustum.intersectsSphere(ridgeBounds);
+      }
+      const hidden=inView&&(walking&&ridge.hiddenWalking?
+        ridge.hiddenWalking(eye,c,radius):ridge.hidden(eye,c.x,c.y+radius,c.z,aggressive));
+      if(hidden!==!!b.hidden){b.hidden=hidden;changedPools.add(b.pool);ridgeChanged=true;}
     }
-    if(cursor<batches.length)return new Set();
+    if(cursor<batches.length)return noRefill;
+    if(changedPools.size===0){cursor=0;sweepFrom.copy(eye);return noRefill;}
     cursor=0;sweepFrom.copy(eye);stats.ridgeHidden=batches.reduce((n,b)=>n+(b.hidden?b.items.length:0),0);
     const done=new Set(changedPools);changedPools.clear();return done;
   }
-  function fillFrozen(pool){
-    let n=0;const far=pool.meshes[3];
-    for(const b of pool.batches)if(!b.hidden)for(const item of b.items){far.setMatrixAt(n,item.matrix);far.geometry.attributes.forestInterval.setXY(n++,0,1);}
-    setCount(far,n);far.instanceMatrix.needsUpdate=true;far.geometry.attributes.forestInterval.needsUpdate=true;
+  const frozenEye=new T.Vector3(Infinity,0,0);let frozenFov=0,frozenHeight=0;
+  function fillFrozen(pool,pixelsPerMetre){
+    let spatialCount=0,farCount=0;
+    for(const b of pool.batches)if(!b.hidden)for(const item of b.items){
+      // Freeze at the existing spatial distance. Resolve the small-card split
+      // only when the pool changes visibility or the eye moves materially.
+      if(climbOnly){
+        const distance=Math.max(1,frozenEye.distanceTo(item.bound.center));
+        const threshold=TREE_IMPOSTOR_PX*(item.frozenLod===farthest?1.12:item.frozenLod===firstFrozenStage?.88:1);
+        const below=frozenEye.y-item.bound.center.y<MIN_IMPOSTOR_ELEVATION_Y*distance;
+        item.frozenLod=below||item.height*pixelsPerMetre>=threshold*distance?firstFrozenStage:farthest;
+        if(item.frozenLod===firstFrozenStage){writeTree(pool.meshes[firstFrozenStage],spatialCount++,item,0,1);continue;}
+      }
+      writeTree(pool.meshes[farthest],farCount++,item,0,1);
+    }
+    if(climbOnly)finishBeauty(pool.meshes[firstFrozenStage],spatialCount);
+    finishBeauty(pool.meshes[farthest],farCount);
   }
-  function update(camera,anchor=camera.position){
-    camera.getWorldDirection(direction);const size=renderer.getSize(new T.Vector2()),key=[camera.fov,camera.aspect,size.y].join(',');
-    if(!fading&&(!ridge||cursor===0)&&key===lastKey&&lastPosition.distanceToSquared(camera.position)<.25&&lastAnchor.distanceToSquared(anchor)<.25&&direction.dot(lastDirection)>.9999)return;
-    const start=performance.now();lastKey=key;lastPosition.copy(camera.position);lastAnchor.copy(anchor);lastDirection.copy(direction);
-    camera.updateMatrixWorld();frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    // A pool wholly too far for any tree to reach the farthest stage's 24 pixels stops being
-    // chosen per tree: it holds that stage until the camera comes back. What it draws is what
-    // the selection would have picked, without visiting tens of thousands of trees a frame.
-    const freezeM=TALLEST_TREE_M*size.y/(2*Math.tan(camera.fov*Math.PI/360)*20);let frozenTrees=0,frozenTriangles=0;
-    const refill=cullRidges(camera.position);
+  function selectTrees(camera,anchor,climbingTrunkId,refill){
+    // Once a pool has only unbudgeted distance stages, keep it out of the
+    // ordinary frustum and allocation loop. Refresh its 3/4 split infrequently.
+    const projection=2*Math.tan(camera.fov*Math.PI/360),freezeScale=size.y/(projection*20);
+    const refreshFrozen=climbOnly&&(frozenEye.distanceToSquared(camera.position)>64*64||Math.abs(frozenFov-camera.fov)>.75||frozenHeight!==size.y);
+    if(refreshFrozen){frozenEye.copy(camera.position);frozenFov=camera.fov;frozenHeight=size.y;}
+    const frozenPixels=climbOnly?size.y/(2*Math.tan(frozenFov*Math.PI/360)):0;
+    const frozenCounts=Array(farthest+1).fill(0),frozenCosts=Array(farthest+1).fill(0);
+    let frozenTrees=0;
     for(const pool of pools){
-      const clear=Math.min(camera.position.distanceTo(pool.bounds.center),anchor.distanceTo(pool.bounds.center))-pool.bounds.radius,freeze=clear>(pool.frozen?freezeM:freezeM+80);
+      const clear=Math.min(camera.position.distanceTo(pool.bounds.center),anchor.distanceTo(pool.bounds.center))-pool.bounds.radius;
+      const freezeM=(climbOnly?pool.maxHeight:TALLEST_TREE_M)*freezeScale,freeze=clear>(pool.frozen?freezeM:freezeM+80);
       if(freeze&&!pool.frozen){
-        pool.frozen=true;setCount(pool.meshes[2],0);
-        for(const b of pool.batches){for(const lod of [0,1])setCount(b.meshes[lod],0);for(const item of b.items){item.previous=-1;item.from=-1;}}
-        fillFrozen(pool);
-      }else if(pool.frozen&&refill.has(pool))fillFrozen(pool);
-      else if(!freeze&&pool.frozen){
+        pool.frozen=true;for(let lod=firstPooled;lod<farthest;lod++)setCount(pool.meshes[lod],0);
+        for(const b of pool.batches){for(let lod=0;lod<firstPooled;lod++)setCount(b.meshes[lod],0);for(const item of b.items){item.previous=-1;item.from=-1;}}
+        fillFrozen(pool,frozenPixels);
+      }else if(!freeze&&pool.frozen){
         pool.frozen=false;
         // A pool can re-enter outside the frustum. Clear the retained far
         // draw even when no member is selected on this frame.
-        setCount(pool.meshes[3],0);
+        for(let lod=firstFrozenStage;lod<=farthest;lod++)setCount(pool.meshes[lod],0);
+      }else if(pool.frozen&&(refill.has(pool)||resetPools.has(pool)||refreshFrozen))fillFrozen(pool,frozenPixels);
+      if(pool.frozen)for(let lod=firstFrozenStage;lod<=farthest;lod++){
+        const count=pool.meshes[lod].count;
+        frozenTrees+=count;frozenCounts[lod]+=count;frozenCosts[lod]+=count*(pool.batches[0]?.items[0]?.costs[lod]??0);
       }
-      if(pool.frozen){frozenTrees+=pool.meshes[3].count;frozenTriangles+=pool.meshes[3].count*(pool.batches[0]?.items[0]?.costs[3]??0);}
     }
-    const visible=[],selected=new Set(),projection=2*Math.tan(camera.fov*Math.PI/360);
+    const visible=[],selected=new Set();
     for(const b of batches){if(b.pool.frozen||b.hidden||!frustum.intersectsSphere(b.bounds))continue;
       for(const item of b.items)if(frustum.intersectsBox(item.visibleBox)){
+        item.climbing=climbOnly&&climbingTrunkId!==null&&item.trunkId===climbingTrunkId;
         item.clearance=Math.min(item.box.distanceToPoint(camera.position),item.box.distanceToPoint(anchor));
-        item.pixels=item.height*size.y/(projection*Math.max(1,camera.position.distanceTo(item.bound.center)));item.priority=item.pixels+800/(1+item.clearance);visible.push(item);selected.add(item);
+        const distance=Math.max(1,camera.position.distanceTo(item.bound.center));
+        item.belowImpostor=climbOnly&&camera.position.y-item.bound.center.y<MIN_IMPOSTOR_ELEVATION_Y*distance;
+        item.pixels=item.height*size.y/(projection*distance);item.priority=item.pixels+800/(1+item.clearance);visible.push(item);selected.add(item);
       }}
     // Only a tree drawn on the previous selection can carry a live fade.
     for(const item of lastVisible)if(!selected.has(item)){item.previous=-1;item.from=-1;}
     lastVisible=selected;
-    const now=performance.now();stats.selectionTime=now;
+    stats.selectionTime=performance.now();
+    return {visible,frozenCounts,frozenCosts,frozenTrees,allocation:allocateTreeLods(visible,requestedBudgets,{promoted:climbOnly})};
+  }
+  function update(camera,anchor=camera.position,climbingTrunkId=null){
+    if(climbNeedles)stats.needleDetail=climbNeedles.update(camera,anchor,climbItems.get(climbingTrunkId));
+    camera.getWorldDirection(direction);renderer.getSize(size);
+    const key=[camera.fov,camera.aspect,size.y,climbingTrunkId,ridge?.aggressive(),ridge?.walking?.()].join(',');
+    const moved=key!==lastKey||lastPosition.distanceToSquared(camera.position)>=.25||
+      lastAnchor.distanceToSquared(anchor)>=.25||direction.dot(lastDirection)<=.9999;
+    const start=performance.now();
+    if(moved||cursor!==0){
+      camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    }
+    const refill=moved||cursor!==0?cullRidges(camera.position):noRefill;
+    const refresh=moved||refill.size>0||(cursor!==0&&ridgeChanged);
+    if(refresh){
+      lastKey=key;lastPosition.copy(camera.position);lastAnchor.copy(anchor);lastDirection.copy(direction);
+      selection=selectTrees(camera,anchor,climbingTrunkId,refill);
+    }else if(!fading)return;
+    const {visible,frozenCounts,frozenCosts,frozenTrees,allocation}=selection;
+    const now=performance.now();
     stats.budgets=treeTransitionBudgets(visible,requestedBudgets,now);
-    const allocation=allocateTreeLods(visible,requestedBudgets),transitions=treeTransitionDraws(allocation,stats.budgets,now);
-    stats.trianglesByLod=transitions.used;stats.trianglesByLod[3]+=frozenTriangles;stats.lodCounts=[0,0,0,frozenTrees];stats.frozenTrees=frozenTrees;stats.transitioning=transitions.transitioning;fading=stats.transitioning>0||transitions.pending;
+    const transitions=treeTransitionDraws(allocation,stats.budgets,now,{promoted:climbOnly});
+    stats.trianglesByLod=transitions.used.map((used,lod)=>used+frozenCosts[lod]);stats.lodCounts=frozenCounts.slice();stats.frozenTrees=frozenTrees;
+    stats.transitioning=transitions.transitioning;fading=stats.transitioning>0||transitions.pending;
     for(const {lod}of allocation.result)stats.lodCounts[lod]++;
     // Only meshes with a draw can need a new upload. Retire the previously
     // active ones that no longer have work; frozen pools remain independent.
     const counts=new Map();
     for(const {tree:item,lod,lo,hi}of transitions.draws){
       const mesh=item.batch.meshes[lod],index=counts.get(mesh)??0;counts.set(mesh,index+1);
-      mesh.setMatrixAt(index,item.matrix);mesh.geometry.attributes.forestInterval.setXY(index,lo,hi);
+      writeTree(mesh,index,item,lo,hi);
     }
     for(const mesh of lastLive)if(!counts.has(mesh)&&!mesh.userData.pool.frozen)setCount(mesh,0);
-    for(const [mesh,count] of counts){
-      setCount(mesh,count);mesh.instanceMatrix.needsUpdate=true;mesh.geometry.attributes.forestInterval.needsUpdate=true;
-    }
+    for(const [mesh,count] of counts)finishBeauty(mesh,count);
     lastLive=new Set(counts.keys());
-    stats.near=stats.lodCounts[0];stats.mid=stats.lodCounts[1]+stats.lodCounts[2];stats.far=stats.lodCounts[3];stats.culled=records.length-visible.length-frozenTrees;stats.selectionMs=performance.now()-start;
+    stats.near=stats.lodCounts[0];stats.mid=stats.lodCounts.slice(1,firstFrozenStage).reduce((sum,count)=>sum+count,0);stats.far=stats.lodCounts.slice(firstFrozenStage).reduce((sum,count)=>sum+count,0);stats.culled=records.length-visible.length-frozenTrees;stats.selectionMs=performance.now()-start;
   }
   const rebake=kit=>{
     const next=kit.bake();kit.target.dispose();kit.target=next.target;
     kit.material.map=next.target.texture;kit.material.needsUpdate=true;
+    if(kit.depthUniform)kit.depthUniform.value=next.target.depthTexture;
+    if(kit.normalUniform)kit.normalUniform.value=next.target.textures[1];
     if(kit.shadowCapture)kit.shadowCapture.map.value=next.target.texture;
     next.geometry.dispose();next.material.dispose();next.material.studioMaskMaterial?.dispose();
   };
-  return {group,stats,distantShadowGroup,distantShadowBounds,update,updateShadowCasters,shadowCrowns,
+  function makeReviewTree(asset,lod,{climbPreview=false}={}){
+    const key=plan.targets[asset]==='village'?'village':asset;
+    const stage=shapeCache.get(key)?.[lod];
+    if(!stage)return null;
+    // Share the prepared geometry inputs and material with the game. The
+    // separate instance interval keeps review draws outside forest allocation.
+    const geometry=batchGeometry(stage.geometry,1);
+    const detail=climbPreview&&stage.needles?prepareClimbNeedles(geometry,stage.needles.recipe):null;
+    const material=detail?treeMaterial(detail.recipe,{sprayMap:stage.sprayMap,palette:detail.palette,needleSwap:detail.carrier}):stage.material;
+    const mesh=new T.InstancedMesh(geometry,material,1);
+    geometry.attributes.forestInterval.setXY(0,0,1);
+    return {mesh,detail,triangles:stage.triangles,height:shapeCache.get(key)[0].geometry.boundingBox.max.y};
+  }
+  return {group,stats,distantShadowGroup,distantShadowBounds,update,updateShadowCasters,shadowCrowns,makeReviewTree,
     // For review: off shows every tile again on the next update.
-    setRidgeCulling(on){ridge=on?options.ridge:null;if(!on)for(const b of batches)if(b.hidden){b.hidden=false;changedPools.add(b.pool);}cursor=0;lastKey='';},
-    setQuality(quality){requestedBudgets=options.budgets??treeBudgetsForQuality(quality);stats.quality=quality;lastKey='';},invalidateShadows(){stats.shadowRevision++;lastKey='';},
+    setRidgeCulling(on){ridge=on?options.ridge:null;if(!on)for(const b of batches)if(b.hidden){b.hidden=false;changedPools.add(b.pool);}cursor=0;sweepFrom.set(Infinity,0,0);lastKey='';},
+    setQuality(quality){requestedBudgets=options.budgets??treeBudgetsForQuality(quality,defaultBudgets);stats.quality=quality;lastKey='';},invalidateShadows(){stats.shadowRevision++;lastKey='';},
     rebuildImpostors(direction){
       const key=lightKey();if(direction&&key===bakedLight)return;
-      for(const kit of kits)rebake(kit);
+      for(const kit of kits)if(!direction||!kit.normalUniform)rebake(kit);
       bakedLight=key;stats.shadowRevision++;lastKey='';},
-    dispose(){for(const mesh of distantShadowGroup.children)mesh.geometry.dispose();distantShadowGroup.clear();for(const mesh of [...beautyMeshes,...batches.map(b=>b.proxy)])mesh.geometry.dispose();for(const g of bases)g.dispose();for(const m of materials)m.dispose();for(const kit of kits)kit.dispose();group.clear();}};
+    dispose(){climbNeedles?.dispose();for(const prepared of shapeCache.values())prepared[0].needles?.dispose();for(const mesh of distantShadowGroup.children)mesh.geometry.dispose();distantShadowGroup.clear();for(const mesh of [...beautyMeshes,...batches.map(b=>b.proxy)])mesh.geometry.dispose();for(const g of bases)g.dispose();for(const m of materials)m.dispose();for(const kit of kits)kit.dispose();group.clear();}};
 }

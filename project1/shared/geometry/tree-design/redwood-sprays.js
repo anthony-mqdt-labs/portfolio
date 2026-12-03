@@ -38,7 +38,7 @@ export function boughSprays(variant){
   }
   result.push({origin:[.5,.57],direction:[.05,1],length:.42,variant:variant%8});return result;
 }
-const boughUV=(spray,[u,v])=>{
+export const boughUV=(spray,[u,v])=>{
   const [x,y]=spray.direction,L=spray.length;
   return [spray.origin[0]+(x*v*L+y*(u-.5)*L*.64)/.95,spray.origin[1]+y*v*L-x*(u-.5)*L*.64];
 };

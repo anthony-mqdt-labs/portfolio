@@ -27,27 +27,27 @@
     },
     {
       "path": "client/web/data/reflections/probes-day.webp",
-      "sha256": "987f73a4bdff0c01c75f85ad2313094146cd5394829d9cae7bb4bc547e4fb058"
+      "sha256": "952ed4869fb09614ef6b1b511c2d725a9353c20d3a7b3939622ba187a1b9c9f9"
     },
     {
       "path": "client/web/data/reflections/probes-distance.png",
-      "sha256": "1a687617f73f13ebb1c4a54fb5df7ed9a435e658685bf0bfa2094bb8c18aec5d"
+      "sha256": "f427d53c26ef014557fa6db65fe7a10f6fe274b185db63f1150854d69cc49684"
     },
     {
       "path": "client/web/data/reflections/probes-dusk.webp",
-      "sha256": "66e42eb4c51cfa1346894a4c3ed58447e086984cc2dc4ed420727221a7957cbd"
+      "sha256": "2498e6fadd6a27d430ba35ba25eac324fbd4ca9d7659b136b92b84d28f107a4e"
     },
     {
       "path": "client/web/data/reflections/probes-golden.webp",
-      "sha256": "cd2bb810af588192074693cb892122c92e8e16285244ff447f3d098c354fd3a4"
+      "sha256": "e81e9469a0723e1e0dbc02ad35bc3b96909fa5c9588d0a81f18b672e1c2d4356"
     },
     {
       "path": "client/web/data/reflections/probes.json",
-      "sha256": "1f7b2420618f253f19e16c1064d6e55cc8177796c12cfebc1a4fb8df4d498812"
+      "sha256": "6911915e324c1ba0e65a33cd8fd54a554dcf916de30beb85951e6393a3dac11e"
     },
     {
       "path": "client/web/scene.html",
-      "sha256": "8a4f7a02f99986044eb748d3746be6ce98ee10c68663a4bfa1c7af0c5f130e88"
+      "sha256": "c64a2351df73b41b2689c2597f246921aeaa2d314e2004a1daefee671ef35955"
     },
     {
       "path": "client/web/src3d/actor-shadow.js",
@@ -84,6 +84,10 @@
     {
       "path": "client/web/src3d/character.js",
       "sha256": "893fd79cb6c45fae6eb3049aac255c89f74c54979dd6422d0ca657b9c70e213a"
+    },
+    {
+      "path": "client/web/src3d/climb-needles.js",
+      "sha256": "b3d9b65d2f556d1001c68d19c91fa6aa8724b3138a3a0959a38c28ce78c3b9c7"
     },
     {
       "path": "client/web/src3d/cloud-field.js",
@@ -151,7 +155,7 @@
     },
     {
       "path": "client/web/src3d/flight-rig.js",
-      "sha256": "4c078dc75de53fe2924dba1278cb39f7cc8b9d602a384c5ab1b34a0313dd6350"
+      "sha256": "a1920e371c3726d76e896e6dc72a4fc8f13593241c831db6083bcc83c823b821"
     },
     {
       "path": "client/web/src3d/folk.js",
@@ -175,7 +179,7 @@
     },
     {
       "path": "client/web/src3d/frame-pacing.js",
-      "sha256": "bbfbc56696cca258438c1417642c2737d78346028ab2fc8df0253d56b345be5f"
+      "sha256": "db6e0f02cc899afdb037b5192d666631c0fdbce340bbcb526b05217489680edc"
     },
     {
       "path": "client/web/src3d/freeride-rig.js",
@@ -203,11 +207,11 @@
     },
     {
       "path": "client/web/src3d/grass-canopy.js",
-      "sha256": "878b155ac5f236804820a3f08232834562c83ac24703253591e379ea1047eba8"
+      "sha256": "2cbe1ed3e2f38aec001549f83ea7902df1464811ae2b820bdb42127e7b4e7e24"
     },
     {
       "path": "client/web/src3d/groundcover.js",
-      "sha256": "41166890c9208809f38a4172bffbe9aa006fa5cff59138f6d525059a532f2626"
+      "sha256": "eb8c40e7f632201922155496733a9aecca8dbbc50bf2bbb8102d0814a60a0c2d"
     },
     {
       "path": "client/web/src3d/heights.js",
@@ -227,7 +231,7 @@
     },
     {
       "path": "client/web/src3d/main.js",
-      "sha256": "6486fc077f19bb036d7a2558acc321772b97617f7c587285584737ad6fff2123"
+      "sha256": "635932e3777ef724a01b0b00e54d6aeb6e241c10044ea44599628c0b45fb6c47"
     },
     {
       "path": "client/web/src3d/meadow-shading.js",
@@ -239,7 +243,11 @@
     },
     {
       "path": "client/web/src3d/navigation.js",
-      "sha256": "d9ba542ad6acbd34d46f7782c05a566ab7968fe7519fe0d0a395ac6a60760d26"
+      "sha256": "70dc1e100a26d5e45607c2550d04f9ba39f604f30afa1b6b9a43bef630136314"
+    },
+    {
+      "path": "client/web/src3d/octahedral-impostor.js",
+      "sha256": "d24025a42f361a5898957f69655bd20118a133e0fc06873026efa5fc1b11dfa7"
     },
     {
       "path": "client/web/src3d/opening-shot.js",
@@ -319,15 +327,15 @@
     },
     {
       "path": "client/web/src3d/redwood-rendering.js",
-      "sha256": "7a70f07d2382b55161f61ae5d8d1b90918ed46a4053d3ba35b7ce02b044b7fc0"
+      "sha256": "79e8e3f5d922f9ab547ce05caf5bc80edefbca25cd78c64e48ac1c36ae571073"
     },
     {
       "path": "client/web/src3d/reflections.js",
-      "sha256": "2d9c1d83dc7fd383848aeef2e3b9604cb33e879916ce2ad2e8c65e17e3cb0a29"
+      "sha256": "ad8482e764e45b9ecc64804f55df0d2447f365c7f19bfc116bc544cd36f02173"
     },
     {
       "path": "client/web/src3d/ridge-cull.js",
-      "sha256": "7e013c8eeac71c645d2447ed38537ecaa058c3ca066f44b03b9c2e0cdf33fc9e"
+      "sha256": "758239c27d15e83e4ca03384c31ff85696a19f292b83b2410e734cef5c3b13d0"
     },
     {
       "path": "client/web/src3d/river-granite.js",
@@ -367,7 +375,7 @@
     },
     {
       "path": "client/web/src3d/tree-budget.js",
-      "sha256": "2291190807630d83cc301ca222d0293c5f3ff38f47008dc995ab6247b0e3e7eb"
+      "sha256": "9e364844c97d5a006c501dc2845e2c1b78cf1e6a80b88ae4c44b909233134b39"
     },
     {
       "path": "client/web/src3d/tree-capture.js",
@@ -379,7 +387,7 @@
     },
     {
       "path": "client/web/src3d/tree-impostors.js",
-      "sha256": "7af90b9aabcb57845364b4f46fd9c9f55bf8c506b3249668315b74afa276e454"
+      "sha256": "38248cc058716cfc8ddb1bd184e7feccdfb1cd93dfe9ef8937e034020f0fa9c1"
     },
     {
       "path": "client/web/src3d/tree-lighting.js",
@@ -399,7 +407,7 @@
     },
     {
       "path": "client/web/src3d/tree-surface.js",
-      "sha256": "bc9968b5fcb1864acd3dc66c4cd6fbdcbf5055b98570d75d95e557862fd6ecd6"
+      "sha256": "06b14ebb5baa5aaf60589d807beeae68e96679e56eb92c815f84b47fea892e9a"
     },
     {
       "path": "client/web/src3d/tumble-body.js",
@@ -415,7 +423,7 @@
     },
     {
       "path": "client/web/src3d/version.js",
-      "sha256": "6e742b6cd05509480f303db5b5fc58b11e69986ac27b071b5fb1441aef0da84e"
+      "sha256": "ef77ac2173897b322192bd5d07d1053fad27f5d3d58c162e61a2088641074784"
     },
     {
       "path": "client/web/src3d/visibility-feather.js",
@@ -499,7 +507,7 @@
     },
     {
       "path": "shared/activities/flight.js",
-      "sha256": "14c104fbed0db9e06998cbe4d7543dd1228a78c15ba51d10bbd073b7094f8d78"
+      "sha256": "e1c439b8ff3e787eb8b6d220622747522c6eea2d6688e6996dcf1b3e165554ca"
     },
     {
       "path": "shared/activities/flight.json",
@@ -867,7 +875,7 @@
     },
     {
       "path": "shared/geometry/tree-design/adopted-redwoods.json",
-      "sha256": "32613b3be4c4a810597b766bece169bd53650025bedbc7a20426c622788d0c26"
+      "sha256": "0a0ba1ce0760e713fc4c8c3384e3541d5df760d707c8cebc04ae40368b0334aa"
     },
     {
       "path": "shared/geometry/tree-design/branch-graphs.json",
@@ -882,16 +890,8 @@
       "sha256": "571e95b9e411540c3f156412ff4bad485c133b012023f86616f676ce39a0bff1"
     },
     {
-      "path": "shared/geometry/tree-design/forest-fir-lod0.meshopt.glb",
-      "sha256": "ae071f092d6e6350a2e253abeb995144539cb0da9c2c76736aad238237245259"
-    },
-    {
       "path": "shared/geometry/tree-design/forest-fir-lod1.meshopt.glb",
       "sha256": "668827f8c5e74d761bd03ac40fc4a32134adee271b5a48acfcdd530f31d62e3a"
-    },
-    {
-      "path": "shared/geometry/tree-design/forest-giant-lod0.meshopt.glb",
-      "sha256": "55f8244278720ca01b8e03eb2aa9feba98f1b2b23e722fd99f672633f958f2cb"
     },
     {
       "path": "shared/geometry/tree-design/forest-giant-lod1.meshopt.glb",
@@ -902,16 +902,8 @@
       "sha256": "934f9bafb11b3a65b1a7f30e7762cdada724df20ea5e2e86f4f474b413c79159"
     },
     {
-      "path": "shared/geometry/tree-design/forest-pine-lod0.meshopt.glb",
-      "sha256": "6c2210aa873c4aeb9afc27253ce773aa9af9f7a759d5b299c85c3dca1c38f26e"
-    },
-    {
       "path": "shared/geometry/tree-design/forest-pine-lod1.meshopt.glb",
       "sha256": "a42f2e324d4ee5d87cc2f1da9199b8ba5871c333a9153933afdc6975a52de779"
-    },
-    {
-      "path": "shared/geometry/tree-design/forest-redwood-lod0.meshopt.glb",
-      "sha256": "3ca3a3b10f9cd6a5cc8ca7848c00f2e0db98de4f0f38cd5b431d9a07627078ae"
     },
     {
       "path": "shared/geometry/tree-design/forest-redwood-lod1.meshopt.glb",
@@ -923,7 +915,7 @@
     },
     {
       "path": "shared/geometry/tree-design/redwood-sprays.js",
-      "sha256": "56a648d1e851d445f635f778d0e320a6bcff11c365f97e6e59c329b6ca249b25"
+      "sha256": "fbafe4aa8a3961a07f7ce3b63c50aaaffacdd9b5c50e2e694dabb5291d3ac5ef"
     },
     {
       "path": "shared/geometry/village/civic_hall.meshopt.glb",
@@ -1122,13 +1114,9 @@
     "shared/geometry/redwood/silver_fir.glb": "shared/geometry/redwood/silver_fir.meshopt.glb",
     "shared/geometry/sports/unicycle.glb": "shared/geometry/sports/unicycle.meshopt.glb",
     "shared/geometry/structures/turbine.glb": "shared/geometry/structures/turbine.meshopt.glb",
-    "shared/geometry/tree-design/forest-fir-lod0.glb": "shared/geometry/tree-design/forest-fir-lod0.meshopt.glb",
     "shared/geometry/tree-design/forest-fir-lod1.glb": "shared/geometry/tree-design/forest-fir-lod1.meshopt.glb",
-    "shared/geometry/tree-design/forest-giant-lod0.glb": "shared/geometry/tree-design/forest-giant-lod0.meshopt.glb",
     "shared/geometry/tree-design/forest-giant-lod1.glb": "shared/geometry/tree-design/forest-giant-lod1.meshopt.glb",
-    "shared/geometry/tree-design/forest-pine-lod0.glb": "shared/geometry/tree-design/forest-pine-lod0.meshopt.glb",
     "shared/geometry/tree-design/forest-pine-lod1.glb": "shared/geometry/tree-design/forest-pine-lod1.meshopt.glb",
-    "shared/geometry/tree-design/forest-redwood-lod0.glb": "shared/geometry/tree-design/forest-redwood-lod0.meshopt.glb",
     "shared/geometry/tree-design/forest-redwood-lod1.glb": "shared/geometry/tree-design/forest-redwood-lod1.meshopt.glb",
     "shared/geometry/village/civic_hall.glb": "shared/geometry/village/civic_hall.meshopt.glb",
     "shared/geometry/village/courtyard_inn.glb": "shared/geometry/village/courtyard_inn.meshopt.glb",
@@ -1152,7 +1140,7 @@
     "shared/geometry/waterside/sedge.glb": "shared/geometry/waterside/sedge.meshopt.glb"
   },
   "generator": "client/web/tools/make_viewer_data.py",
-  "commit": "da54924f",
+  "commit": "a55113b0",
   "notice": "The browser draws exported core geography and runs the engine-neutral shared flight, ski and freeride rules. Fetched source/data/asset hashes identify this local build; commit is only a generation label.",
   "sources": [
     {

@@ -68,7 +68,7 @@
   "shared/world/out/river_granite.json": "ad5e108cac4b2c24b5e258cbace97c17c38f1e8aa0021a5a7bbd99eeb3ff880b",
   "shared/world/out/landscape_transition.json": "842d5105f11848b30359eda6720e8a5f077de8afe4c8770359b914db5f7ee157",
   "shared/geometry/granite/geology.json": "eae2e06d955e824f8c25d43fe1cf1a5242b903c82a0fb28ae9a4371083a37cf3",
-  "shared/geometry/tree-design/adopted-redwoods.json": "32613b3be4c4a810597b766bece169bd53650025bedbc7a20426c622788d0c26"
+  "shared/geometry/tree-design/adopted-redwoods.json": "0a0ba1ce0760e713fc4c8c3384e3541d5df760d707c8cebc04ae40368b0334aa"
  },
- "bake_seconds": 246
+ "bake_seconds": 256
 }

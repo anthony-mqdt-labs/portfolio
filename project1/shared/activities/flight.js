@@ -167,6 +167,15 @@ function stepGroundLaunch(s,input,dt,time,config,bearing,height,hitTest,launchHe
  * rather than assuming it.
  */
 export function sampleAir(config,wind,state,time,height) {
+  return evaluateAir(config,wind,state,time,height,false);
+}
+
+/** The horizontal channels of the same air field, without vertical lift or headings. */
+export function sampleHorizontalWind(config,wind,state,time,height) {
+  return evaluateAir(config,wind,state,time,height,true);
+}
+
+function evaluateAir(config,wind,state,time,height,horizontalOnly) {
   const weather=config.weather?.[state.weather??'soaring']??{wind_scale:1,gust_scale:1,thermal_scale:1,turbulence_mps:.35};
   const record=typeof wind==='number'?null:wind;
   const bearingDeg=record?record.direction_deg:wind;
@@ -188,12 +197,20 @@ export function sampleAir(config,wind,state,time,height) {
     dx=-Math.sin(axis)*k;dy=-Math.cos(axis)*k;
   }
   const vx=ux*speed+dx,vy=uy*speed+dy,windSpeed=Math.hypot(vx,vy),inv=windSpeed?1/windSpeed:0;
-  const gx=(height(state.x+12,state.y)-height(state.x-12,state.y))/24;
-  const gy=(height(state.x,state.y+12)-height(state.x,state.y-12))/24;
-  const slope=ux*gx+uy*gy;
+  let slope=0;
+  if(!horizontalOnly){
+    const gx=(height(state.x+12,state.y)-height(state.x-12,state.y))/24;
+    const gy=(height(state.x,state.y+12)-height(state.x,state.y-12))/24;
+    slope=ux*gx+uy*gy;
+  }
   const terrainFade=Math.exp(-agl/180);
   const upwindGround=height(state.x-ux*160,state.y-uy*160);
   const lee=clamp((upwindGround-ground)/100)*terrainFade;
+  const intensity=weather.turbulence_mps*(.35+.65*terrainFade)+lee*speed*.22*weather.gust_scale;
+  const lateral=wave(advY,advX,state.z+47,time+13)*intensity;
+  const wx=vx-inv*vy*lateral,wy=vy+inv*vx*lateral;
+  if(horizontalOnly)return {wx,wy,gust,intensity};
+
   const ridge=clamp(speed*slope*.65,-5,6)*terrainFade;
   let thermalLift=0;
   for(const thermal of config.thermals) {
@@ -204,11 +221,9 @@ export function sampleAir(config,wind,state,time,height) {
     const r=Math.hypot(state.x-thermal.xy_m[0]-ux*drift,state.y-thermal.xy_m[1]-uy*drift)/radius;
     thermalLift+=thermal.lift_mps*(Math.exp(-2*r*r)-.17*Math.exp(-.45*r*r))*top*weather.thermal_scale;
   }
-  const intensity=weather.turbulence_mps*(.35+.65*terrainFade)+lee*speed*.22*weather.gust_scale;
-  const lateral=wave(advY,advX,state.z+47,time+13)*intensity;
   const turbulence=wave(advX+73,advY-28,state.z,time+31)*intensity;
   const sx=ux*flow*shear+dx,sy=uy*flow*shear+dy,steady=Math.hypot(sx,sy);
-  return {wx:vx-inv*vy*lateral,wy:vy+inv*vx*lateral,
+  return {wx,wy,
     lift:ridge+thermalLift-lee*speed*.18+turbulence,
     agl,gust,turbulence,intensity,lee,ridge,thermal:thermalLift,windSpeed,
     steady,bearing:steady>1e-6?(Math.atan2(-sx,-sy)*180/Math.PI+360)%360:((bearingDeg%360)+360)%360};

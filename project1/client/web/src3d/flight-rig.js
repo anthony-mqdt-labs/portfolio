@@ -6,32 +6,40 @@ import {mergePrimitives} from './glb.js';
 import {applyCanopyLighting} from './canopy-light.js';
 import {controlGrip,SOURCE_GRIP} from '../../../shared/geometry/flight/contacts.js';
 
-// One continuous field, evaluated once for every welded rest-space point.
-// A smooth blend through the centre replaces the discontinuous x<0 selector.
-function deform(x,y,z,mode,state,inflation,clock,out){
-  if(y<1.3)return out.set(x,y,z);
+// Rest-space terms are constant over the lifetime of a wing.
+function restCloth({x,y,z},mode){
+  if(y<1.3)return null;
   const half=mode.span_m*.5,depth=mode.chord_m,span=x/half;
   const across=T.MathUtils.smoothstep(span,-.65,.65);
-  // +Z is forward, so +X is the pilot's LEFT (opposite camera-right).
-  const brake=T.MathUtils.lerp(state.brakeRight??0,state.brakeLeft??0,across);
-  const handle=T.MathUtils.lerp(state.handleRight??.45,state.handleLeft??.45,across);
   const weight=T.MathUtils.smoothstep(y,1.3,3.6);
   const trailing=T.MathUtils.smoothstep(-z/depth,-.05,.45);
-  // A brake draws its line fan hardest outboard, so the tip section deflects first.
-  const pull=brake*trailing*.52*(.72+.28*Math.abs(span));
   const chord=depth*(1-.42*Math.min(1,span*span));
   const t=T.MathUtils.clamp(.52-(z+span*span*depth*.23)/chord,0,1);
   const centre=mode.canopy_height_m-mode.arc_m*span*span+chord*.055*Math.sin(Math.PI*t);
   const skin=T.MathUtils.smoothstep(y,2.8,3.6);
+  const aRow=(.52-.15)*chord-span*span*depth*.23;
+  const crumple=Math.sin(x*2.3+z*2.1)*Math.sin(x*.7-z*1.4);
+  return {span,across,weight,trailing,chord,centre,skin,aRow,tipPull:.72+.28*Math.abs(span),
+    front:1-T.MathUtils.smoothstep(t,.04,.58),tail:trailing*trailing*skin,
+    clothY:.055+.16*crumple*crumple+(y-centre)*.025,foldSide:Math.sin(x*2+z),foldAft:3.4+.25*Math.cos(x*.8)};
+}
+
+// One continuous field, evaluated once for every welded rest-space point.
+function deform({x,y,z},rest,mode,state,inflation,clock,out){
+  if(!rest)return out.set(x,y,z);
+  const {span,across,weight,trailing,chord,centre,skin,aRow,tipPull,front,tail,clothY,foldSide,foldAft}=rest;
+  // +Z is forward, so +X is the pilot's LEFT (opposite camera-right).
+  const brake=T.MathUtils.lerp(state.brakeRight??0,state.brakeLeft??0,across);
+  const handle=T.MathUtils.lerp(state.handleRight??.45,state.handleLeft??.45,across);
+  // A brake draws its line fan hardest outboard, so the tip section deflects first.
+  const pull=brake*trailing*.52*tipPull;
   const pressure=state.rotation?T.MathUtils.lerp(state.rotation.pressure[0],state.rotation.pressure[1],across):state.pressure??1,bank=state.bank??0;
   // Approximate B/C riser travel about the forward A attachment. Pulling
   // lowers the rear section; release lowers incidence. No bank-only twist.
-  const aRow=(.52-.15)*chord-span*span*depth*.23;
   const incidence=state.mode==='parakite'?(handle-.45)*(z-aRow)*.16:0;
   const ripple=Math.sin(x*13+z*7+clock*15)*.004*(1+Math.abs(state.turbulence??0))*(1-pressure*.5);
   const flex=span*span*(Math.abs(bank)*.12+(1-pressure)*.35);
   const trim=mode.trim_mps??1,dynamic=Math.min(2.5,((state.speed??0)/trim)**2);
-  const tail=trailing*trailing*skin;
   // Trailing-edge flutter grows with dynamic pressure and runs spanwise. Under
   // the 15 Hz limit of the 30 Hz cloth tick, so it cannot alias into a shimmer.
   const flutter=tail*(.004+.009*dynamic)*Math.sin(x*5.3+z*3.1-clock*47)*(1+.6*Math.sin(x*1.7+clock*9));
@@ -40,7 +48,7 @@ function deform(x,y,z,mode,state,inflation,clock,out){
   // Lost cell pressure folds the nose first, on the half that lost it. tuckSide
   // is positive for the right half (-X); zero folds both, as a frontal does.
   const low=T.MathUtils.clamp((.82-pressure)/.82,0,1),side=state.rotation?0:state.tuckSide??0;
-  const front=1-T.MathUtils.smoothstep(t,.04,.58),share=T.MathUtils.clamp(1-side*span,0,1);
+  const share=T.MathUtils.clamp(1-side*span,0,1);
   const fold=low*front*share*chord*(.62+.18*Math.sin(x*3.4+clock*11));
   const py=y+weight*(ripple-pull-flex+incidence+flutter+opened-fold+(y-centre)*(pressure-1)*.45*skin-(state.rollRate??0)*span*.08);
   // Parakite speed comes from the same handle/riser movement above; the
@@ -51,11 +59,9 @@ function deform(x,y,z,mode,state,inflation,clock,out){
   // Reduced cloth shape: lower the centre first, lose cell volume, and let
   // broad folds settle aft. Common coordinates keep ribs and cascades attached.
   const sag=drop*drop*(3-2*drop);
-  const crumple=Math.sin(x*2.3+z*2.1)*Math.sin(x*.7-z*1.4);
-  const clothY=.055+.16*crumple*crumple+(y-centre)*.025;
-  out.set(x*(1+weight*load*.012)+weight*sag*.13*Math.sin(x*2+z),
+  out.set(x*(1+weight*load*.012)+weight*sag*.13*foldSide,
     T.MathUtils.lerp(py,clothY,weight*sag),
-    pz-weight*sag*(3.4+.25*Math.cos(x*.8)));
+    pz-weight*sag*foldAft);
   return out;
 }
 
@@ -233,7 +239,12 @@ export function createFlightRig(assets,config,{parakiteLivery}={}){
     const cloth=clothPoints(mesh.geometry);
     const pilotFit=pilotFitWeights(primitives,cloth),coupledFit=coupledFitWeights(primitives,cloth);
     const suspension=suspensionBindings(primitives,cloth);
-    wings[name]={mesh,...cloth,pilotFit,coupledFit,...suspension,controlFit:controlFitWeights(primitives,cloth),...attachmentIndices(cloth,pilotFit,coupledFit,suspension.bindings),smooth:smoothSkinGroups(primitives,cloth.rest),inflation:1,attachedIndex:mesh.geometry.index,releasedIndex:releasedDrawIndex(primitives),closeIndex:closeDrawIndex(primitives,cloth),cacheKey:null,floors:[]};group.add(mesh);
+    const mode=config.modes[name],restClothPoints=cloth.points.map(point=>restCloth(point,mode));
+    for(const segment of suspension.segments){
+      segment.lowCloth=restCloth(segment.low,mode);
+      segment.highCloth=restCloth(segment.high,mode);
+    }
+    wings[name]={mesh,...cloth,restClothPoints,pilotFit,coupledFit,...suspension,controlFit:controlFitWeights(primitives,cloth),...attachmentIndices(cloth,pilotFit,coupledFit,suspension.bindings),smooth:smoothSkinGroups(primitives,cloth.rest),inflation:1,attachedIndex:mesh.geometry.index,releasedIndex:releasedDrawIndex(primitives),closeIndex:closeDrawIndex(primitives,cloth),cacheKey:null,floors:[]};group.add(mesh);
   }
   const source=assets[config.motor_asset].primitives;
   const cage=mergePrimitives(source.filter(p=>p.materialName!=='propeller'),'opaque');
@@ -257,10 +268,11 @@ export function createFlightRig(assets,config,{parakiteLivery}={}){
     const harnessed=presentation.harnessed??state.harnessed??true;
     const pilotScale=presentation.pilotScale??1,anchor=presentation.pilotAttachment??[0,0,0];
     const gripActive=!(presentation.grounded??state.grounded)&&!state.collapsed&&!state.launching&&harnessed;
+    const liveGrips=gripActive?[controlGrip(state,1),controlGrip(state,-1)]:null;
     const pilotTransform=!state.grounded&&!state.collapsed?presentation.pilotTransform:null;
     pilotPivot.fromArray(anchor);
     for(let k=0;k<2;k++){
-      const side=k===0?1:-1,g=grips[k].fromArray(gripActive?controlGrip(state,side):[side*SOURCE_GRIP[0],SOURCE_GRIP[1],SOURCE_GRIP[2]]);
+      const side=k===0?1:-1,g=grips[k].fromArray(liveGrips?.[k]??[side*SOURCE_GRIP[0],SOURCE_GRIP[1],SOURCE_GRIP[2]]);
       g.sub(pilotPivot).multiplyScalar(pilotScale).add(pilotPivot);
       if(pilotTransform)g.applyMatrix4(pilotTransform);
       else if(!state.grounded&&!state.collapsed)g.sub(pilotPivot).applyEuler(pilotEuler.set(-(state.pilotPitch??0),0,state.pilotRoll??0,'XYZ')).add(pilotPivot);
@@ -319,10 +331,10 @@ export function createFlightRig(assets,config,{parakiteLivery}={}){
     const sideSlack=pilotTransform?state.coupled?.lineSlackBySideM:null;
     sagDirection.fromArray(presentation.lineSagDirection??[0,-1,0]);
     if(sideSlack)for(const segment of w.segments){
-      for(const [rest,cached,target] of [[segment.low,segment.lowDeformed,segment.start],[segment.high,segment.highDeformed,segment.end]]){
+      for(const [rest,cloth,cached,target] of [[segment.low,segment.lowCloth,segment.lowDeformed,segment.start],[segment.high,segment.highCloth,segment.highDeformed,segment.end]]){
         // Upper endpoints share the sail's 30 Hz deformation clock; only
         // the independent pilot transform advances between cloth ticks.
-        if(refresh||segment.cacheTick===undefined)deform(rest.x,rest.y,rest.z,config.modes[name],state,w.inflation,clock,cached);
+        if(refresh||segment.cacheTick===undefined)deform(rest,cloth,config.modes[name],state,w.inflation,clock,cached);
         target.copy(cached);
         const weight=1-T.MathUtils.smoothstep(rest.y,1.8,3.1);
         pilotPoint.copy(target).applyMatrix4(pilotTransform);target.lerp(pilotPoint,weight);
@@ -336,11 +348,11 @@ export function createFlightRig(assets,config,{parakiteLivery}={}){
       const i=selected?selected[k]:k;
       const p=points[i];
       if(refresh){
-        deform(p.x,p.y,p.z,config.modes[name],state,w.inflation,clock,point);
+        deform(p,w.restClothPoints[i],config.modes[name],state,w.inflation,clock,point);
         point.toArray(deformed,i*3);
       }else point.fromArray(deformed,i*3);
-      const control=gripActive?w.controlFit[i]:0;
-      if(control){const side=p.x>=0?1:-1,g=controlGrip(state,side);point.x+=(g[0]-side*SOURCE_GRIP[0])*control;point.y+=(g[1]-SOURCE_GRIP[1])*control;point.z+=(g[2]-SOURCE_GRIP[2])*control;}
+      const control=liveGrips?w.controlFit[i]:0;
+      if(control){const side=p.x>=0?1:-1,g=liveGrips[side===1?0:1];point.x+=(g[0]-side*SOURCE_GRIP[0])*control;point.y+=(g[1]-SOURCE_GRIP[1])*control;point.z+=(g[2]-SOURCE_GRIP[2])*control;}
       const fit=(pilotScale-1)*w.pilotFit[i];
       point.x+=(point.x-anchor[0])*fit;point.y+=(point.y-anchor[1])*fit;point.z+=(point.z-anchor[2])*fit;
       // The pilot, straps and motor rotate about one hip attachment. Lower

@@ -42,8 +42,8 @@
         "leafProfile": "redwood",
         "architecture": "feral"
       },
-      "sourceMeshLod": 0,
-      "asset": "tree-design/forest-giant-lod0.glb"
+      "sourceMeshLod": 1,
+      "asset": "tree-design/forest-giant-lod1.glb"
     },
     {
       "lod": 1,
@@ -256,8 +256,8 @@
             "leafProfile": "redwood",
             "architecture": "feral"
           },
-          "sourceMeshLod": 0,
-          "asset": "tree-design/forest-giant-lod0.glb"
+          "sourceMeshLod": 1,
+          "asset": "tree-design/forest-giant-lod1.glb"
         },
         {
           "lod": 1,
@@ -377,7 +377,7 @@
         "heightM": 70,
         "crownWidthM": 20,
         "crownBase": 0.4,
-        "taper": 0.40,
+        "taper": 0.4,
         "seed": 211,
         "primaryBranches": 210,
         "secondaryPairs": 6,
@@ -404,7 +404,7 @@
           "recipe": {
             "heightM": 70,
             "crownBase": 0.4,
-            "taper": 0.40,
+            "taper": 0.4,
             "lean": 0,
             "transmission": 0.7,
             "leafThickness": 0.4,
@@ -423,8 +423,8 @@
             "leafProfile": "redwood",
             "architecture": "feral"
           },
-          "sourceMeshLod": 0,
-          "asset": "tree-design/forest-redwood-lod0.glb"
+          "sourceMeshLod": 1,
+          "asset": "tree-design/forest-redwood-lod1.glb"
         },
         {
           "lod": 1,
@@ -441,7 +441,7 @@
           "recipe": {
             "heightM": 70,
             "crownBase": 0.4,
-            "taper": 0.40,
+            "taper": 0.4,
             "lean": 0,
             "transmission": 0.7,
             "leafThickness": 0.4,
@@ -478,7 +478,7 @@
           "recipe": {
             "heightM": 70,
             "crownBase": 0.4,
-            "taper": 0.40,
+            "taper": 0.4,
             "lean": 0,
             "transmission": 0.7,
             "leafThickness": 0.4,
@@ -515,7 +515,7 @@
           "recipe": {
             "heightM": 70,
             "crownBase": 0.4,
-            "taper": 0.40,
+            "taper": 0.4,
             "lean": 0,
             "transmission": 0.82,
             "leafThickness": 0.4,
@@ -544,7 +544,7 @@
         "heightM": 45,
         "crownWidthM": 14.5,
         "crownBase": 0.25,
-        "taper": 0.30,
+        "taper": 0.3,
         "seed": 307,
         "primaryBranches": 96,
         "secondaryPairs": 8,
@@ -571,7 +571,7 @@
           "recipe": {
             "heightM": 45,
             "crownBase": 0.25,
-            "taper": 0.30,
+            "taper": 0.3,
             "lean": 0,
             "transmission": 0.7,
             "leafThickness": 0.4,
@@ -590,8 +590,8 @@
             "leafProfile": "pine",
             "architecture": "feral"
           },
-          "sourceMeshLod": 0,
-          "asset": "tree-design/forest-pine-lod0.glb"
+          "sourceMeshLod": 1,
+          "asset": "tree-design/forest-pine-lod1.glb"
         },
         {
           "lod": 1,
@@ -608,7 +608,7 @@
           "recipe": {
             "heightM": 45,
             "crownBase": 0.25,
-            "taper": 0.30,
+            "taper": 0.3,
             "lean": 0,
             "transmission": 0.7,
             "leafThickness": 0.4,
@@ -645,7 +645,7 @@
           "recipe": {
             "heightM": 45,
             "crownBase": 0.25,
-            "taper": 0.30,
+            "taper": 0.3,
             "lean": 0,
             "transmission": 0.7,
             "leafThickness": 0.4,
@@ -682,7 +682,7 @@
           "recipe": {
             "heightM": 45,
             "crownBase": 0.25,
-            "taper": 0.30,
+            "taper": 0.3,
             "lean": 0,
             "transmission": 0.82,
             "leafThickness": 0.4,
@@ -755,10 +755,11 @@
             "windSweep": 0.35,
             "deadwood": 0.08,
             "leafProfile": "fir",
-            "architecture": "feral"
+            "architecture": "feral",
+            "sprayCutoff": 0.33
           },
-          "sourceMeshLod": 0,
-          "asset": "tree-design/forest-fir-lod0.glb"
+          "sourceMeshLod": 1,
+          "asset": "tree-design/forest-fir-lod1.glb"
         },
         {
           "lod": 1,

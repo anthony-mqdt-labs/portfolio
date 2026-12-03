@@ -13,6 +13,8 @@
     body { margin: 0; overflow: hidden; background: #dcd7b8; }
     #stage, canvas { width: 100vw; height: 100dvh; display: block; }
     canvas { touch-action: none; outline: none; }
+    #fps-readout { position: fixed; z-index: 61; top: 3px; right: 8px; padding: 2px 6px; border-radius: 5px;
+      background: #26291fe8; color: #fffbed; font: 11px/1.25 ui-monospace, monospace; font-variant-numeric: tabular-nums; pointer-events: none; }
     .opening-frame { position:absolute; inset:0; pointer-events:none; }
     body[data-ui="hidden"] :is(.panel, .help) { display: none; }
     body[data-ui="hidden"] .tumble-label { display: none; }
@@ -387,6 +389,7 @@
   <div id="focus" aria-hidden="true" hidden></div>
   <div id="cover" aria-hidden="true" hidden></div>
   <main id="stage"><canvas id="canvas" tabindex="0" aria-label="Tumbler countryside. Drag to orbit, right-drag to pan, scroll to approach."></canvas></main>
+  <output id="fps-readout" aria-live="off" hidden>— FPS</output>
   <header class="panel"><span class="sunmark" aria-hidden="true">☼</span><div><h1>Tumbler <span id="version" class="version"></span></h1><div id="status" role="status">Opening the countryside…</div></div></header>
   <div class="panel lighting"><label for="light">The light</label><select id="light"><option value="golden">Golden hour</option><option value="day">Clear morning</option><option value="dusk">Evening glow</option></select></div>
   <div class="panel activities"><label for="activity">Explore</label><select id="activity"><option value="orbit">Look around - orbit</option><option value="fly">Look around - flying</option><option value="walk">Walk the meadow</option><option value="paraglider">Paragliding</option><option value="parakite">Speedflying</option><option value="paramotor">Paramotoring</option><option value="ski">Skiing</option><option value="unicycle">Unicycle freeride</option><option value="gondola">Gondola from the village</option></select><select id="launch-site" aria-label="Start from"><option value="0">North Wall</option></select><button id="launch">Launch ↗</button><button id="sound" aria-pressed="true">Sound on</button><button id="cat-size" aria-pressed="false" title="C">Cat: full size</button></div>

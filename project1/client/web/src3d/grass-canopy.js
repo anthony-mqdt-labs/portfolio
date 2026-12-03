@@ -15,7 +15,7 @@ const random=(x,y)=>deterministicTurn(x,y)/(Math.PI*2);
  * shader. UVs stay with the plant as its vertices bend in shared air.
  */
 export function grassCardGeometry({distant=false}={}){
-  const p=[],n=[],uv=[],color=[];
+  const p=[],n=[],uv=[],color=[],indices=[];
   const dark=GRASS_DARK,light=GRASS_LIGHT;
   for(const angle of [0,Math.PI/2]){
     const dx=Math.cos(angle),dz=Math.sin(angle);
@@ -25,12 +25,15 @@ export function grassCardGeometry({distant=false}={}){
       return {a:centre.clone().sub(side),b:centre.clone().add(side),normal:new Vector3(dz*.82,.5+.4*t,-dx*.82).normalize(),t};
     });
     const add=(row,edge)=>{p.push(...row[edge].toArray());n.push(...row.normal.toArray());uv.push(edge==='a'?0:1,row.t);const c=dark.clone().lerp(light,row.t);color.push(c.r,c.g,c.b)};
+    const first=p.length/3;
+    for(const row of rows){add(row,'a');add(row,'b');}
     for(let i=0;i<rows.length-1;i++){
-      const a=rows[i],b=rows[i+1];
-      add(a,'a');add(a,'b');add(b,'a');add(a,'b');add(b,'b');add(b,'a');
+      const a=first+i*2,b=a+2;
+      indices.push(a,a+1,b,a+1,b+1,b);
     }
   }
   const geometry=new BufferGeometry(),count=p.length/3;
+  geometry.setIndex(indices);
   geometry.setAttribute('position',new Float32BufferAttribute(p,3));geometry.setAttribute('normal',new Float32BufferAttribute(n,3));
   geometry.setAttribute('uv',new Float32BufferAttribute(uv,2));geometry.setAttribute('color',new Float32BufferAttribute(color,3));
   geometry.setAttribute('bladeRoot',new Float32BufferAttribute(new Float32Array(count*3),3));
@@ -42,18 +45,27 @@ export function grassCardGeometry({distant=false}={}){
 /** Close silhouettes are individual curved ribbons. No triangle spans a clump,
  * so a grazing view cannot reveal the broad carrier used by distant cards.
  */
-export function grassBladeGeometry(){
-  const p=[],n=[],roots=[],colors=[],flex=[],uv=[];
+export function grassBladeGeometry({simplified=false}={}){
+  const p=[],n=[],roots=[],colors=[],flex=[],uv=[],indices=[];
   const dark=GRASS_DARK,light=GRASS_LIGHT;
   for(let i=0;i<24;i++){
     const angle=deterministicTurn(i,83),dx=Math.cos(angle),dz=Math.sin(angle);
     const radius=Math.sqrt(random(i,19))*.61,turn=deterministicTurn(i,29),root=new Vector3(Math.cos(turn)*radius,0,Math.sin(turn)*radius);
     const height=.42+random(i,41)*.43,width=.009+random(i,53)*.011,curve=.12+random(i,67)*.15;
-    const rows=[0,.55,1].map(t=>{const centre=root.clone().add(new Vector3(-dz*curve*t*t,height*t,dx*curve*t*t)),side=new Vector3(dx,0,dz).multiplyScalar(width*(1-t*t));return {a:centre.clone().sub(side),b:centre.clone().add(side),t,normal:new Vector3(dz*height,2*curve*t,-dx*height).normalize()};});
+    // At walking distance, the triangular blade retains its root, tip and
+    // color ramp. A wider base recovers most of the curved ribbon's area.
+    const rows=(simplified?[0,1]:[0,.55,1]).map(t=>{const centre=root.clone().add(new Vector3(-dz*curve*t*t,height*t,dx*curve*t*t)),side=new Vector3(dx,0,dz).multiplyScalar(width*(simplified?1.2:1)*(1-t*t));return {a:centre.clone().sub(side),b:centre.clone().add(side),t,normal:new Vector3(dz*height,2*curve*t,-dx*height).normalize()};});
     const add=(row,edge)=>{p.push(...row[edge].toArray());n.push(...row.normal.toArray());roots.push(...root.toArray());const c=dark.clone().lerp(light,row.t);colors.push(c.r,c.g,c.b);flex.push(1.1+random(i,79)*.3);uv.push(edge==='a'?0:1,row.t);};
-    for(const [a,ae,b,be,c,ce]of [[rows[0],'a',rows[0],'b',rows[1],'a'],[rows[0],'b',rows[1],'b',rows[1],'a'],[rows[1],'a',rows[1],'b',rows[2],'a']]){add(a,ae);add(b,be);add(c,ce);}
+    const first=p.length/3;
+    add(rows[0],'a');add(rows[0],'b');add(rows[1],'a');
+    indices.push(first,first+1,first+2);
+    if(!simplified){
+      add(rows[1],'b');add(rows[2],'a');
+      indices.push(first+1,first+3,first+2,first+2,first+3,first+4);
+    }
   }
   const g=new BufferGeometry(),count=p.length/3;
+  g.setIndex(indices);
   for(const [name,data,size]of [['position',p,3],['normal',n,3],['bladeRoot',roots,3],['color',colors,3],['flex',flex,1],['uv',uv,2]])g.setAttribute(name,new Float32BufferAttribute(data,size));
   for(const name of ['petal','plant'])g.setAttribute(name,new Float32BufferAttribute(new Float32Array(count),1));
   g.computeBoundingSphere();return g;
@@ -68,12 +80,12 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
   // Beyond the resolved clumps, nine times fewer roots carry the same ground
   // footprint. Width grows with spacing; height, air and terrain stay real.
   const farMaterial=toonMaterial({name:'distant_grass_canopy',...coverage},{meadow:true,canopy:true,canopyStart:[110,200],meadowRange:[320,620]});
-  const blades=grassBladeGeometry(),bladeMaterial=toonMaterial({name:'near_grass_blades',vertexColors:true,side:DoubleSide,alphaToCoverage:samples>1,alphaHash:samples<=1},{meadow:true,grassBlades:true,meadowRange:[27,46]});
+  const blades=grassBladeGeometry(),outerBlades=grassBladeGeometry({simplified:true}),bladeMaterial=toonMaterial({name:'near_grass_blades',vertexColors:true,side:DoubleSide,alphaToCoverage:samples>1,alphaHash:samples<=1},{meadow:true,grassBlades:true,meadowRange:[27,46]});
   // Extra blades around the camera, not the player, and only in tiles its frustum meets
   // (update culls every layer by camera distance and view). Roots on a 0.6 m grid fall
   // between the 0.8 m grid's, clumps keep full size: about 2.8x the blades within ~20 m.
   const denseMaterial=toonMaterial({name:'dense_grass_blades',vertexColors:true,side:DoubleSide,alphaToCoverage:samples>1,alphaHash:samples<=1},{meadow:true,grassBlades:true,meadowRange:[14,22]});
-  const layers=[{name:'canopy',tile:TILE,pitch:PITCH,start:0,end:218,material,geometry:prototype},{name:'distant',tile:48,pitch:2.4,start:102,end:628,material:farMaterial,geometry:distant},{name:'blades',tile:TILE,pitch:PITCH,start:0,end:54,material:bladeMaterial,geometry:blades},{name:'dense',tile:12,pitch:.6,width:1,start:0,end:24,material:denseMaterial,geometry:blades}];
+  const layers=[{name:'canopy',tile:TILE,pitch:PITCH,start:0,end:218,material,geometry:prototype},{name:'distant',tile:48,pitch:2.4,start:102,end:628,material:farMaterial,geometry:distant},{name:'blades',tile:TILE,pitch:PITCH,start:0,end:54,material:bladeMaterial,geometry:outerBlades},{name:'dense',tile:12,pitch:.6,width:1,start:0,end:24,material:denseMaterial,geometry:blades}];
   for(const layer of layers){layer.tiles=new Map();layer.bounds=new Map();layer.batches=new Map();}
   const matrix=new Matrix4(),position=new Vector3(),scale=new Vector3(),rotation=new Quaternion(),tilt=new Quaternion(),up=new Vector3(0,1,0),normal=new Vector3(),projection=new Matrix4(),frustum=new Frustum(),marginSphere=new Sphere();
   const stats={patches:cover.covered.reduce((sum,n)=>sum+n,0),tiles:0,clumps:0,nearClumps:0,triangles:0,visibleTiles:0,visibleTriangles:0,farClumps:0};
@@ -195,7 +207,7 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
           if(mesh){group.remove(mesh);release(mesh);}layer.tiles.delete(key);continue;
         }
         if(!mesh)continue;
-        const triangles=mesh.count*layer.geometry.attributes.position.count/3;
+        const triangles=mesh.count*layer.geometry.index.count/3;
         stats.tiles++;stats.triangles+=triangles;
         if(layer.name==='blades'||layer.name==='dense')stats.nearClumps+=mesh.count;else stats.clumps+=mesh.count;
         if(layer.name==='distant')stats.farClumps+=mesh.count;
@@ -204,6 +216,6 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
       if(batchTiles>1)submit(layer,visible);
     }
   }
-  function dispose(){for(const layer of layers){for(const {mesh}of layer.tiles.values())if(mesh)release(mesh);for(const {mesh}of layer.batches.values())release(mesh);layer.batches.clear();layer.tiles.clear();layer.bounds.clear();}group.clear();prototype.dispose();distant.dispose();blades.dispose();material.dispose();farMaterial.dispose();bladeMaterial.dispose();denseMaterial.dispose();}
+  function dispose(){for(const layer of layers){for(const {mesh}of layer.tiles.values())if(mesh)release(mesh);for(const {mesh}of layer.batches.values())release(mesh);layer.batches.clear();layer.tiles.clear();layer.bounds.clear();}group.clear();prototype.dispose();distant.dispose();blades.dispose();outerBlades.dispose();material.dispose();farMaterial.dispose();bladeMaterial.dispose();denseMaterial.dispose();}
   return {group,update,dispose,stats,contains};
 }

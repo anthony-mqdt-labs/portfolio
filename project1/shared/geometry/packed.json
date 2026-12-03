@@ -442,15 +442,6 @@
       "bytes": 6300,
       "sha256": "b3816e441dc3e3eab339408af1cf213cd235412b7190c215dca17d06f63ad28c"
     },
-    "tree-design/forest-fir-lod0.glb": {
-      "packed": "tree-design/forest-fir-lod0.meshopt.glb",
-      "mode": "float",
-      "worst_mm": 1.982,
-      "source_bytes": 29069928,
-      "source_sha256": "14b78523e8c48f1f89653abc69ab3c7fd1467e8c1275a7410a27f0fb7688fc24",
-      "bytes": 5271660,
-      "sha256": "ae071f092d6e6350a2e253abeb995144539cb0da9c2c76736aad238237245259"
-    },
     "tree-design/forest-fir-lod1.glb": {
       "packed": "tree-design/forest-fir-lod1.meshopt.glb",
       "mode": "float",
@@ -459,15 +450,6 @@
       "source_sha256": "45bf195031f06845025533bfd2f43cbd8eda35bf4931795ca5ea29a00909e73a",
       "bytes": 701856,
       "sha256": "668827f8c5e74d761bd03ac40fc4a32134adee271b5a48acfcdd530f31d62e3a"
-    },
-    "tree-design/forest-giant-lod0.glb": {
-      "packed": "tree-design/forest-giant-lod0.meshopt.glb",
-      "mode": "float",
-      "worst_mm": 3.962,
-      "source_bytes": 28557260,
-      "source_sha256": "f1973f379179cd11fc8278ae5cbf56f088950e52553b3b99cda08d66ade0d9cf",
-      "bytes": 5277944,
-      "sha256": "55f8244278720ca01b8e03eb2aa9feba98f1b2b23e722fd99f672633f958f2cb"
     },
     "tree-design/forest-giant-lod1.glb": {
       "packed": "tree-design/forest-giant-lod1.meshopt.glb",
@@ -478,15 +460,6 @@
       "bytes": 799748,
       "sha256": "c0b9a739e9743a1f134e93460a83a6c38a1d6dd4ebff2c951c16fea718f85a64"
     },
-    "tree-design/forest-pine-lod0.glb": {
-      "packed": "tree-design/forest-pine-lod0.meshopt.glb",
-      "mode": "float",
-      "worst_mm": 2.054,
-      "source_bytes": 29385920,
-      "source_sha256": "09cbeee251e1903b9576acc485c5f952606b59bdf27c861bc5b303d20c60ebc0",
-      "bytes": 5008308,
-      "sha256": "6c2210aa873c4aeb9afc27253ce773aa9af9f7a759d5b299c85c3dca1c38f26e"
-    },
     "tree-design/forest-pine-lod1.glb": {
       "packed": "tree-design/forest-pine-lod1.meshopt.glb",
       "mode": "float",
@@ -495,15 +468,6 @@
       "source_sha256": "1432a261e6309354a024682dc1e50a11ec94107268fc10e25b4bf340cb7c03c8",
       "bytes": 718500,
       "sha256": "a42f2e324d4ee5d87cc2f1da9199b8ba5871c333a9153933afdc6975a52de779"
-    },
-    "tree-design/forest-redwood-lod0.glb": {
-      "packed": "tree-design/forest-redwood-lod0.meshopt.glb",
-      "mode": "float",
-      "worst_mm": 3.96,
-      "source_bytes": 25548224,
-      "source_sha256": "ceaf2260e5b06c07feeca2962a31408e9a39d67f6699058558905f5bc9be03bf",
-      "bytes": 4739708,
-      "sha256": "3ca3a3b10f9cd6a5cc8ca7848c00f2e0db98de4f0f38cd5b431d9a07627078ae"
     },
     "tree-design/forest-redwood-lod1.glb": {
       "packed": "tree-design/forest-redwood-lod1.meshopt.glb",

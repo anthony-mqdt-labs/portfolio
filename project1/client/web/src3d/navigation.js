@@ -1,7 +1,7 @@
 /** Keyboard, pointer and Gamepad input; flight, ski and freeride rules live in shared/. */
 import * as T from '../vendor/three.module.min.js';
 import {stepParakiteFollowFlight} from '../../../shared/activities/parakite-follow.js';
-import {launchFlight,launchTreeFlight,stepFlight,sampleAir,flightFrame,pilotFrame,startFlightChallenge} from '../../../shared/activities/flight.js';
+import {launchFlight,launchTreeFlight,stepFlight,sampleAir,sampleHorizontalWind,flightFrame,pilotFrame,startFlightChallenge} from '../../../shared/activities/flight.js';
 import {rideStart,startRide,stepRide} from '../../../shared/activities/ride.js';
 import {startFreeride,stepFreeride} from '../../../shared/activities/freeride.js';
 import {createBalance} from '../../../shared/activities/balance.js';
@@ -96,11 +96,23 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   const canFight=()=>onGroundMoves()&&!state.dodging&&!options.combatStun?.();
   const attack=()=>{if(canFight())character.attack?.();};
   const interact=()=>{if(onGroundMoves())options.interact?.(state);};
+  const introKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space']);
+  function takeControl(){
+    if(suspended)return false;
+    if(shot?.intro){
+      shot=null;
+      snap=true;
+      camera.fov=62;
+      camera.updateProjectionMatrix();
+    }
+    return true;
+  }
   function key(e,down){
     // A control may receive focus between press and release. Always retire
     // the held key, while leaving form key presses to the form itself.
     if(!down){blockedActions.delete(e.code);keys.delete(e.code);return;}
-    if(held()||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||flightLesson&&e.code==='Space'&&e.target.tagName==='BUTTON')return;
+    if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.code==='Space'&&e.target.tagName==='BUTTON'&&(flightLesson||shot?.intro))return;
+    if(held()&&(!introKeys.has(e.code)||!takeControl()))return;
     if(down&&(['Space','KeyE'].includes(e.code))&&(e.repeat||blockedActions.has(e.code)))return;
     if(down&&e.code==='Space')queuedPrimary=true;if(down&&e.code==='KeyE')queuedHarness=true;
     if(down&&!e.repeat&&e.code==='Space')hop=true;if(down&&!e.repeat&&e.code==='KeyV'&&(mode==='walk'||mode==='gondola'||mode==='unicycle'||riding()||config.modes[mode]))toggleView();
@@ -117,16 +129,16 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   // An authored shot yields the moment the player takes the camera, so a drag,
   // a scroll or the stick never fights the interpolation.
   const manual=()=>{shot=null;director.manual();manualLeadDelay=.65;};
-  // The first load's glide from the village viewpoint down to him holds every input until it lands.
+  // The opening tour runs until it lands or the player takes control.
   const held=()=>suspended||shot?.intro===true;
   // On foot, a click that does not drag the view is an attack.
   let press=null;
-  const down=e=>{if(mode==='orbit'||held())return;if(mode==='fly')canvas.requestPointerLock?.()?.catch?.(()=>{});drag=true;press={x:e.clientX,y:e.clientY,t:e.timeStamp};canvas.focus();canvas.setPointerCapture(e.pointerId);};
+  const down=e=>{if(mode==='orbit'||!takeControl())return;if(mode==='fly')canvas.requestPointerLock?.()?.catch?.(()=>{});drag=true;press={x:e.clientX,y:e.clientY,t:e.timeStamp};canvas.focus();canvas.setPointerCapture(e.pointerId);};
   const up=e=>{drag=false;if(press&&mode==='walk'&&e.button===0&&e.timeStamp-press.t<300&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<6)attack();press=null;};
   const move=e=>{if(mode==='orbit'||held()||(!drag&&document.pointerLockElement!==canvas))return;if(e.movementX||e.movementY){manual();if(movementYaw!==null)movementYaw-=e.movementX*.003;}yaw-=e.movementX*.003;pitch=Math.max(-1.35,Math.min(1.35,pitch-e.movementY*.003));};
   const cancel=()=>{drag=false;press=null;};
   canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',cancel);
-  const wheel=e=>{if(mode==='orbit'||held()||e.ctrlKey)return;const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight||800:1;const dx=e.deltaX*unit*.003,dy=e.deltaY*unit*.003;if(dx||dy){manual();yaw-=dx;if(movementYaw!==null)movementYaw-=dx;pitch=Math.max(-1.35,Math.min(1.35,pitch-dy));}e.preventDefault();};
+  const wheel=e=>{if(mode==='orbit'||e.ctrlKey||!takeControl())return;const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight||800:1;const dx=e.deltaX*unit*.003,dy=e.deltaY*unit*.003;if(dx||dy){manual();yaw-=dx;if(movementYaw!==null)movementYaw-=dx;pitch=Math.max(-1.35,Math.min(1.35,pitch-dy));}e.preventDefault();};
   canvas.addEventListener('wheel',wheel,{passive:false});
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointermove',move);
   const dead=v=>Math.abs(v??0)<.14?0:Math.sign(v)*(Math.abs(v)-.14)/.86;
@@ -268,10 +280,15 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   function alight(x,y,heading){state={x,y,heading};carried=null;mode='gondola';select('walk');}
   /** Called on display refreshes between render frames: a controller A tap
    * shorter than one render frame is latched like a keyboard tap. */
-  function poll(){if(held())return;const pad=[...(navigator.getGamepads?.()??[])].find(p=>p?.connected);if(pad?.buttons[0]?.pressed)queuedPrimary=true;if(mode==='walk'&&pad?.buttons[11]?.pressed)queuedSlide=true;}
+  function readPad(){return [...(navigator.getGamepads?.()??[])].find(p=>p?.connected);}
+  function openingPad(pad){
+    if(shot?.intro&&pad&&(pad.buttons[0]?.pressed||pad.axes.slice(0,4).some(axis=>dead(axis))))takeControl();
+    return held()?null:pad;
+  }
+  function poll(){if(suspended)return;const pad=openingPad(readPad());if(pad?.buttons[0]?.pressed)queuedPrimary=true;if(mode==='walk'&&pad?.buttons[11]?.pressed)queuedSlide=true;}
   function update(dt){
     if(suspended&&state?.guidedParakite)return;
-    const pad=held()?null:[...(navigator.getGamepads?.()??[])].find(p=>p?.connected);
+    const pad=suspended?null:openingPad(readPad());
     if(mode==='gondola'){
       // Riding: Y changes the view, as it does in flight. RB (fast travel) is gondola.js's.
       const y=!!pad?.buttons[3]?.pressed;if(y&&!flightPressed.has(3))toggleView();y?flightPressed.add(3):flightPressed.delete(3);
@@ -849,8 +866,9 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   function setPilotMotion(value){if(!['steady','physical'].includes(value))throw new Error(`Unknown pilot posture: ${value}`);pilotMotion=value;pilotPosture.reset();}
   // Fixed renderer fields share the live wind clock/weather, while their
   // immutable floor/trail queries may be reused for this scene's lifetime.
-  function fixedEnvironmentSampler(options){
-    return createFixedAirSampler((x,y,z,terrain)=>sampleAir(config,air,{x,y,z,weather},time,terrain),height,options);
+  function fixedEnvironmentSampler({horizontalOnly=false,...options}={}){
+    const sample=horizontalOnly?sampleHorizontalWind:sampleAir;
+    return createFixedAirSampler((x,y,z,terrain)=>sample(config,air,{x,y,z,weather},time,terrain),height,options);
   }
   /** Stand him at [x, y] facing `heading` (rad, from east), the chase camera behind him. */
   function placeOnFoot(x,y,heading){
@@ -873,7 +891,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   function setPlayerMode(on){playerMode=!!on;}
   /** Open on foot with an authored tour: `waypoints` (scene coordinates, the first is the opening
    * camera) lead round to the live chase view over `seconds`, the camera watching `focus` until it
-   * hands the aim to him. Input is held until it lands; mode stays walk throughout. */
+   * hands the aim to him. Movement or look can cut to the chase view at any time after entry. */
   function introShot(waypoints,focus,seconds,fov=camera.fov){
     if(mode!=='walk')return;
     const points=waypoints.map(p=>p.clone());  // the last is replaced by the live chase pose each frame

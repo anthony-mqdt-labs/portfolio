@@ -289,7 +289,10 @@ export function onRock(ground,x,y,hash){
 
 /** Dense local sward, regenerated on 12 m boundaries and faded before its rim. */
 export function buildCloseMeadow(cover,ground,{flowerMix}={}){
-  const patch=buildMeadowPatch({range:[27,37],close:true}),capacity=6400;
+  const range=[27,37],patch=buildMeadowPatch({range,close:true}),capacity=6400;
+  const roots=patch.geometry.attributes.bladeRoot;
+  let rootExtent=0;
+  for(let i=0;i<roots.count;i++)rootExtent=Math.max(rootExtent,Math.hypot(roots.getX(i),roots.getY(i),roots.getZ(i)));
   const mesh=new InstancedMesh(patch.geometry,patch.material,capacity);
   const tint=new Float32Array(capacity*3);mesh.geometry.setAttribute('flowerTint',new InstancedBufferAttribute(tint,3));
   const traits=new Float32Array(capacity*3);mesh.geometry.setAttribute('meadowTraits',new InstancedBufferAttribute(traits,3));
@@ -318,8 +321,16 @@ export function buildCloseMeadow(cover,ground,{flowerMix}={}){
       const gx=baseX+i,gy=baseY+j;
       const x=gx*1.35+(fraction(gx,gy)-.5)*.8,y=gy*1.35+(fraction(gx+27,gy-61)-.5)*.8;if(!contains(x,y,fraction(gx-53,gy+29))||onRock(ground,x,y,fraction(gx+5,gy+83)))continue;
       const h=ground.height(x,y);if(h===null)continue;
+      const appearance=meadowAppearance(x,y,flowerMix);
+      // The focus can move six metres either way before the next rebuild.
+      // Reject only clumps whose closest possible blade is still fully faded
+      // everywhere in that square. Rotation and incline preserve root length.
+      const dx=Math.max(0,Math.abs(x-cx)-6),dy=Math.max(0,Math.abs(y-cy)-6);
+      const fadeEnd=range[1]+(appearance.traits[1]-1)*40;
+      const reach=fadeEnd+rootExtent*.92*appearance.scale+.01;
+      if(dx*dx+dy*dy>reach*reach)continue;
       const angle=deterministicTurn(x,y);
-      const appearance=meadowAppearance(x,y,flowerMix);scale.set(.92*appearance.scale,.9*appearance.scale,.92*appearance.scale);
+      scale.set(.92*appearance.scale,.9*appearance.scale,.92*appearance.scale);
       position.set(x,h,-y);q.setFromAxisAngle(up,angle);meadowUp(ground,x,y,normal);q.premultiply(tilt.setFromUnitVectors(up,normal));matrix.compose(position,q,scale);mesh.setMatrixAt(n,matrix);
       appearance.tint.toArray(tint,n*3);traits.set(appearance.traits,n*3);n++;
     }

@@ -251,11 +251,10 @@ export async function main() {
   style.sun.value.set(-.64,.48,-.55).normalize();
   const forestSoil=buildForestField(placement,assets,forestCover.habitat,{stamp:forestCover,span:farGrid.maxX*2,resolution:2048});
   const legacyForest=buildForest(placement,assets,renderer,{filter:i=>i.asset.startsWith('redwood/')&&!treePlan.targets[i.asset]});
-  // On foot the ridge culling is aggressive; flying and the free camera keep the cautious test (ridge-cull.js).
-  const groundModes=new Set(['walk','ski','unicycle']);let onFoot=()=>false;
-  const adoptedForest=buildAdoptedRedwoods(placement,assets,renderer,treePlan,{detachEmpty:true,ridge:{...createRidgeCull(farGrid),aggressive:()=>onFoot()}});
+  let walkingForest=()=>false,groundForest=()=>false,climbingTrunk=()=>null;
+  const adoptedForest=buildAdoptedRedwoods(placement,assets,renderer,treePlan,{climbOnly:true,detachEmpty:true,ridge:{...createRidgeCull(farGrid,blockGrid),walking:()=>walkingForest(),aggressive:()=>groundForest()}});
   adoptedForest.stats.releasedSourceBytes=releaseCrownSources(assets,treePlan);
-  const forest={group:new T.Group(),stats:{},update(camera,anchor){legacyForest.update(camera,anchor);adoptedForest.update(camera,controls.target);this.refreshStats();},
+  const forest={group:new T.Group(),stats:{},update(camera,anchor){legacyForest.update(camera,anchor);adoptedForest.update(camera,controls.target,climbingTrunk());this.refreshStats();},
     refreshStats(){for(const key of ['trees','near','mid','far','tiles','shadowProxies','shadowRevision'])this.stats[key]=(legacyForest.stats[key]??0)+(adoptedForest.stats[key]??0);this.stats.adopted=adoptedForest.stats;},
     setRidgeCulling(on){adoptedForest.setRidgeCulling(on);},
     invalidateShadows(){legacyForest.invalidateShadows();adoptedForest.invalidateShadows();this.refreshStats();},
@@ -367,6 +366,7 @@ export async function main() {
   const grind=createGrindIndex([...hitTest.grindLines,...cableLines],freerideConfig,hitTest.branchesNear);
   const freerideRig=createFreerideRig(assets[freerideConfig.unicycle.asset],assets[freerideConfig.wing.asset],freerideConfig,characterConfig.flight_attachment?.position_m);scene.add(freerideRig.group);
   const localHost=/^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(location.hostname);
+  if(localHost&&new URLSearchParams(location.search).get('review')==='tree-lineup')forest.makeReviewTree=adoptedForest.makeReviewTree;
   const experimentalParakite=localHost&&new URLSearchParams(location.search).has('rotational-parakite');
   // Parakite-only sites sit after the shared launches, so a launch index means the same thing in every mode.
   const practiceLaunch=experimentalParakite?flightConfig.parakite_practice_launch:null;
@@ -389,7 +389,15 @@ export async function main() {
     yardPanel.querySelector('button').addEventListener('click',()=>salvage.interact(yardPlayer()));
     salvage.update(0,null);
   }
-  onFoot=()=>groundModes.has(navigation.mode);
+  walkingForest=()=>navigation.mode==='walk'&&(navigation.state?.mode??'ground')==='ground'&&navigation.state?.grounded===true;
+  const groundModes=new Set(['walk','ski','unicycle']);
+  groundForest=()=>groundModes.has(navigation.mode);
+  climbingTrunk=()=>{
+    if(navigation.mode!=='walk')return null;
+    const state=navigation.state;
+    if(state?.mode==='branch')return state.branch?.trunkBox?.id??null;
+    return state?.mode==='climb'&&state.climbPhase!=='dismount'?state.trunkBox?.id??null:null;
+  };
   // The world's generators turn in the same air the wing does. They are not
   // decoration on a timer: calm air slows them and the afternoon's up-valley
   // breeze slows them again, because both come from the shared field through
@@ -555,7 +563,7 @@ export async function main() {
   document.getElementById('launch').addEventListener('click',()=>{if(flightConfig.modes[navigation.mode]&&navigation.state.grounded){navigation.launchHere();return;}setActivity(['orbit','fly','walk'].includes(modeSelect.value)?'paraglider':modeSelect.value);if(flightConfig.modes[navigation.mode]&&navigation.state.grounded)navigation.launchHere();});
   // The bearing is where the wind comes from; it blows toward the opposite one, and north is scene -z.
   const airCues=createAirCues((x,y,z)=>navigation.sampleEnvironment(x,y,z),ground,{renderer});
-  const meadowWind=navigation.fixedEnvironmentSampler();
+  const meadowWind=navigation.fixedEnvironmentSampler({horizontalOnly:true});
   const meadowAir=createMeadowAir(meadowWind.sample,ground,{
     x:cover.offsetX,z:-(cover.offsetY+cover.quad*cover.resolution),span:cover.quad*cover.resolution,
   });
@@ -630,7 +638,7 @@ export async function main() {
   // is not redrawn.
   let nearShadows=true;
   function nearShadowsWanted(){
-    if(onFoot())return true;
+    if(groundForest())return true;
     const p=camera.position,g=ground.height(p.x,-p.z);
     return g!==null&&p.y-g<adoptedForest.stats.meanTreeHeightM;
   }
@@ -918,6 +926,39 @@ export async function main() {
   let elapsed = 0,lastReadout=0;
   const samples = [];
   const metrics = { frame: 0, framesMs: samples, cpuMs: 0, render: {}, get view() { return document.body.dataset.view; } };
+  const fpsReadout=document.getElementById('fps-readout');
+  let fpsSince=null,fpsFrame=0;
+  function updateFps(time){
+    if(fpsReadout.hidden)return;
+    if(fpsSince===null){fpsSince=time;fpsFrame=metrics.frame;return;}
+    const interval=time-fpsSince;
+    if(interval<500)return;
+    const label=`${Math.round(1000*(metrics.frame-fpsFrame)/interval)} FPS`;
+    if(fpsReadout.textContent!==label)fpsReadout.textContent=label;
+    fpsSince=time;fpsFrame=metrics.frame;
+  }
+  if(navigator.platform.startsWith('Mac')){
+    const heldCommands=new Set();
+    let commandTap=false;
+    function clearCommand(){heldCommands.clear();commandTap=false;}
+    window.addEventListener('keydown',event=>{
+      if(event.key!=='Meta'){commandTap=false;return;}
+      if(event.repeat)return;
+      commandTap=presenting&&!heldCommands.size&&!event.altKey&&!event.ctrlKey&&!event.shiftKey;
+      heldCommands.add(event.code);
+    },true);
+    window.addEventListener('keyup',event=>{
+      if(event.key!=='Meta'||!heldCommands.delete(event.code))return;
+      if(commandTap&&presenting){
+        fpsReadout.hidden=!fpsReadout.hidden;
+        fpsReadout.textContent='— FPS';
+        fpsSince=null;
+      }
+      commandTap=false;
+    },true);
+    window.addEventListener('blur',clearCommand);
+    document.addEventListener('visibilitychange',clearCommand);
+  }
   const startup={ready:false,frames:0};
   // Read-only inspection hook used for repeatable visual/performance checks.
   const visibilityToggle=document.getElementById('visibility-spotlight'),adaptiveToggle=document.getElementById('adaptive');
@@ -985,6 +1026,10 @@ export async function main() {
       navigation.suspend(true);
       modeSelect.value='walk';document.body.dataset.flying='false';updateHelp('walk');
       document.body.dataset.ui='hidden';
+    }
+    // Direct links also prepare audio before handing over input. Otherwise
+    // the first movement or look can pay for device and graph initialization.
+    if(!audioPrepared){
       loading.meter(.96,'Preparing sound…');
       await nextPaint();
       if(contextLost||stopped)return;
@@ -1001,7 +1046,7 @@ export async function main() {
     if(gate){
       loading.meter(.98,'Drawing the meadow…');
       // He is already standing at OPENING_ARRIVAL in walk mode; the camera opens on the tour's first
-      // point and, once the player enters, flies it round to him. Input is held until it lands.
+      // point and, once the player enters, flies it round to him until they take over.
       navigation.introShot(openingPath,openingTarget,openingShot.seconds,openingShot.fov);
       const time=await nextPaint();
       if(contextLost||stopped)return;
@@ -1081,6 +1126,7 @@ export async function main() {
     if (delta > 0 && delta < 500) { samples.push(delta); if (samples.length > 240) samples.shift(); }
     drawFrame(time,delta);
     if(stopped||contextLost)return;
+    updateFps(time);
     clearOpeningFrame();
     frame=requestAnimationFrame(animate);
   }
@@ -1199,7 +1245,7 @@ export async function main() {
     Object.assign(metrics.render, renderer.info.render);
     if (time - lastStamp > 700) { updateStamp(); lastStamp = time; }
   }
-  function resume() { lastFrame = 0;framePacer.reset(); if (presenting && !frame && !contextLost && !stopped && !document.hidden) frame = requestAnimationFrame(animate); }
+  function resume() { lastFrame = 0;fpsSince=null;framePacer.reset(); if (presenting && !frame && !contextLost && !stopped && !document.hidden) frame = requestAnimationFrame(animate); }
   document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(frame); frame = 0; } else resume(); });
   canvas.addEventListener('webglcontextlost', e => {
     e.preventDefault(); contextLost = true; cancelAnimationFrame(frame); frame = 0;
