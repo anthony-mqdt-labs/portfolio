@@ -14,6 +14,19 @@ export const style = {
   sun: { value: new T.Vector3(-0.6, 0.65, -0.45).normalize() },
   warmth: { value: 1 },
   sunEffects: { value: 1 },
+  // The presets after the first three (main.js) light by a key that is not always the sun: below the horizon the
+  // sky keeps its own sun (skySun) for the twilight glow, the key light becomes the sky or the moon. twilight is
+  // (depth 0 day .. 1 night, stars, moon disc, sun disc hidden). cloudTint dims cumulus at night; rayTint/rayGain
+  // colour and scale the screen-space shafts. The original presets keep every one of these at its identity.
+  skySun: { value: new T.Vector3(-0.6, 0.65, -0.45).normalize() },
+  twilight: { value: new T.Vector4(0, 0, 0, 0) },
+  cloudTint: { value: new T.Vector3(1, 1, 1) },
+  rayTint: { value: new T.Vector3(1, 1, 1) }, rayGain: { value: 1 },
+  // The water's own colours are painted, not lit: at night they take this light instead (1 by day).
+  waterLight: { value: new T.Vector3(1, 1, 1) },
+  // Light that toon surfaces add of themselves (rim, glow through leaves): 1 by day, low at night where it would glow.
+  selfLight: { value: 1 },
+  dither: { value: 0 },
   actorShadow:{value:null},actorShadowMatrix:{value:new T.Matrix4()},actorShadowTexel:{value:new T.Vector2(1/1024,1/1024)},actorShadowReady:{value:0},
   cloudGroundHeight:{value:null},cloudBase:{value:980},
   cloudGround:{value:null},cloudGroundGrid:{value:new T.Vector4(0,0,1,1)},
@@ -115,7 +128,7 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
     shader.uniforms.uTime = style.time;
     shader.uniforms.uWind = style.wind;
     shader.uniforms.uAir=style.air;shader.uniforms.uAirGrid=style.airGrid;
-    shader.uniforms.uSun = style.sun;
+    shader.uniforms.uSun = style.sun;shader.uniforms.uSelfLight=style.selfLight;
     if(terrain||meadow){
       shader.uniforms.uMeadowAirFrom=style.meadowAirFrom;shader.uniforms.uMeadowAirTo=style.meadowAirTo;
       shader.uniforms.uMeadowAirGrid=style.meadowAirGrid;shader.uniforms.uMeadowAirMix=style.meadowAirMix;shader.uniforms.uMeadowDrift=style.meadowDrift;
@@ -198,7 +211,7 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       ${terrain ? 'vUp = normalize(mat3(modelMatrix) * objectNormal);' : ''}
       #include <project_vertex>
     `);
-    shader.fragmentShader = ((terrain||granite)?GRANITE_GLSL:'')+(canopy?'varying vec2 vGrassUv;varying float vGrassSeed;\n'+GROUND:'')+(terrain||meadow?'uniform sampler2D uCover;uniform sampler2D uSnow;uniform vec4 uCoverGrid;uniform vec4 uSnowGrid;\n':'')+(terrain?'varying vec3 vUp;uniform sampler2D uWaterLevel;uniform vec4 uWaterLevelGrid;uniform float uUnderwater;uniform vec3 uTurfGround,uTurfGrazing,uTurfShade;\n'+FOREST_FIELD_GLSL+GROUND+TURF_SURFACE_GLSL+MEADOW_AIR_GLSL+MEADOW_SURFACE_GLSL:'')+'uniform float uTime; uniform vec3 uSun; varying vec3 vPlace;\n' + (terrain?MEADOW_LIFE_GLSL:'') + (foliage ? 'varying float vTreeHue;\n' : '') + (meadow ? MEADOW_CURE_GLSL+'varying vec3 vStand;varying float vGust;varying float vSeeding;varying float vDry;varying float vMeadowFade; varying float vPetal; varying vec3 vFlower; varying float vPlant; varying float vLeafTone;\n' : '') + shader.fragmentShader;
+    shader.fragmentShader = ((terrain||granite)?GRANITE_GLSL:'')+(canopy?'varying vec2 vGrassUv;varying float vGrassSeed;\n'+GROUND:'')+(terrain||meadow?'uniform sampler2D uCover;uniform sampler2D uSnow;uniform vec4 uCoverGrid;uniform vec4 uSnowGrid;\n':'')+(terrain?'varying vec3 vUp;uniform sampler2D uWaterLevel;uniform vec4 uWaterLevelGrid;uniform float uUnderwater;uniform vec3 uTurfGround,uTurfGrazing,uTurfShade;\n'+FOREST_FIELD_GLSL+GROUND+TURF_SURFACE_GLSL+MEADOW_AIR_GLSL+MEADOW_SURFACE_GLSL:'')+'uniform float uTime; uniform vec3 uSun; uniform float uSelfLight; varying vec3 vPlace;\n' + (terrain?MEADOW_LIFE_GLSL:'') + (foliage ? 'varying float vTreeHue;\n' : '') + (meadow ? MEADOW_CURE_GLSL+'varying vec3 vStand;varying float vGust;varying float vSeeding;varying float vDry;varying float vMeadowFade; varying float vPetal; varying vec3 vFlower; varying float vPlant; varying float vLeafTone;\n' : '') + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       ${meadow ? `if(vMeadowFade<=.001||vPlant<.5)discard;
@@ -403,7 +416,7 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       `);
     }
     if(horizonM){
-      shader.uniforms.uHorizonM={value:horizonM};shader.uniforms.uWarmth=style.warmth;
+      shader.uniforms.uHorizonM={value:horizonM};shader.uniforms.uWarmth=style.warmth;shader.uniforms.uSkySun=style.skySun;shader.uniforms.uTwilight=style.twilight;
       shader.fragmentShader='uniform float uHorizonM;uniform float uWarmth;\n'+ATMOSPHERE_SKY_GLSL+shader.fragmentShader;
       shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
         // The distant range's own air: it thins into the sky's horizon colour rather
@@ -427,14 +440,14 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       // Low sun behind a crown glows through its edges.
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
         float through = pow(max(0., dot(normalize(vPlace - cameraPosition), uSun)), 5.);
-        outgoingLight += diffuseColor.rgb * vec3(1.05, 1.2, .55) * through * .55 * leafy;
+        outgoingLight += diffuseColor.rgb * vec3(1.05, 1.2, .55) * through * .55 * leafy * uSelfLight;
         #include <opaque_fragment>
       `);
     }
     if (foliage || meadow) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
         float rim = pow(1. - max(0., dot(normal, normalize(vViewPosition))), 3.);
-        outgoingLight += diffuseColor.rgb * rim * .20;
+        outgoingLight += diffuseColor.rgb * rim * .20 * uSelfLight;
         #include <opaque_fragment>
       `);
     }
@@ -447,7 +460,7 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
 export function makeSky() {
   const sky = new T.Mesh(new T.SphereGeometry(14000, 32, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, depthTest: false, toneMapped: false,
-    uniforms: { uTime: style.time, uSun: style.sun, uWarmth: style.warmth, uWind: style.wind },
+    uniforms: { uTime: style.time, uSun: style.sun, uWarmth: style.warmth, uWind: style.wind, uSkySun: style.skySun, uTwilight: style.twilight },
     vertexShader: `varying vec3 vRay; void main(){ vRay = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
     fragmentShader: `
       varying vec3 vRay; uniform float uTime; uniform vec3 uSun; uniform float uWarmth; uniform vec2 uWind;
@@ -466,8 +479,26 @@ export function makeSky() {
         float disc=1.-smoothstep(.0118-pixel,.0118+pixel,angle);
         float rim=(1.-smoothstep(.015,.020,angle))*(1.-disc);
         vec3 sunTint=mix(vec3(1.,.92,.72),vec3(1.,.70,.32),uWarmth);
+        if(uTwilight.x<=0.){
         col+=sunTint*(pow(alignment,180.)*.38+rim*.20);
         col=mix(col,mix(vec3(1.8,1.60,1.03),vec3(1.85,1.28,.55),uWarmth),disc);
+        }else{
+          // Twilight and night: the key light is no sun. Stars come out as the sky darkens, and at night the
+          // key light is the full moon (uTwilight.z), a cool disc with a little maria and a soft aureole.
+          float above=smoothstep(-.01,.12,ray.y);
+          vec2 sph=vec2(atan(ray.z,ray.x),asin(clamp(ray.y,-1.,1.)))*230.;
+          vec2 cell=floor(sph),f=fract(sph)-.5-(vec2(hash(cell+3.1),hash(cell+7.7))-.5)*.55;
+          float pick=hash(cell);float magnitude=smoothstep(.972,1.,pick);
+          float spark=magnitude*(1.-smoothstep(.0,.26,length(f)))*(.75+.25*sin(uTime*(2.+pick*5.)+pick*80.));
+          // A faint band of the Milky Way across the summer sky.
+          float band=exp(-pow(dot(ray,normalize(vec3(.42,.35,-.84)))/.16,2.))*(.55+.45*noise(sph*.06));
+          vec3 stars=vec3(.85,.9,1.)*spark*1.6+vec3(.016,.018,.026)*band;
+          col+=stars*uTwilight.y*above*(1.-uTwilight.z*.45*pow(alignment,6.));
+          float moon=1.-smoothstep(.0085-pixel,.0085+pixel,angle);
+          vec3 mp=ray-uSun*alignment;float maria=noise(mp.xz*900.+3.)*.6+noise(mp.xy*2100.)*.4;
+          col+=uTwilight.z*(vec3(.30,.36,.50)*pow(alignment,900.)*.6+vec3(.05,.07,.12)*pow(alignment,40.));
+          col=mix(col,vec3(4.2,4.25,4.3)*(.8+.2*maria),moon*uTwilight.z);
+        }
         // Cumulus lives in the world volume pass, at the core cloud cells.
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
@@ -565,7 +596,7 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
     uniforms: { ...sunShadowUniforms(),uTime: style.time, uSun: style.sun, uWarmth: style.warmth, uHeights: { value: heights },
       uRiverBed:{value:riverBed},uRiverOrigin:{value:new T.Vector3(...(riverSurface?.data.grid.offset_xy_m??[0,0]),riverSurface?.data.grid.sample_m??4)},uRiverSize:{value:new T.Vector2(riverSurface?.data.grid.columns??1,riverSurface?.data.grid.rows??1)},
       uGrid: { value: new T.Vector4(grid.offsetX, grid.offsetY, grid.quad, grid.resolution) },
-      uLook:style.waterLook,uCloudDome:style.cloudDome,uCloudDomeMatrix:style.cloudDomeMatrix,uCloudDomeOn:style.cloudDomeOn,uProbeColour:style.probeColour,uProbeDistance:style.probeDistance,uProbeInfo:style.probeInfo,uProbePoints:style.probePoints,uMirror:style.mirror,uMirrorMatrix:style.mirrorMatrix,uMirrorLevel:style.mirrorLevel,uMirrorOn:style.mirrorOn,uAir:style.air,uAirGrid:style.airGrid,uWind:style.wind,uRipple:style.ripple,uRippleArea:style.rippleArea,uFlow:{value:flow},uChannel:{value:current},uRiver: { value: river ? 1 : 0 }, ...T.UniformsUtils.merge([T.UniformsLib.fog]) },
+      uLook:style.waterLook,uWaterLight:style.waterLight,uSkySun:style.skySun,uTwilight:style.twilight,uCloudDome:style.cloudDome,uCloudDomeMatrix:style.cloudDomeMatrix,uCloudDomeOn:style.cloudDomeOn,uProbeColour:style.probeColour,uProbeDistance:style.probeDistance,uProbeInfo:style.probeInfo,uProbePoints:style.probePoints,uMirror:style.mirror,uMirrorMatrix:style.mirrorMatrix,uMirrorLevel:style.mirrorLevel,uMirrorOn:style.mirrorOn,uAir:style.air,uAirGrid:style.airGrid,uWind:style.wind,uRipple:style.ripple,uRippleArea:style.rippleArea,uFlow:{value:flow},uChannel:{value:current},uRiver: { value: river ? 1 : 0 }, ...T.UniformsUtils.merge([T.UniformsLib.fog]) },
     fog: true,
     vertexShader: `varying vec3 vPlace; varying vec3 vView;
       #ifdef VERTEX_CURRENT
@@ -631,7 +662,7 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
       uniform sampler2D uMirror;uniform mat4 uMirrorMatrix;uniform float uMirrorLevel,uMirrorOn;
       uniform sampler2D uRiverBed;uniform vec3 uRiverOrigin;uniform vec2 uRiverSize;
       uniform sampler2D uProbeColour,uProbeDistance,uCloudDome; uniform mat4 uCloudDomeMatrix; uniform float uCloudDomeOn; uniform vec4 uProbeInfo; uniform vec3 uProbePoints[8];
-      uniform float uTime; uniform float uLook; uniform float uRiver; uniform vec3 uSun; uniform sampler2D uHeights; uniform sampler2D uFlow; uniform sampler2D uChannel; uniform vec4 uGrid;
+      uniform float uTime; uniform float uLook; uniform float uRiver; uniform vec3 uSun; uniform vec3 uWaterLight; uniform sampler2D uHeights; uniform sampler2D uFlow; uniform sampler2D uChannel; uniform vec4 uGrid;
       varying vec3 vPlace; varying vec3 vView;
       #ifdef VERTEX_CURRENT
         varying vec4 vCurrent; varying vec4 vChannel; varying vec2 vWave;
@@ -827,7 +858,7 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
         float rise=mix(eye.y,reflected.y,.35)+.015*noised(vec2(atan(reflected.z,reflected.x)*9.,0.)).x;
         // Forest at the waterline, shaded granite above it, sky over the rim.
         vec3 walls=mix(vec3(.024,.046,.032),vec3(.11,.13,.125),smoothstep(.015,.07,rise));
-        sky=mix(sky,walls,(1.-smoothstep(.05,.16,rise))*.85);
+        sky=mix(sky,walls*uWaterLight,(1.-smoothstep(.05,.16,rise))*.85);
         // Where a mirror was drawn and this surface lies at the lake's level, the reflection is
         // the scene itself, its lookup bent by the ripples' slope.
         float mirrored=uMirrorOn*(1.-smoothstep(.25,.5,abs(vPlace.y-uMirrorLevel)));
@@ -846,14 +877,14 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
           sunlight*=scenerySunLight(vPlace,vec3(0.,1.,0.));
         #endif
         // A rippled surface's reflection is a little blurred and dimmed; the body colour holds through it.
-        vec3 col=mix(water*mix(.6,1.,sunlight),sky,fresnel*.82);
-        vec3 light=vec3(1.,.94,.78)*(sheen+glint*4.)*sunlight;
+        vec3 col=mix(water*uWaterLight*mix(.6,1.,sunlight),sky,fresnel*.82);
+        vec3 light=vec3(1.,.94,.78)*uWaterLight*(sheen+glint*4.)*sunlight;
         // Caustics on the shallow bed, added after blending (premultiplied) so
         // they show however clear the water is.
         float caustic=pow(1.-abs(noised(p*.55+flow*speed*uTime*.4+vec2(uTime*.11,-uTime*.07)).x*2.-1.),6.)*exp(-depth*.5)*smoothstep(0.,.25,depth)*sunlight;
         // Slicks and flecks on running water, only where it runs: a faint accent (one thresholded octave draws
         // contoured blobs and grain when it is pushed, 2026-11-27).
-        col=mix(col,mix(sky,vec3(.62,.68,.66),.4),streak*.16*uRiver*smoothstep(.7,2.,speed));
+        col=mix(col,mix(sky,vec3(.62,.68,.66)*uWaterLight,.4),streak*.16*uRiver*smoothstep(.7,2.,speed));
         // Running water read from afar: foam lines and broad aerated bands carried down the current,
         // and riffles where the river falls fastest. Drawn in the current's own coordinates (seconds
         // of flow, metres across), each fades before a pixel spans it across the current, and none
@@ -886,21 +917,21 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
             carried+=fade*(lines*mix(.25,1.,broken)*.24+bands*.07+riffleAt*.22*broken);
           }
           carried=running*clamp(carried,0.,1.);
-          col=mix(col,mix(sky,vec3(.74,.8,.78),.6),carried);
+          col=mix(col,mix(sky,vec3(.74,.8,.78)*uWaterLight,.6),carried);
           // Aerated water on the crests: paler and greyer than foam on a beach, lit by the sun on its near face.
-          col=mix(col,vec3(.74,.82,.82)*mix(.8,1.,max(0.,dot(n,uSun)))*mix(.7,1.,sunlight),cap*.45);
+          col=mix(col,vec3(.74,.82,.82)*uWaterLight*mix(.8,1.,max(0.,dot(n,uSun)))*mix(.7,1.,sunlight),cap*.45);
         }
         // A ring's faces catch the sky: over clear shallow water a ripple a few centimetres high barely moves the
         // reflection, yet a real one shows as a bright line. Lit by its own steepness, so only real ripples glint.
         float rippleGlint=smoothstep(.02,.1,rippleSteep);
-        col=mix(col,mix(sky,vec3(.86,.93,.95),.5),rippleGlint*.3);
+        col=mix(col,mix(sky,vec3(.86,.93,.95)*uWaterLight,.5),rippleGlint*.3);
         // The trail left by whatever moved through the water: aerated, pale and broken, fading as it settles.
         float trailFoam=smoothstep(.04,.6,trail)*mix(.55,1.,noised(vPlace.xz*3.7+uTime*.3).x);
-        col=mix(col,vec3(.78,.85,.85)*mix(.7,1.,sunlight),trailFoam*.75);
+        col=mix(col,vec3(.78,.85,.85)*uWaterLight*mix(.7,1.,sunlight),trailFoam*.75);
         // Lapping foam only where the water thins, travelling up the shore.
         float shore=1.-smoothstep(.03,.3,depth);
         float foam=shore*smoothstep(.5,.95,noised(p*.9+vec2(uTime*.13,0.)).x+.15*sin(uTime*1.1-depth*16.));
-        col=mix(col,vec3(.62,.68,.6),foam*.18);
+        col=mix(col,vec3(.62,.68,.6)*uWaterLight,foam*.18);
         // Optical path grows with depth AND grazing angle: the shallows stay
         // clear over the stones, the deep water closes over. The reflection
         // fades in over the last 0.7 m too, so the bank shows no drawn edge.
@@ -918,7 +949,7 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
-        gl_FragColor.rgb=gl_FragColor.rgb*gl_FragColor.a+vec3(.8,.9,.75)*caustic*.09*(1.-opacity);
+        gl_FragColor.rgb=gl_FragColor.rgb*gl_FragColor.a+vec3(.8,.9,.75)*uWaterLight*caustic*.09*(1.-opacity);
       }`
   });
 }

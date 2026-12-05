@@ -564,7 +564,9 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
     geometry.attributes.forestInterval.setXY(0,0,1);
     return {mesh,detail,triangles:stage.triangles,height:shapeCache.get(key)[0].geometry.boundingBox.max.y};
   }
-  return {group,stats,distantShadowGroup,distantShadowBounds,update,updateShadowCasters,shadowCrowns,makeReviewTree,
+  // Each drawn tree's world box as it is drawn (adopted design, not the source model): what decorations fit to.
+  const treeBoxes=()=>records.map(r=>r.visibleBox);
+  return {group,stats,distantShadowGroup,distantShadowBounds,update,updateShadowCasters,shadowCrowns,makeReviewTree,treeBoxes,
     // For review: off shows every tile again on the next update.
     setRidgeCulling(on){ridge=on?options.ridge:null;if(!on)for(const b of batches)if(b.hidden){b.hidden=false;changedPools.add(b.pool);}cursor=0;sweepFrom.set(Infinity,0,0);lastKey='';},
     setQuality(quality){requestedBudgets=options.budgets??treeBudgetsForQuality(quality,defaultBudgets);stats.quality=quality;lastKey='';},invalidateShadows(){stats.shadowRevision++;lastKey='';},

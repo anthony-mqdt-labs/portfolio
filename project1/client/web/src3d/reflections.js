@@ -405,13 +405,13 @@ export function createReflections(renderer,{level,lake,sky,clouds=null,opaque,mo
   });
   u.uSsrColor.value=snapshot.target.texture;u.uSsrDepth.value=snapshot.target.depthTexture;
   const stats={drawn:false,width:0,height:0,calls:0,triangles:0,snapshots:0,probes:0,coverage:0,mode:'off'};
-  let probes=null,time='golden',probeOnly=false;
+  let probes=null,time='golden',gain=1,probeOnly=false;
   function setProbes(loaded){probes=loaded;stats.probes=loaded?loaded.count:0;applyProbes();}
-  function setTime(name){time=name;applyProbes();}
+  function setTime(name,brightness=1){time=name;gain=brightness;applyProbes();}
   function applyProbes(){
     const colour=probes?.colour[time]??null;
     u.uProbeColour.value=colour;u.uProbeDistance.value=colour?probes.distance:null;
-    u.uProbeInfo.value.set(colour?probes.count:0,probes?.height??1,PROBE_SIN_MIN,probes?.scale[time]??1);
+    u.uProbeInfo.value.set(colour?probes.count:0,probes?.height??1,PROBE_SIN_MIN,(probes?.scale[time]??1)*gain);
     probes?.points.forEach((p,i)=>u.uProbePoints.value[i].fromArray(p));
   }
   function update(scene,camera,enabled){

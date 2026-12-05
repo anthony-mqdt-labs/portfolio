@@ -7,7 +7,11 @@
  * the core lays, the river and the lake, the parakite route and the named places.
  */
 import * as T from '../vendor/three.module.min.js';
-const TIME_LABELS={golden:'Golden hour',dusk:'Evening',day:'Morning'};
+import { HOUR_LABELS as TIME_LABELS } from './journey-hours.js';
+
+const TRAVEL_PLACES=['tumble-hill','tree-village','lake-shore'];
+// A paraglider seen from the front: the canopy's arc, its lines, the pilot hanging below.
+const PARAGLIDER='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 10C5 4 19 4 21.5 10C16 7.6 8 7.6 2.5 10Z" fill="currentColor"/><path d="M4.2 9.6 12 17.2M19.8 9.6 12 17.2M12 8.2v9" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/></svg>';
 
 // Each control: what it does, its keyboard keys, its controller buttons. Keys and buttons render
 // as map-legend symbols; an empty list means that input has no binding for it.
@@ -17,10 +21,11 @@ const CONTROLS={
     ['Jump',['Space'],['A']],['Tuck and roll, held',['Shift'],['LB']],['Dive in water, press to toggle; under, swim where you look and Space rises',['Shift'],['LB']],['Dodge at low speed, slide at a run',['Ctrl'],['R3']],
     ['Dodge at a run',['Shift + Ctrl'],['LB + R3']],['Bound out of a slide',['Space'],['A']],
     ['Draw the katana',['F'],['Y']],['Slash',['Q','Click'],['B']],['Charge, held',['R'],['RT']],
+    ['Wall run: jump along a wall at speed',['Space'],['A']],['Wall jump, on a wall',['Space'],['A']],
     ['Climb by moving into a trunk',['WASD'],['L stick']],['Launch from a giant redwood crown',['1','2','3'],['D-pad','X']],['First person',['V'],['L3']],['Build or service equipment nearby',['I'],['RB']],['Board the gondola, on a station deck',['G'],['RB']],['Map',['Esc','M'],['Menu']]]},
   stair:{title:'On a tree village stair',rows:[
     ['Climb or go down the stair',['WASD'],['L stick']],['Step off at a gallery, at a gap in the rail',['WASD'],['L stick']],
-    ['Jump',['Space'],['A']],['Vault the handrail: a quick tap toward it',['Space'],['A']],['Slide down the handrail, held',['Shift'],['LB']],
+    ['Hop along the stair',['Space'],['A']],['Vault the handrail, or jump off where it is open: push out and jump',['Space'],['A']],['Slide down the handrail, held',['Shift'],['LB']],
     ['First person',['V'],['L3']],['Look',['Drag','Arrows'],['R stick']],['Map',['Esc','M'],['Menu']]]},
   harness:{title:'Paramotor, on the ground',rows:[
     ['Start the take-off run',['Space'],['A']],['Steer',['A','D'],['L stick']],['Motor up, down',['R','F'],['RB','LB']],
@@ -40,7 +45,7 @@ const CONTROLS={
   gondola:{title:'Gondola',rows:[['Fast travel to the far station',['T'],['RB']],['View',['V'],['Y']],['Look',['Drag','Arrows'],['R stick']],['Map',['Esc','M'],['Menu']]]},
 };
 const MENU_CONTROLS={
-  map:[['Choose a place',['Arrows','WASD','Click'],['D-pad','L stick']],['Travel there',['Enter'],['A']],
+  map:[['Choose a place',['Arrows','WASD','Click'],['D-pad','L stick']],['Travel or fly from the chosen circle',['Enter'],['A']],
     ['Fly the speed wing from North Wall',['L'],['Y']],['Fly the speed wing from Tumble Hill',['H'],['X']],['All controls',['Tab'],['RB']],['Back to the valley',['Esc'],['B','Menu']]],
   controls:[['Back to the map',['Tab'],['LB']],['Back to the valley',['Esc'],['B','Menu']]],
 };
@@ -59,7 +64,20 @@ function legend(rows,{caption}={}){
     el('div',{className:'control-head'},el('span',{textContent:''}),el('span',{textContent:'Keyboard'}),el('span',{textContent:'Controller'})),...rows.map(controlRow));
 }
 
-export function createPlayerUI({places,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,course,launch,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,flightStatsDock}){
+export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,course,launch,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,flightStatsDock}){
+  // The map offers three places to fast-travel to and two speed-wing launches (spots). The rest of the valley is
+  // still drawn, and the dev menu still reaches every place.
+  const places=TRAVEL_PLACES.map(id=>allPlaces.find(p=>p.id===id)).filter(Boolean);
+  const wallAbout=allPlaces.find(p=>p.id==='north-wall')?.about??'';
+  // A flight spot sits on the map like a place, with a paraglider in its circle. The Tumble Hill one stands 480 m
+  // west of the hill's own circle (whose name runs east of it).
+  const [hx,hy]=places.find(p=>p.id==='tumble-hill')?.arrive_xy_m??launch.xy_m;
+  const flights=[
+    {id:'fly-north-wall',label:'Fly the speed wing from North Wall',name:'North Wall',kind:'flight',arrive_xy_m:launch.xy_m,about:wallAbout,verb:'Fly',run:()=>{close();startParakite();}},
+    {id:'fly-tumble-hill',label:'Fly the speed wing from Tumble Hill',name:'',kind:'flight',arrive_xy_m:[hx-480,hy],about:'Speedfly from the long open slope of Tumble Hill.',verb:'Fly',run:()=>{close();startParakite('tumble-hill');}},
+  ];
+  const spots=[...places,...flights];
+  for(const s of spots)if(s.id==='tumble-hill'||s.id==='fly-tumble-hill')s.callout='above';
   const root=el('div',{className:'player-ui'});
   const card=el('aside',{className:'key-card',ariaLabel:'Controls'});
   const toast=el('div',{className:'arrival',ariaLive:'polite'});
@@ -77,7 +95,8 @@ export function createPlayerUI({places,arriveAt,startParakite,navigation,ground,
   root.append(card,flightStats,perch,toast,menu);document.body.append(root);
 
   // ---- the map, drawn once from the world
-  const pts=[...places.map(p=>p.arrive_xy_m),...course.control_xy_m];
+  // The sheet keeps framing the whole valley (every named place), as it did when all of them could be travelled to.
+  const pts=[...allPlaces.map(p=>p.arrive_xy_m),...spots.map(p=>p.arrive_xy_m),...course.control_xy_m];
   const pad=1400,x0=Math.min(...pts.map(p=>p[0]))-pad,x1=Math.max(...pts.map(p=>p[0]))+pad,y0=Math.min(...pts.map(p=>p[1]))-pad,y1=Math.max(...pts.map(p=>p[1]))+pad;
   const W=1200,H=Math.round(W*(y1-y0)/(x1-x0)),scale=(x1-x0)/W;
   const toPx=([x,y])=>[(x-x0)/scale,(y1-y)/scale],toWorld=(px,py)=>[x0+px*scale,y1-py*scale];
@@ -123,13 +142,15 @@ export function createPlayerUI({places,arriveAt,startParakite,navigation,ground,
   const controlsSheet=el('div',{className:'controls-sheet',hidden:true});
   menu.append(sheet,controlsSheet);
   const here=el('div',{className:'you-are-here',ariaHidden:'true'},el('span',{className:'here-ring'}),el('span',{className:'here-label',textContent:'You are here'}));
-  const placeMarkers=places.map(p=>{
-    const b=el('button',{className:`place place-${p.kind}`,type:'button'},el('span',{className:'place-dot'}),el('span',{className:'place-name',textContent:p.label}));
-    b.addEventListener('click',()=>{if(selected===p)travel();else select(p);});
+  const placeMarkers=spots.map(p=>{
+    const dot=el('span',{className:'place-dot'});if(p.kind==='flight')dot.innerHTML=PARAGLIDER;
+    const b=el('button',{className:`place place-${p.kind}`,type:'button',ariaLabel:p.label},dot,...((p.name??p.label)?[el('span',{className:'place-name',textContent:p.name??p.label})]:[]));
+    b.addEventListener('click',()=>{if(selected===p)go();else select(p);});
     return [p,b];
   });
-  markers.append(...placeMarkers.map(([,b])=>b),here);
-  const launchMark=el('span',{className:'launch-mark',title:launch.label,ariaHidden:'true'});markers.append(launchMark);
+  // The call to action: a red box on the chosen circle, its triangle pointing at it. Clicking it, or the circle again, goes.
+  const goBox=el('button',{type:'button',className:'go',onclick:()=>go()});
+  markers.append(...placeMarkers.map(([,b])=>b),here,goBox);
   // On the paper a mark sits at its map pixel; over the scene it sits where the camera sees that ground.
   const v=new T.Vector3();
   function layout(){
@@ -140,7 +161,12 @@ export function createPlayerUI({places,arriveAt,startParakite,navigation,ground,
       node.style.left=`${c.left+(v.x+1)/2*c.width-r.left}px`;node.style.top=`${c.top+(1-v.y)/2*c.height-r.top}px`;
     };
     for(const [p,b] of placeMarkers)put(b,p.arrive_xy_m);
-    put(launchMark,launch.xy_m);
+    put(goBox,selected.arrive_xy_m);
+    // Left of the circle (the names run to its right); above it where the left is crowded or off the sheet; below at the top.
+    let side=selected.callout??'left';
+    if(side==='left'&&parseFloat(goBox.style.left)<120)side='above';
+    if(side==='above'&&parseFloat(goBox.style.top)<64)side='below';
+    goBox.dataset.side=side;
     const s=navigation.state;if(s&&navigation.mode!=='orbit'){here.hidden=false;put(here,[s.x,s.y],s.z);}else here.hidden=true;
     scaleBar.querySelector('.scale-rule').style.width=`${2000/scale*k}px`;
   }
@@ -184,17 +210,16 @@ export function createPlayerUI({places,arriveAt,startParakite,navigation,ground,
     navigation.glideFrom(from,DOWN,4);panning=navigation.shotActive;
   }
   function leave(){const from=sceneShown()?camera.position.clone():null;close();if(from)panDown(from);}
-  function select(p){selected=p;for(const [q,b] of placeMarkers)b.setAttribute('aria-current',String(q===p));renderSide();}
+  function select(p){selected=p;for(const [q,b] of placeMarkers)b.setAttribute('aria-current',String(q===p));goBox.textContent=p.verb??'Travel';renderSide();if(open)layout();}
+  const go=()=>selected.run?selected.run():travel();
   function nearestTo(){const s=navigation.state;if(!s)return selected;return places.reduce((a,p)=>Math.hypot(p.arrive_xy_m[0]-s.x,p.arrive_xy_m[1]-s.y)<Math.hypot(a.arrive_xy_m[0]-s.x,a.arrive_xy_m[1]-s.y)?p:a);}
   function renderSide(){
-    const actions=[el('button',{type:'button',className:'action action-primary',onclick:travel},'Travel to ',selected.label),
-      el('button',{type:'button',className:'action',onclick:()=>{close();startParakite();}},'Fly the speed wing from North Wall'),
-      el('button',{type:'button',className:'action',onclick:()=>{close();startParakite('tumble-hill');}},'Fly the speed wing from Tumble Hill')];
+    const actions=[];
     if(learnParakite&&navigation.mode==='walk')actions.push(el('button',{type:'button',className:'action',onclick:()=>{
       close();if(!learnParakite())notice('Look for Juno on open ground.');
     }},'Learn speedflying with Juno'));
     side.replaceChildren(el('h3',{className:`side-name side-${selected.kind}`,textContent:selected.label}),el('p',{className:'side-about',textContent:selected.about}),
-      el('div',{className:'actions'},...actions),legend(MENU_CONTROLS.map,{caption:'This map'}));
+      ...(actions.length?[el('div',{className:'actions'},...actions)]:[]),legend(MENU_CONTROLS.map,{caption:'This map'}));
   }
   function notice(text){toast.replaceChildren(el('span',{className:'notice',textContent:text}));toast.classList.remove('shown');void toast.offsetWidth;toast.classList.add('shown');
   }
@@ -219,7 +244,7 @@ export function createPlayerUI({places,arriveAt,startParakite,navigation,ground,
   function move(dx,dy){
     // The nearest place in the direction pressed, weighting distance by how far off the line it lies.
     const [sx,sy]=selected.arrive_xy_m;let best=null,score=Infinity;
-    for(const p of places){if(p===selected)continue;const vx=p.arrive_xy_m[0]-sx,vy=p.arrive_xy_m[1]-sy,dist=Math.hypot(vx,vy),cos=(vx*dx+vy*dy)/dist;
+    for(const p of spots){if(p===selected)continue;const vx=p.arrive_xy_m[0]-sx,vy=p.arrive_xy_m[1]-sy,dist=Math.hypot(vx,vy),cos=(vx*dx+vy*dy)/dist;
       if(cos<.35)continue;const s=dist*(2-cos);if(s<score){score=s;best=p;}}
     if(best)select(best);
   }
@@ -305,7 +330,7 @@ export function createPlayerUI({places,arriveAt,startParakite,navigation,ground,
     if(e.code==='Tab'){show(sheetName==='map'?'controls':'map');return;}
     if(sheetName!=='map')return;
     const dir={ArrowUp:[0,1],KeyW:[0,1],ArrowDown:[0,-1],KeyS:[0,-1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]}[e.code];
-    if(dir)move(...dir);else if(e.key==='Enter')travel();else if(e.code==='KeyL'){close();startParakite();}else if(e.code==='KeyH'){close();startParakite('tumble-hill');}
+    if(dir)move(...dir);else if(e.key==='Enter')go();else if(e.code==='KeyL'){close();startParakite();}else if(e.code==='KeyH'){close();startParakite('tumble-hill');}
   },true);
   const held=new Set();let stickReady=true;
   function poll(now){
@@ -322,7 +347,7 @@ export function createPlayerUI({places,arriveAt,startParakite,navigation,ground,
           const ax=pad?.axes[0]??0,ay=pad?.axes[1]??0,stick=Math.hypot(ax,ay)>.6;
           if(stick&&stickReady){move(ax,-ay);stickReady=false;}else if(!stick)stickReady=true;
           if(edge(12))move(0,1);if(edge(13))move(0,-1);if(edge(14))move(-1,0);if(edge(15))move(1,0);
-          if(edge(0))travel();else if(edge(3)){close();startParakite();}else if(edge(2)){close();startParakite('tumble-hill');}else if(edge(5))show('controls');
+          if(edge(0))go();else if(edge(3)){close();startParakite();}else if(edge(2)){close();startParakite('tumble-hill');}else if(edge(5))show('controls');
         }else if(edge(4))show('map');
       }
     }
@@ -330,5 +355,5 @@ export function createPlayerUI({places,arriveAt,startParakite,navigation,ground,
     requestAnimationFrame(poll);
   }
   requestAnimationFrame(poll);
-  return {open:openMenu,close,arrived,hold,get isOpen(){return open;},select:id=>select(places.find(p=>p.id===id))};
+  return {open:openMenu,close,arrived,hold,get isOpen(){return open;},select:id=>select(spots.find(p=>p.id===id)??allPlaces.find(p=>p.id===id)??selected)};
 }

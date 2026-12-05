@@ -1,18 +1,19 @@
 /** Stair mode on the tree village's helical stairs, in world metres (x east, y north, z up).
  *
  * A helix is the village's vertical street, not ground to roam: on its treads he is
- * locked to the flight, and the stick only climbs or descends it. He steps off where
- * a gallery spur meets it (stick outward) and at its foot. Three moves leave the treads
- * (player.json walk.stair):
- *   - a jump tap shorter than tap_s, with the stick across the handrail, vaults it;
- *   - any other jump press is an ordinary jump, and walk.js takes him from there;
+ * locked to the flight, and the stick only climbs or descends it (any push with a
+ * share up or down the flight is a full one that way). He steps off where a gallery
+ * spur meets it (stick outward) and at its foot. Jumping (player.json walk.stair):
+ *   - with the stick outward over the handrail, he vaults it;
+ *   - with the stick outward where the rail is open, he jumps off the flight;
+ *   - any other press is a hop that stays on the flight: up or down it, back onto the treads;
  *   - the tuck sits him on the handrail and he slides down it while it is held.
  * The geometry is the village tree recipe's own record (village_stairs.json): treads
  * [y, psi, rho_in, rho_out] in the asset's glTF frame (+Y up, psi from +Z toward +X),
  * the handrail's spans in tread indices, and the treads where gallery spurs meet it.
  */
 const apply=(m,[x,y,z])=>[0,1,2].map(r=>m[r]*x+m[4+r]*y+m[8+r]*z+m[12+r]);
-const defaults={walk_mps:2.4,run_mps:4.5,accel_mps2:12,tap_s:.18,vault_s:.55,vault_out_m:.75,vault_rise_m:1.35,vault_exit_mps:2.6,
+const defaults={walk_mps:2.4,run_mps:4.5,accel_mps2:12,hop_mps:7,jump_out_mps:4.5,vault_s:.55,vault_out_m:.75,vault_rise_m:1.35,vault_exit_mps:2.6,
   rail_start_mps:2,rail_mps:9,rail_friction_mps2:1.2,seat_m:.5,mount_s:.15,exit_reach:2,cooldown_s:.35};
 const rules=config=>({...defaults,...config.stair});
 const smooth=t=>t*t*(3-2*t);
@@ -40,7 +41,7 @@ export function stairPoint(rec,u,rho=null,lift=0){
   return apply(rec.matrix,[r*Math.sin(psi),y+lift,r*Math.cos(psi)]);
 }
 /** Unit world vectors at u: up the flight (across the ground) and outward from the axis; metres of path per tread. */
-function frame(rec,u,rho=null){
+export function stairFrame(rec,u,rho=null){
   const a=stairPoint(rec,u-.5,rho),b=stairPoint(rec,u+.5,rho),p=stairPoint(rec,u,rho),c=apply(rec.matrix,[0,p[2]-rec.matrix[14],0]);
   const ux=b[0]-a[0],uy=b[1]-a[1],h=Math.hypot(ux,uy),ox=p[0]-c[0],oy=p[1]-c[1],o=Math.hypot(ox,oy);
   return {up:[ux/h,uy/h],out:[ox/o,oy/o],length:Math.hypot(ux,uy,b[2]-a[2])};
@@ -65,9 +66,9 @@ export function findStair(stairs,s){
 }
 
 export function attachStair(s,{rec,u},config){
-  const f=frame(rec,u),along=(s.vx??0)*f.up[0]+(s.vy??0)*f.up[1],[x,y,z]=stairPoint(rec,u);
+  const f=stairFrame(rec,u),along=(s.vx??0)*f.up[0]+(s.vy??0)*f.up[1],[x,y,z]=stairPoint(rec,u);
   return {...s,mode:'stair',stair:rec,u,x,y,z,stairPhase:'walk',stairTime:0,stairV:Math.max(-rules(config).run_mps,Math.min(rules(config).run_mps,along)),
-    vaultPending:null,grounded:true,jumpPhase:'grounded',jumpTime:0,sliding:false,vz:0};
+    grounded:true,jumpPhase:'grounded',jumpTime:0,sliding:false,vz:0};
 }
 
 /** Off the stair onto whatever floor is under (x, y): a gallery spur, the foot landing. */
@@ -80,7 +81,9 @@ function airborne(s,[x,y,z],[vx,vy],vz,style,config,c,extra={}){
   return clear(s,{x,y,z,vx,vy,vz,jumpVz:vz,speed:Math.hypot(vx,vy),grounded:false,jumpPhase:'airborne',jumpStyle:style,jumpTier:1,jumpTime:0,
     jumpCount:(s.jumpCount??0)+1,jumpBuffer:0,stairCooldown:c.cooldown_s,...extra});
 }
-const clear=(s,fields)=>{const out={...s,...fields,mode:undefined};for(const k of ['stair','u','stairPhase','stairTime','stairV','vaultPending','railV','vaultFrom'])delete out[k];return out;};
+const clear=(s,fields)=>{const out={...s,...fields,mode:undefined};for(const k of ['stair','u','stairPhase','stairTime','stairV','railV','vaultFrom','hopZ','hopVz'])delete out[k];return out;};
+/** How much of the stick is up (+) or down (-) the flight: a push that is at least a third along it counts in full. */
+const flightShare=(along,mag)=>!mag?0:Math.sign(along)*Math.min(1,mag)*Math.max(0,Math.min(1,(Math.abs(along)/mag-.2)/.35));
 
 export function stepStair(state,input,dt,config,world){
   if(!(dt>0))return {...state};
@@ -88,9 +91,32 @@ export function stepStair(state,input,dt,config,world){
   const edge=!!input.jump&&!s.jumpHeld;s.jumpHeld=!!input.jump;
   const tuckEdge=!!input.tuck&&!s.tuckHeld;s.tuckHeld=!!input.tuck;
   s.stairTime+=dt;
-  const f=frame(rec,s.u),mag=Math.hypot(input.x??0,input.y??0);
-  const along=mag?((input.x??0)*f.up[0]+(input.y??0)*f.up[1]):0,out=mag?((input.x??0)*f.out[0]+(input.y??0)*f.out[1])/mag:0;
+  // `input.flight` = [up, out]: the stick's shares up the flight and out from the bole, as the client
+  // latched them when the stick was pressed (its camera swings round him); else read from the stick here.
+  const f=stairFrame(rec,s.u),mag=Math.hypot(input.x??0,input.y??0);
+  const [upShare,outShare]=input.flight??(mag?[((input.x??0)*f.up[0]+(input.y??0)*f.up[1])/mag,((input.x??0)*f.out[0]+(input.y??0)*f.out[1])/mag]:[0,0]);
+  // Outward only when the push is more out than along: pulling back down the flight toward a
+  // camera outside the rail never vaults or steps off.
+  const along=flightShare(upShare*mag,mag),out=outShare>Math.abs(upShare)?outShare:0;
   const jumpUp=(vel,from)=>airborne(s,from,vel,(j.hop_mps??4.8)+(j.speed_lift??0)*Math.hypot(...vel),Math.hypot(...vel)>.5?'leap':'hop',config,c);
+  const runAmount=Math.max(0,Math.min(1,input.run_amount??(input.run?1:0)));
+  const target=along*(c.walk_mps+(c.run_mps-c.walk_mps)*runAmount);
+
+  if(s.stairPhase==='hop'){
+    // A hop on the flight: up off the treads and down onto them again, carried along it at the pace
+    // he had and steered (at half the walking grip) by the stick.
+    const g=j.gravity_mps2??9.81;
+    s.stairV+=Math.max(-c.accel_mps2*dt/2,Math.min(c.accel_mps2*dt/2,target-s.stairV));
+    s.u=Math.max(0,Math.min(n-1,s.u+s.stairV*dt/f.length));
+    s.hopVz-=g*dt;s.hopZ+=s.hopVz*dt;
+    const landed=s.hopZ<=0;if(landed){s.hopZ=0;s.stairPhase='walk';s.stairTime=0;}
+    const [x,y,z]=stairPoint(rec,s.u),moving=Math.abs(s.stairV)>.05;
+    Object.assign(s,{x,y,z:z+s.hopZ,groundZ:z,speed:Math.abs(s.stairV),vx:f.up[0]*s.stairV,vy:f.up[1]*s.stairV,
+      heading:moving?Math.atan2(f.up[1]*Math.sign(s.stairV),f.up[0]*Math.sign(s.stairV)):s.heading,
+      grounded:landed,jumpPhase:landed?'grounded':'airborne',jumpProgress:landed?0:Math.min(1,Math.max(0,(c.hop_mps-s.hopVz)/(2*c.hop_mps))),stairProgress:0});
+    if(landed){delete s.hopZ;delete s.hopVz;}
+    return s;
+  }
 
   if(s.stairPhase==='vault'){
     // Hand on the rail, body over it: out past the handrail and down the far side, then falling.
@@ -103,7 +129,7 @@ export function stepStair(state,input,dt,config,world){
   }
 
   if(s.stairPhase==='rail'){
-    const span=railSpan(rec,s.u),rail=frame(rec,s.u,tread(rec,s.u)[3]-rec.rail.inset_m);
+    const span=railSpan(rec,s.u),rail=stairFrame(rec,s.u,tread(rec,s.u)[3]-rec.rail.inset_m);
     if(edge)return jumpUp([-rail.up[0]*s.railV,-rail.up[1]*s.railV],stairPoint(rec,s.u,tread(rec,s.u)[3]-rec.rail.inset_m,rec.rail.height_m-c.seat_m));
     if(!input.tuck||!span||s.u<=span[0]){
       // Off the rail onto the treads, still going down at the pace he had (a walk can't keep more).
@@ -120,23 +146,18 @@ export function stepStair(state,input,dt,config,world){
     }
   }
 
-  // Walking the flight. A press with the stick across a stretch of handrail waits tap_s to learn
-  // whether it is a tap (vault) or a held jump; any other press jumps at once.
+  // Walking the flight. A press with the stick outward leaves it: over the handrail (a vault) or,
+  // where the rail is open, a jump off. Any other press hops along the flight and stays on it.
   const railed=!!railSpan(rec,s.u);
-  if(edge){if(out>.5&&railed)s.vaultPending=0;else return jumpUp([f.up[0]*s.stairV,f.up[1]*s.stairV],[s.x,s.y,s.z]);}
-  if(s.vaultPending!==null&&s.vaultPending!==undefined){
-    s.vaultPending+=dt;
-    if(!input.jump&&s.vaultPending<=c.tap_s+1e-9){
-      const [,,ri,ro]=tread(rec,s.u);
-      return {...s,stairPhase:'vault',stairTime:0,vaultPending:null,vaultFrom:{rho:(ri+ro)/2,z:s.z},jumpCount:(s.jumpCount??0)+1,stairProgress:0};
-    }
-    if(!input.jump||s.vaultPending>c.tap_s)return jumpUp([f.up[0]*s.stairV,f.up[1]*s.stairV],[s.x,s.y,s.z]);
+  if(edge){
+    if(out>.5&&railed){const [,,ri,ro]=tread(rec,s.u);return {...s,stairPhase:'vault',stairTime:0,vaultFrom:{rho:(ri+ro)/2,z:s.z},jumpCount:(s.jumpCount??0)+1,stairProgress:0};}
+    if(out>.5)return jumpUp([f.out[0]*c.jump_out_mps+f.up[0]*s.stairV,f.out[1]*c.jump_out_mps+f.up[1]*s.stairV],[s.x,s.y,s.z]);
+    return {...s,stairPhase:'hop',stairTime:0,hopZ:0,hopVz:c.hop_mps,grounded:false,jumpPhase:'airborne',jumpTime:0,jumpProgress:0,
+      jumpStyle:Math.abs(s.stairV)>.5?'leap':'hop',jumpTier:1,jumpCount:(s.jumpCount??0)+1,jumpVz:c.hop_mps};
   }
   if(tuckEdge&&railed&&s.u>railSpan(rec,s.u)[0]+.5){
-    return {...s,stairPhase:'rail',stairTime:0,railV:Math.max(c.rail_start_mps,-s.stairV),stairV:0,vaultPending:null};
+    return {...s,stairPhase:'rail',stairTime:0,railV:Math.max(c.rail_start_mps,-s.stairV),stairV:0};
   }
-  const runAmount=Math.max(0,Math.min(1,input.run_amount??(input.run?1:0)));
-  const target=along*(c.walk_mps+(c.run_mps-c.walk_mps)*runAmount);
   s.stairV+=Math.max(-c.accel_mps2*dt,Math.min(c.accel_mps2*dt,target-s.stairV));
   s.u+=s.stairV*dt/f.length;
   // Off at the foot (walking down off it), or onto a gallery spur (stick out, where the rail is open).

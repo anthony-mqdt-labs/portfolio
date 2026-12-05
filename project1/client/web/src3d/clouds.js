@@ -8,6 +8,7 @@ import {createCloudShadows} from './cloud-shadows.js';
 import {createCloudLighting,CLOUD_LIGHT_GLSL} from './cloud-lighting.js';
 import {cloudCellBounds,skyFor} from './cloud-shadow-field.js';
 import {createSunRays} from './sun-rays.js';
+import {createAtmosphereVolume} from './atmosphere-volume.js';
 import {buildCloudNoise,cloudForm,CLOUD_DENSITY_GLSL} from './cloud-field.js';
 import {ATMOSPHERE_SKY_GLSL} from './atmosphere-sky.js';
 // Denser view rays retain eroded cloud detail during close flight.
@@ -46,7 +47,7 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground){
     const bounds=cloudCellBounds(cell,atmosphere),centre=new T.Vector3(...bounds.centre),extent=new T.Vector3(...bounds.extent);
     const form=cloudForm(cell.seed,bounds.extent);
     const material=new T.ShaderMaterial({glslVersion:T.GLSL3,side:T.BackSide,transparent:true,depthWrite:false,depthTest:false,
-      uniforms:{uCloudLight:{value:lighting.target.texture},uCloudLightOrigin:{value:far?new T.Vector2():lighting.origins[index]},uCloudLightSize:{value:lighting.size},uDepth:{value:opaque.depthTexture},uNoise:{value:texture},uCentre:{value:centre},uExtent:{value:extent},uResolution:{value:size},uNear:{value:camera.near},uFar:{value:camera.far},uForward:forward,uSun:style.sun,uTime:style.time,uWind:style.cloudWind,uSeed:{value:cell.seed},uBillow:{value:form.billows},uForm:{value:new T.Vector4(...form.form)},uBillowRate:{value:form.rate},uSupport:{value:form.support},uRelief:{value:.045*form.form[3]/form.form[1]},uWarmth:style.warmth},
+      uniforms:{uCloudLight:{value:lighting.target.texture},uCloudLightOrigin:{value:far?new T.Vector2():lighting.origins[index]},uCloudLightSize:{value:lighting.size},uDepth:{value:opaque.depthTexture},uNoise:{value:texture},uCentre:{value:centre},uExtent:{value:extent},uResolution:{value:size},uNear:{value:camera.near},uFar:{value:camera.far},uForward:forward,uSun:style.sun,uTime:style.time,uWind:style.cloudWind,uSeed:{value:cell.seed},uBillow:{value:form.billows},uForm:{value:new T.Vector4(...form.form)},uBillowRate:{value:form.rate},uSupport:{value:form.support},uRelief:{value:.045*form.form[3]/form.form[1]},uWarmth:style.warmth,uCloudTint:style.cloudTint,uSkySun:style.skySun,uTwilight:style.twilight},
       vertexShader:`out vec3 vWorld;void main(){vWorld=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}`,
       defines:far?{CLOUD_FAR:1}:{},
       fragmentShader:`precision highp sampler3D;
@@ -57,7 +58,7 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground){
         #endif
         in vec3 vWorld;out vec4 fragColor;
         uniform sampler2D uDepth;uniform sampler3D uNoise;uniform vec3 uCentre,uExtent,uForward,uSun;uniform vec2 uResolution,uWind;uniform float uNear,uFar,uTime,uSeed;
-        uniform float uWarmth,uBillowRate,uRelief,uSupport;
+        uniform float uWarmth,uBillowRate,uRelief,uSupport;uniform vec3 uCloudTint;
         ${ATMOSPHERE_SKY_GLSL}
         ${CLOUD_DENSITY_GLSL}
         ${CLOUD_LIGHT_GLSL}
@@ -130,7 +131,7 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground){
           float alpha=1.-trans;if(alpha<.008)discard;
           // Haze uses the same clear-air colour as the background at this ray.
           float haze=1.-exp(-entry*.000065);
-          vec3 colour=mix(light/max(.001,alpha),clearSky(ray,uSun,uWarmth,cameraPosition.y),haze);
+          vec3 colour=mix(light/max(.001,alpha)*uCloudTint,clearSky(ray,uSun,uWarmth,cameraPosition.y),haze);
           fragColor=vec4(colour,alpha);
         }`
     });
@@ -166,13 +167,15 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground){
     volumes.children.forEach((b,i)=>{if(depths[i])b.material.uniforms.uDepth.value=depths[i];});forward.value.copy(view);size.copy(viewSize);
   }
   const rays=createSunRays(opaque.depthTexture,cloudy.texture,opaque.texture);
+  const airOn={value:0};
+  const air=createAtmosphereVolume(renderer,{depth:opaque.depthTexture,noise:texture,camera});
   // A screen rectangle (uv x0,y0,x1,y1) the clouds thin out of by `clear` (0..1): the map menu looks
   // through them at the ground it charts.
   const clearRect={value:new T.Vector4(0,0,1,1)},clear={value:0};
   fullscreen.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthWrite:false,depthTest:false,
-    uniforms:{uWorld:{value:opaque.texture},uCloud:{value:cloudy.texture},uDepth:{value:opaque.depthTexture},uRays:{value:rays.target.texture},uRayStrength:rays.strength,uRayDepth:{value:new T.Vector2(camera.near,camera.far)},uWarmth:style.warmth,uClearRect:clearRect,uClear:clear},
+    uniforms:{uWorld:{value:opaque.texture},uCloud:{value:cloudy.texture},uDepth:{value:opaque.depthTexture},uRays:{value:rays.target.texture},uRayStrength:rays.strength,uRayDepth:{value:new T.Vector2(camera.near,camera.far)},uWarmth:style.warmth,uAir:{value:air.target.texture},uAirOn:airOn,uRayTint:style.rayTint,uDither:style.dither,uClearRect:clearRect,uClear:clear},
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:`uniform sampler2D uWorld,uCloud,uDepth,uRays;uniform float uRayStrength,uWarmth,uClear;uniform vec2 uRayDepth;uniform vec4 uClearRect;varying vec2 vUv;
+    fragmentShader:`uniform sampler2D uWorld,uCloud,uDepth,uRays,uAir;uniform float uRayStrength,uWarmth,uClear,uAirOn,uDither;uniform vec3 uRayTint;uniform vec2 uRayDepth;uniform vec4 uClearRect;varying vec2 vUv;
       vec3 composite(vec2 uv){vec4 c=texture2D(uCloud,uv);
         // Feathered outward, so the rectangle itself stays clear; wider as the clouds return, so no edge shows.
         vec2 e=vec2(mix(.06,.4,1.-uClear));vec2 inside=smoothstep(uClearRect.xy-e,uClearRect.xy,uv)*(1.-smoothstep(uClearRect.zw,uClearRect.zw+e,uv));
@@ -180,6 +183,8 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground){
         return texture2D(uWorld,uv).rgb*(1.-c.a)+c.rgb;}
       void main(){
         vec3 color=composite(vUv);
+        // Haze and fog in front of the world and its clouds (atmosphere-volume.js); off for the original presets.
+        if(uAirOn>0.){vec2 o=.5/vec2(textureSize(uAir,0));vec4 a=.25*(texture2D(uAir,vUv+o)+texture2D(uAir,vUv-o)+texture2D(uAir,vUv+vec2(o.x,-o.y))+texture2D(uAir,vUv-vec2(o.x,-o.y)));color=color*mix(1.,a.a,uAirOn)+a.rgb*uAirOn;}
         // A small amount of aerial scattering is visible in front of distant
         // forest surfaces too. Reject nearby solids with full-resolution depth;
         // the source aperture itself rejects a sun hidden behind a ridge.
@@ -188,11 +193,13 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground){
           float metres=uRayDepth.x*uRayDepth.y/(uRayDepth.y-depth*(uRayDepth.y-uRayDepth.x));
           float airPath=mix(smoothstep(8.,100.,metres)*.38,1.,sky);
           color+=texture2D(uRays,vUv).r*uRayStrength*.13*airPath*(1.-texture2D(uCloud,vUv).a)
-            *mix(vec3(1.,.91,.72),vec3(1.,.73,.40),uWarmth);
+            *mix(vec3(1.,.91,.72),vec3(1.,.73,.40),uWarmth)*uRayTint;
         }
         gl_FragColor=vec4(color,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        // Dark skies are only a few 8-bit steps deep: one step of noise breaks the rings (new presets only).
+        gl_FragColor.rgb+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.*uDither;
       }`
 
   })));
@@ -207,7 +214,7 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground){
   }
   // `submerged`: the eye is under water. The surface writes no depth, so the full view's clouds would paint over
   // it from below: the dome is marched instead, and sun rays skipped (underwater.js draws its own shafts).
-  function render({strength=1,target=null,submerged=false}={}){
+  function render({strength=1,target=null,submerged=false,sun=null}={}){
     style.cloudDomeOn.value=submerged?1:0;
     style.sunEffects.value=strength;
     renderer.getDrawingBufferSize(dimensions);
@@ -228,8 +235,9 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground){
       renderer.render(volumes,camera);marchWarm=true;selectMarch();
     }
     if(submerged)renderDome();else renderer.render(volumes,camera);
-    rays.render(renderer,camera,dimensions.x,dimensions.y,submerged?0:strength);
+    rays.render(renderer,camera,dimensions.x,dimensions.y,submerged?0:strength*style.rayGain.value);
+    airOn.value=submerged?0:air.amount.value;if(airOn.value>0)air.render(sun,dimensions.x,dimensions.y);
     renderer.setClearColor(color,alpha);renderer.setRenderTarget(target);renderer.render(fullscreen,quadCamera);
   }
-  return {render,rays,volumes,opaque,cloudy,setSky,clearRect,clear,get sky(){return sky.atmosphere;},get shadows(){return sky.shadows;},get lighting(){return sky.lighting;},dispose(){renderer.domElement.removeEventListener('webglcontextrestored',resetMarch);for(const b of built.values()){b.lighting.dispose();b.shadows.dispose();}rays.dispose();opaque.dispose();cloudy.dispose();texture.dispose();geometry.dispose();fullscreen.children.forEach(m=>{m.geometry.dispose();m.material.dispose();});[...built.values()].flatMap(b=>b.boxes).forEach(m=>{m.userData.cloudMarch.full.dispose();m.userData.cloudMarch.skip.dispose();});}};
+  return {render,rays,air,volumes,opaque,cloudy,setSky,clearRect,clear,get sky(){return sky.atmosphere;},get shadows(){return sky.shadows;},get lighting(){return sky.lighting;},dispose(){renderer.domElement.removeEventListener('webglcontextrestored',resetMarch);for(const b of built.values()){b.lighting.dispose();b.shadows.dispose();}rays.dispose();air.dispose();opaque.dispose();cloudy.dispose();texture.dispose();geometry.dispose();fullscreen.children.forEach(m=>{m.geometry.dispose();m.material.dispose();});[...built.values()].flatMap(b=>b.boxes).forEach(m=>{m.userData.cloudMarch.full.dispose();m.userData.cloudMarch.skip.dispose();});}};
 }

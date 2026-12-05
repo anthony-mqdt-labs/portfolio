@@ -152,3 +152,58 @@ export function composeFollowView(camera,target,lowerFraction=0,subject=target,c
  const ndc=Math.tan(before)/tan,after=Math.atan((ndc*(1-lowerFraction)-lowerFraction)*tan);
  camera.rotateX(before-after);
 }
+
+/** The tree village helix's camera: it orbits the trunk's axis outside the handrail, `behind`
+ * radians round from him on the side he has come from, `out` metres beyond him and `lift` above
+ * his feet. Angle, radius and height ease separately, so a turn about of the camera swings it round
+ * the outside of the flight, never through the bole. The side changes only once he has gone the
+ * other way for `hold_s`, so a step back or a hop does not swing the view. `him` is {psi (rad
+ * round the axis, world), rho (m from it), z, dir (+1 travelling toward greater psi, -1, 0 still)};
+ * `from` is the eye's current {psi, rho, z}, to start where the camera already is.
+ * Returns the eye's {psi, rho, z}. */
+export function createStairOrbit({behind=.62,out=4.6,lift=2.4,hold_s=.7,rate=3.5}={}){
+ let eye=null,side=1,against=0;
+ return {
+  reset(){eye=null;against=0;},
+  get side(){return side;},
+  place(him,dt,from=null){
+   if(!eye){
+    eye=from?{...from}:{psi:him.psi-side*behind,rho:him.rho+out,z:him.z+lift};
+    // Start on the side the camera is already on.
+    if(from)side=angle(him.psi-from.psi)>=0?1:-1;
+   }
+   if(him.dir&&him.dir!==side){against+=dt;if(against>=hold_s){side=him.dir;against=0;}}else against=0;
+   const k=1-Math.exp(-Math.max(0,dt)*rate);
+   eye.psi+=angle(him.psi-side*behind-eye.psi)*k;eye.rho+=(him.rho+out-eye.rho)*k;eye.z+=(him.z+lift-eye.z)*k;
+   return {...eye};
+  }
+ };
+}
+
+/** A boom that pulls in toward its target when a solid crosses the sight line (`hit(from, to,
+ * radius)` in core metres, x east, y north, z up), at once, and lets back out at `release` of its
+ * length per second, so a post sweeping past does not pump the view. Three's frame: x east, y up,
+ * z south. Moves `eye` in place and returns the fraction of the boom kept. */
+/** How much of the sight from `target` out to `eye` (world-frame arrays) is clear of solids: 1 when all of it,
+ * else the share before the first, found to 1/64 by halving. */
+export function sightClear(hit,target,eye,radius=.25){
+ if(!hit(target,eye,radius))return 1;
+ const at=f=>target.map((v,i)=>v+(eye[i]-v)*f);let lo=0,hi=1;
+ for(let i=0;i<6;i++){const mid=(lo+hi)/2;if(hit(target,at(mid),radius))hi=mid;else lo=mid;}
+ return lo;
+}
+
+export function createSolidBoom(release=1.5){
+ let kept=1;
+ const core=v=>[v.x,-v.z,v.y];
+ return {
+  reset(){kept=1;},
+  place(eye,target,hit,dt,radius=.25){
+   // Never nearer than 15% of the boom, unless a solid is nearer still: inside his head beats inside a wall.
+   const c=sightClear(hit,core(target),core(eye),radius),clear=c<1?Math.max(Math.min(c,.15),c-.05):1;
+   kept=Math.min(clear,kept+release*Math.max(0,dt));
+   eye.sub(target).multiplyScalar(kept).add(target);
+   return kept;
+  }
+ };
+}

@@ -68,6 +68,7 @@ export function createParakiteTour({panel,camera,canvas,navigation,practice,worl
   }
   function closeScene(){
     if(savedCamera){
+      navigation.faceToward(null);command(world,cat,{verb:'face'});
       camera.position.copy(savedCamera.position);camera.quaternion.copy(savedCamera.rotation);
       camera.fov=savedCamera.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld();
       savedCamera=null;
@@ -216,6 +217,9 @@ export function createParakiteTour({panel,camera,canvas,navigation,practice,worl
         if(age>=callAt)callAt=age+(soundscape.meow(s)?7:.65);
       }
     }else if(savedCamera){
+      // In conversation they face each other, bodies, heads and eyes: she turns to him, he to her face.
+      if(age<.05||Math.floor(age)!==Math.floor(age-dt))command(world,cat,{verb:'face',at:'player',seconds:3});
+      const g=cat.body.state;navigation.faceToward({x:g.x,y:g.y,z:g.z+(cat.height_m??1.4)*.88},dt);
       placeCamera();
       if(pressA)advanceScene();
       else if(pressB&&!back.hidden)finish();

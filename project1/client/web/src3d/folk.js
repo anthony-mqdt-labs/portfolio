@@ -4,14 +4,16 @@
  * flies a pooled flight rig. window.tumbler.folk is the agent's door: observe,
  * command and hand-over by cat id, plus the shared event stream.
  */
+import {createGaze,boneNamed} from './gaze.js';
 import * as T from '../vendor/three.module.min.js';
 import {parseGLB,buildAssetMeshes} from './glb.js';
 import {createFlightRig} from './flight-rig.js';
 import {flightFrame,pilotFrame} from '../../../shared/activities/flight.js';
-import {createFolkWorld,createFolk,stepFolk,observe,command,setController,setDecider,suggest,addThing,setThing,playerSay,FEATURES,VERBS} from '../../../shared/npc/folk.js';
+import {tag as tagRules,createFolkWorld,createFolk,stepFolk,observe,command,setController,setDecider,suggest,addThing,setThing,playerSay,FEATURES,VERBS} from '../../../shared/npc/folk.js';
 import {features} from '../../../shared/npc/mind.js';
 import {DOWN} from '../../../shared/activities/balance.js';
 import {createTumbleBody} from './tumble-body.js';
+import {act,place,createBoneLayer} from './tag-moves.js';
 
 const SRGB=Uint8Array.from({length:256},(_,v)=>{const c=v/255;return Math.round(255*(c<=.0031308?c*12.92:1.055*c**(1/2.4)-.055));});
 const FADE_S=.3,LABEL_M=45,MAX_RIGS=3,DRAW_M=700,HEAD_YAW=1.1,HEAD_PITCH=.45,HEAD_TURN=7,EYE_PX=256;
@@ -32,17 +34,17 @@ function puppet(asset,model){
   for(const name of model.clips)if(!actions[name])throw new Error(`${model.id} is missing clip ${name}`);
   actions.blink.play();
   let current=null,name=null;
-  const head=root.getObjectByName('head'),pitchAxis=new T.Vector3(),q=new T.Quaternion(),parent=new T.Quaternion(),world=new T.Quaternion(),base=new T.Quaternion(),headAt=new T.Vector3();
+  const gaze=createGaze({head:boneNamed(root,'head')??root.getObjectByName('head'),eyes:['eye.L','eye.R'].map(n=>boneNamed(root,n)).filter(Boolean),headYaw:HEAD_YAW,headPitch:HEAD_PITCH,rate:HEAD_TURN});
   const arms=model.id==='juno'?[[],[]]:null;
   if(arms)root.traverse(bone=>{
     if(!bone.isBone)return;
     const match=/^(upper_arm|forearm)\.([LR])$/.exec(bone.name);
     if(match)arms[match[2]==='L'?0:1].push({bone,base:new T.Quaternion(),range:match[1]==='upper_arm'?.32:.38});
   });
-  let yaw=0,pitch=0,looked=false,posed=false;
+  let posed=false;
   return {object,root,mixer,actions,body:null,
     /** Clips may not key the head, so a turn from last frame must not carry into this one. */
-    restoreHead(){if(looked)head.quaternion.copy(base);looked=false;},
+    restoreHead(){gaze.restore();},
     restoreArms(){
       if(!posed)return;
       for(const side of arms)for(const {bone,base} of side)bone.quaternion.copy(base);
@@ -56,25 +58,9 @@ function puppet(asset,model){
       }
       posed=true;
     },
-    /** Turn the head on top of the clip, toward a world point ({x, y, z}, Z up), or ease back to the clip. */
-    look(target,facing,dt){
-      if(!head)return;
-      let wantYaw=0,wantPitch=0;
-      if(target){
-        object.updateWorldMatrix(true,true);head.getWorldPosition(headAt);
-        const dx=target.x-headAt.x,dy=target.y+headAt.z,off=Math.atan2(Math.sin(Math.atan2(dy,dx)-facing),Math.cos(Math.atan2(dy,dx)-facing));
-        // Past a shoulder, a cat looks ahead rather than wringing its neck.
-        if(Math.abs(off)<HEAD_YAW*1.5){wantYaw=Math.max(-HEAD_YAW,Math.min(HEAD_YAW,off));wantPitch=Math.max(-HEAD_PITCH,Math.min(HEAD_PITCH,Math.atan2(target.z-headAt.y,Math.hypot(dx,dy))));}
-      }
-      const k=1-Math.exp(-dt*HEAD_TURN);yaw+=(wantYaw-yaw)*k;pitch+=(wantPitch-pitch)*k;
-      if(Math.abs(yaw)+Math.abs(pitch)<.002)return;
-      base.copy(head.quaternion);looked=true;
-      // The turn is in world terms: about up by yaw, then about the body's own left by -pitch (nose up).
-      pitchAxis.set(Math.cos(facing+yaw+Math.PI/2),0,-Math.sin(facing+yaw+Math.PI/2));
-      head.parent.getWorldQuaternion(parent);head.getWorldQuaternion(world);
-      q.setFromAxisAngle(pitchAxis,-pitch).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw)).multiply(world);
-      head.quaternion.copy(parent.invert().multiply(q));
-    },
+    /** Turn the head, and the eyes for what the head cannot, on top of the clip toward a world point ({x, y, z},
+     * Z up), or ease back to the clip (gaze.js). */
+    look(target,facing,dt){gaze.apply(target,facing,dt);},
     play(next,speed){
       if(next!==name){
         const action=actions[next]??actions.idle;action.reset().play();
@@ -101,11 +87,31 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
   const group=new T.Group();group.name='cat_folk';scene.add(group);
   const puppets=new Map(cats.map((cat,i)=>{const p=puppet(parseGLB(bytes[i]),byModel[cat.id]);group.add(p.object);return [cat.id,p];}));
   // Name and speech labels: plain DOM, only for cats near the camera.
+  // Name and speech labels: plain DOM pills, only for cats near the camera; the cat playing tag gets the loud one.
+  if(!document.getElementById('folk-label-style')){
+    const style=document.createElement('style');style.id='folk-label-style';
+    style.textContent=`
+.folk-label{position:absolute;left:0;top:0;pointer-events:none;z-index:5;text-align:center;will-change:transform;
+  font:600 13px/1.25 system-ui,sans-serif;color:#fff;background:rgba(10,14,22,.66);padding:3px 9px;border-radius:11px;
+  box-shadow:0 1px 4px #0006;max-width:280px;white-space:nowrap}
+.folk-label .said{display:block;font-weight:500;font-style:italic;white-space:normal;margin-top:2px;color:#f3f0e6}
+.folk-label.game{font:800 18px/1.2 system-ui,sans-serif;color:#10131a;padding:5px 13px;border:2px solid #fff;border-radius:14px;
+  box-shadow:0 0 0 3px var(--tag-glow),0 0 18px var(--tag-glow),0 3px 10px #000a;animation:folk-tag-pulse 1.1s ease-in-out infinite}
+.folk-label.game .said{color:#10131a}
+.folk-label.game::after{content:'';position:absolute;left:50%;bottom:-9px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fff}
+.folk-label.game.pinned::after{display:none}
+.folk-label.game.tired{animation:none;font-size:16px;border-color:#efeaff}
+@keyframes folk-tag-pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.18)}}
+.folk-label .arrow{font-size:18px;margin-right:6px;vertical-align:-2px}`;
+    document.head.appendChild(style);
+  }
   const labels=new Map(cats.map(cat=>{
     const el=document.createElement('div');el.className='folk-label';el.hidden=true;
-    Object.assign(el.style,{position:'absolute',pointerEvents:'none',transform:'translate(-50%,-100%)',font:'12px/1.3 system-ui,sans-serif',color:'#fff',
-      textShadow:'0 1px 2px #000a',textAlign:'center',whiteSpace:'nowrap',zIndex:5});
-    canvas.parentElement.appendChild(el);return [cat.id,el];
+    const arrow=document.createElement('span'),name=document.createElement('span'),said=document.createElement('span');
+    arrow.className='arrow';said.className='said';el.append(arrow,name,said);
+    canvas.parentElement.appendChild(el);
+    // sx, sy: its place on screen in pixels (null while hidden); top: the eased world point it hangs from.
+    return [cat.id,{el,arrow,name,said,sx:null,sy:null,top:null}];
   }));
   const rigs=[],flying=new Map(),flightMatrix=new T.Matrix4(),pilotMatrix=new T.Matrix4(),pilotTransform=new T.Matrix4(),v=new T.Vector3(),up=new T.Vector3(0,1,0);
 
@@ -128,10 +134,17 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
   function releaseRig(cat){const rig=flying.get(cat.id);if(!rig)return;rig.owner=null;rig.group.visible=false;flying.delete(cat.id);}
 
   /** `player` is the player's state on foot ({x, y, speed}) or null; the cats play with it. */
+  // Sizes for acting out tag moves (tag-moves.js); the player's from player.json scale.
+  const moveInfo={player:{height_m:1.12,hip_m:.45},  // Ronin measured: hips 0.45 m, head bone 0.95 m (review-tag-moves.cjs)
+    ...Object.fromEntries(cats.map(c=>[c.id,{height_m:c.height_m??1.4,hip_m:byModel[c.id]?.hip_m??.55}]))};
+  const nearestRunner=session=>{const p=world.player;if(!p)return null;let best=null,d=Infinity;
+    for(const id of session.cats){const c=cats.find(k=>k.id===id),e=Math.hypot(c.body.state.x-p.x,c.body.state.y-p.y);if(e<d){d=e;best=id;}}return best;};
   function update(dt,player=null,escort=false){
     if(!(dt>0))return;
     world.player=player&&{x:player.x,y:player.y,z:player.z,heading:player.heading,speed:player.speed??0};
     stepFolk(world,dt,[camera.position.x,-camera.position.z]);
+    // A dev puppet (client/web/tools/camera-hunt.cjs) may then move cats where it wants them, before they are drawn.
+    api.drive?.(world,dt);
     if(escort){
       camera.updateMatrixWorld();
       viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -170,7 +183,7 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
       // Skinned meshes are never frustum-culled (glb.js); a far cat is a speck, so skip its draw and its mixer.
       p.object.visible=visibleFlight&&camera.position.distanceTo(p.object.position)<DRAW_M;
       if(p.object.visible){
-        p.restoreHead();p.restoreArms();p.body?.restore();p.play(cat.body.clip,cat.body.clipSpeed);p.mixer.update(dt);
+        p.layer?.restore();p.restoreHead();p.restoreArms();p.body?.restore();p.play(cat.body.clip,cat.body.clipSpeed);p.mixer.update(dt);
         if(escort&&cat.id==='juno'&&cat.body.mode==='flight'&&!s.grounded)p.poseHandles(s.handleLeft,s.handleRight);
         if(api.tumbleMode==='s0'&&cat.body.mode!=='flight'){
           // ponytail: radius scales balance.json's body_radius_m (0.45) by hip height; Ronin's hips are ~0.5 m.
@@ -180,13 +193,51 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
         }
         const drawnFacing=2*Math.atan2(p.object.quaternion.y,p.object.quaternion.w)-Math.PI/2;
         p.look(cat.body.mode==='walk'&&!DOWN.has(s.balance?.phase)&&camera.position.distanceTo(p.object.position)<LABEL_M?cat.body.look:null,drawnFacing,dt);
+        // A tag move acted out (tag-moves.js) over its clip; a cat tuckered out pants where it sits.
+        const pose=act(world.tag?.move,cat.id,moveInfo,height);
+        if(pose){place(p.object,pose,model.hip_m);(p.layer??=createBoneLayer(p.root,p.object)).apply(pose.bones);}
+        else if(cat.tuckered&&cat.activity==='rest'&&cat.step?.clip==='sit'){const b=world.time*24;(p.layer??=createBoneLayer(p.root,p.object)).apply({spine:[.09*Math.sin(b),0,0],head:[.07*Math.sin(b+.6),0,0]});}
       }
-      const label=labels.get(cat.id),distance=camera.position.distanceTo(p.object.position);
-      if(visibleFlight&&(distance<LABEL_M||cat.said&&distance<LABEL_M*2)){
-        v.copy(p.object.position).setY(p.object.position.y+(cat.height_m??1.4)+.25).project(camera);
-        label.hidden=v.z>1;label.style.left=`${(v.x*.5+.5)*100}%`;label.style.top=`${(-v.y*.5+.5)*100}%`;
-        label.textContent=cat.said?`${cat.name}: “${cat.said.text}”`:`${cat.name}${cat.activity?` · ${cat.activity}`:''}`;
-      }else label.hidden=true;
+      const label=labels.get(cat.id),el=label.el,distance=camera.position.distanceTo(p.object.position);
+      // The cat playing tag (or on its way to) is always labelled, held at the screen's edge with an arrow when it is
+      // out of view, and says who is it: the other player must never be lost.
+      // In a game: who is it, who is running, who is on the way; and a cat that has just tuckered out.
+      const session=world.tag,inGame=session?.cats.includes(cat.id);
+      const itNow=session?.it;  // flips when the move has played out (the rules' it)
+      const tag=inGame?(itNow===cat.id?'it':'running'):cat.activity==='chase'&&cat.step?.to==='player'?'coming':
+        cat.tuckered&&world.time<cat.tuckered.until&&cat.activity==='rest'?'tired':null;
+      // Only the one to watch is held at the screen's edge: the cat that is it, or the nearest one when he is.
+      const watch=tag==='it'||tag==='coming'&&!session||tag==='running'&&itNow==='player'&&nearestRunner(session)===cat.id;
+      if(visibleFlight&&(tag||distance<LABEL_M||cat.said&&distance<LABEL_M*2)){
+        // The anchor over the head is eased in the world (a running cat's stride and bob smoothed away), then projected
+        // exactly, so a turning camera never leaves the label behind its cat.
+        const top=label.top??=p.object.position.clone();
+        if(label.sx===null||top.distanceTo(p.object.position)>4)top.copy(p.object.position);else{const kx=1-Math.exp(-dt*20),ky=1-Math.exp(-dt*6),o=p.object.position;top.set(top.x+(o.x-top.x)*kx,top.y+(o.y-top.y)*ky,top.z+(o.z-top.z)*kx);}
+        v.copy(top).setY(top.y+(cat.height_m??1.4)+.3).project(camera);
+        let pinned=false;
+        if(watch){
+          // Behind the camera the projection mirrors: flip it, then pin to the edge.
+          if(v.z>1){v.x=-v.x;v.y=-v.y;}
+          pinned=v.z>1||Math.abs(v.x)>.9||Math.abs(v.y)>.86;const k=pinned?Math.max(Math.abs(v.x)/.9,Math.abs(v.y)/.86,1):1;
+          v.x/=k;v.y/=k;el.hidden=false;
+        }else el.hidden=v.z>1;
+        const hot=tag==='it'||tag==='coming',colour=hot?'#ffb35c':tag==='tired'?'#c9c2e8':'#9fe6ff';
+        el.classList.toggle('game',!!tag);el.classList.toggle('pinned',pinned);el.classList.toggle('tired',tag==='tired');
+        el.style.background=tag?colour:'';el.style.setProperty('--tag-glow',hot?'#ff8a1f99':tag==='tired'?'#8a7fd066':'#3fc7ff99');
+        label.arrow.textContent=pinned?(Math.abs(v.x)/.9>Math.abs(v.y)/.86?(v.x>0?'▶':'◀'):(v.y>0?'▲':'▼')):'';
+        const metres=Math.round(Math.hypot(s.x-(world.player?.x??s.x),s.y-(world.player?.y??s.y)));
+        const doing=tag==='it'?(world.time<(session.count?.until??0)?'it! counting…':'it! run'):tag==='coming'?(session?'coming to join':'coming to play tag'):
+          tag==='tired'?(cat.step?.clip==='sit'?'tuckered out · puff… puff…':'tuckered out · zzz'):itNow==='player'?'tag them':'running';
+        const name=tag?`${cat.name} · ${doing}${tag==='tired'?'':` · ${metres} m`}`:`${cat.name}${cat.activity&&!cat.said?` · ${cat.activity}`:''}`;
+        if(label.name.textContent!==name)label.name.textContent=name;
+        const said=cat.said?`“${cat.said.text}”`:'';if(label.said.textContent!==said)label.said.textContent=said;
+        label.said.hidden=!said;
+        const w=canvas.parentElement.clientWidth,h=canvas.parentElement.clientHeight;
+        label.sx=(v.x*.5+.5)*w;label.sy=(-v.y*.5+.5)*h;
+        // Pinned to the edge, the whole pill stays on screen.
+        if(pinned){const hw=el.offsetWidth/2+8,hh=el.offsetHeight/2+8;label.sx=Math.max(hw,Math.min(w-hw,label.sx));label.sy=Math.max(hh,Math.min(h-hh,label.sy));}
+        el.style.transform=`translate3d(${Math.round(label.sx)}px,${Math.round(label.sy)}px,0) translate(-50%,${pinned?'-50%':'-100%'})`;
+      }else{el.hidden=true;label.sx=null;}
     }
   }
 
@@ -210,7 +261,7 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
   }
 
   const find=id=>{const cat=cats.find(c=>c.id===id);if(!cat)throw new Error(`No cat ${id}; try ${cats.map(c=>c.id).join(', ')}`);return cat;};
-  const api={world,cats,events,verbs:VERBS,tumbleMode:new URLSearchParams(globalThis.location?.search??'').get('tumble')==='s0'?'s0':'s1',
+  const api={world,cats,events,verbs:VERBS,get moveInfo(){return moveInfo;},tag:tagRules,tumbleMode:new URLSearchParams(globalThis.location?.search??'').get('tumble')==='s0'?'s0':'s1',
     list:()=>cats.map(c=>({id:c.id,name:c.name,doing:c.activity,mode:c.body.mode,controller:c.controller})),
     observe:id=>observe(world,find(id)),command:(id,cmd)=>command(world,find(id),cmd),
     setController:(id,controller)=>setController(world,find(id),controller),suggest:id=>suggest(world,find(id)),
@@ -218,8 +269,8 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
     featureNames:FEATURES,features:id=>features(world,find(id)),setDecider:(id,fn)=>setDecider(world,id===null?null:find(id),fn),
     /** Interactive items, the game's side: place one, change its state, listen with world.onThingChanged. */
     addThing:thing=>addThing(world,thing),setThing:(id,patch)=>setThing(world,id,patch,'player'),
-    say:text=>playerSay(world,text),see,
+    say:text=>playerSay(world,text),see,drive:null,
     /** Move the camera to look at a cat (debug and screenshots). */
     focus(id){const p=puppets.get(id).object.position;camera.position.set(p.x+4,p.y+2.2,p.z+4);camera.lookAt(p.x,p.y+.8,p.z);return p.toArray();}};
-  return {group,update,api,dispose(){for(const p of puppets.values())p.dispose();for(const r of rigs)r.dispose();guideRig?.dispose();for(const l of labels.values())l.remove();scene.remove(group);}};
+  return {group,update,api,dispose(){for(const p of puppets.values())p.dispose();for(const r of rigs)r.dispose();guideRig?.dispose();for(const l of labels.values())l.el.remove();scene.remove(group);}};
 }

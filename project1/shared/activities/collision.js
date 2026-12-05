@@ -128,11 +128,12 @@ export function createCollisionIndex(shapes,cellM=64){
   /** The first solid a sphere moving from `from` to `to` touches; crowns never count.
    * Typed shapes are sampled in steps no longer than half the radius.
    */
-  const hit=(from,to,radius=.4)=>{
+  // `keep(shape)`, optional: only shapes it passes can stop the sweep (a camera that minds walls but not trunks).
+  const hit=(from,to,radius=.4,keep=null)=>{
     const d=sub(to,from),n=Math.max(1,Math.ceil(Math.hypot(...d)/(radius/2)));
     let best=null,first=Infinity;
     for(const shape of gather(from,to,radius)){
-      if(shape.soft||!reaches(shape,from,to,radius))continue;
+      if(shape.soft||keep&&!keep(shape)||!reaches(shape,from,to,radius))continue;
       let t=null;
       if(!shape.type)t=sweptBox(shape,from,to,radius);
       else for(let i=0;i<=n&&i/n<first;i++)if(penetration(shape,along(from,d,i/n),radius)){t=i/n;break;}

@@ -11,7 +11,7 @@
         -660.0,
         480.0
       ],
-      "facing_deg": 305
+      "facing_deg": 262
     },
     {
       "id": "homestead",
@@ -74,10 +74,10 @@
       "kind": "play",
       "about": "A long open slope for tucking, rolling and tumbling.",
       "arrive_xy_m": [
-        -936.0,
+        -924.0,
         958.0
       ],
-      "facing_deg": 266
+      "facing_deg": 262
     },
     {
       "id": "north-wall",

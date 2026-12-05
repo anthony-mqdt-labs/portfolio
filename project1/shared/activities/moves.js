@@ -1,13 +1,14 @@
 /** Which movement mode the character is in, and when it changes: ground
- * (walk.js), climb (climb.js), stair (stairs.js). `world = {height, hitTest}`; `input` is the
+ * (walk.js), climb (climb.js), stair (stairs.js), wall (wall.js). `world = {height, hitTest}`; `input` is the
  * walking input plus `stick: [right, forward]` (raw) and camera `pitch`.
- * A contract without `climb` tuning is plain walking, field for field.
+ * A contract without `climb` or `wall` tuning is plain walking, field for field.
  */
 import {mountNearbyBranch,stepBranch,stepTreeJump,branchLanding} from './branches.js';
 import {stepWalk} from './walk.js';
 import {findTrunk,attachClimb,stepClimb,pushOffTree,trunkGap} from './climb.js';
 import {stepSwim} from './swim.js';
 import {stepStair,findStair,attachStair} from './stairs.js';
+import {wallMove,stepWall} from './wall.js';
 import {createBalance,stepBalance,senseGround,DOWN} from './balance.js';
 
 /** Walking spent against a balance budget (balance.js), when the world gives one:
@@ -59,6 +60,7 @@ export function stepMoves(state,input,dt,config,world){
   }
   if(state.mode==='swim')return stepSwim(state,input,dt,config,world);
   if(state.mode==='stair')return stepStair(state,input,dt,config,world);
+  if(state.mode==='wall')return stepWall(state,input,dt,config,world);
   const s=stepWater(state,input,dt,config,world);
   if(s.mode==='swim')return s;
   const landed=branchLanding(state,s,config,world);if(landed)return landed;
@@ -67,6 +69,8 @@ export function stepMoves(state,input,dt,config,world){
     s.stairCooldown=Math.max(0,(state.stairCooldown??0)-dt);
     if(s.grounded&&!s.stairCooldown&&!s.sliding){const on=findStair(world.hitTest.stairs,s);if(on)return attachStair(s,on,config);}
   }
+  // Upright faces in the air: a wall run, a run up it, a wall jump (trees keep their own push-off below).
+  if(config.wall){const w=wallMove(state,s,input,dt,config,world);if(w)return w;}
   const c=config.climb;
   if(!c)return s;
   s.climbCooldown=Math.max(0,(state.climbCooldown??0)-dt);

@@ -5,9 +5,9 @@
 import * as T from '../vendor/three.module.min.js';
 import {visibilityFeather,VISIBILITY_FEATHER_GLSL} from './visibility-feather.js';
 export function createPlayerVisibility(camera,renderer,roots,wholeObjects=[]){
- const uniforms={uVisibilityFeather:visibilityFeather,uPlayerSight:{value:new T.Vector4()},uSightInverse:{value:new T.Matrix4()},uSightViewport:{value:new T.Vector2(1,1)},uSightEnabled:{value:0},uSightTreePlay:{value:0}};
+ const uniforms={uVisibilityFeather:visibilityFeather,uPlayerSight:{value:new T.Vector4()},uSightInverse:{value:new T.Matrix4()},uSightViewport:{value:new T.Vector2(1,1)},uSightEnabled:{value:0},uSightTreePlay:{value:0},uPartnerSight:{value:new T.Vector4()}};
  const seen=new WeakSet(),objects=[];let active=false;
- const ray=new T.Ray(),end=new T.Vector3(),delta=new T.Vector3(),matrix=new T.Matrix4(),box=new T.Box3(),point=new T.Vector3();
+ const matrix=new T.Matrix4(),box=new T.Box3(),point=new T.Vector3();
  for(const root of wholeObjects)root?.traverse(mesh=>{
   if(!mesh.isMesh)return;
   const count=mesh.isInstancedMesh?mesh.instanceMatrix.count:1;
@@ -28,7 +28,7 @@ export function createPlayerVisibility(camera,renderer,roots,wholeObjects=[]){
     shader.vertexShader=shader.vertexShader.replace('void main() {','void main() {\n vSightHidden=sightHidden;');
     const treeLeaves=shader.fragmentShader.includes('varying float vTreeLeaf');
     shader.fragmentShader=VISIBILITY_FEATHER_GLSL+'varying float vSightHidden;\n'+shader.fragmentShader;
-    shader.fragmentShader='uniform vec4 uPlayerSight;uniform mat4 uSightInverse;uniform vec2 uSightViewport;uniform float uSightEnabled,uSightTreePlay;\n'+shader.fragmentShader;
+    shader.fragmentShader='uniform vec4 uPlayerSight;uniform mat4 uSightInverse;uniform vec2 uSightViewport;uniform float uSightEnabled,uSightTreePlay;uniform vec4 uPartnerSight;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
      if(uSightEnabled>.5${treeLeaves?'&&!(uSightTreePlay>.5&&vTreeLeaf>.5)':''}){
       if(vSightHidden>.5)discard;
@@ -44,28 +44,39 @@ export function createPlayerVisibility(camera,renderer,roots,wholeObjects=[]){
        aperture*=1.-smoothstep(max(0.,len-.2),max(.001,len),alongSight);
        opening=max(opening,aperture);
       }
+      // A second sight, to the other player in a game of tag (w is 0 when there is none).
+      if(uPartnerSight.w>0.){
+       vec3 toPartner=uPartnerSight.xyz-cameraPosition;float plen=length(toPartner);vec3 pdir=toPartner/max(plen,.001);
+       float palong=dot(place-cameraPosition,pdir),pgap=length(place-cameraPosition-pdir*palong);
+       if(palong>0.)opening=max(opening,visibilityOpening(pgap,uPartnerSight.w,uPartnerSight.w*.8)*(1.-smoothstep(max(0.,plen-.2),max(.001,plen),palong)));
+      }
       visibilityDiscard(opening);
      }
     `);
    };
    material.defaultAttributeValues={...material.defaultAttributeValues,sightHidden:[0]};
-   material.customProgramCacheKey=()=>oldKey+'-player-sight-v2';material.needsUpdate=true;
+   material.customProgramCacheKey=()=>oldKey+'-player-sight-v3';material.needsUpdate=true;
   }
   const before=mesh.onBeforeRender;
   mesh.onBeforeRender=function(r,s,c,...args){before.call(this,r,s,c,...args);uniforms.uSightEnabled.value=+(active&&c===camera);};
  });}
  roots.forEach(attach);
- return {update(position,enabled,scale=1,treePlay=false){
+ /** `partner`: a second point (three frame) to keep a sight open to, or null. */
+ return {update(position,enabled,scale=1,treePlay=false,partner=null){
   uniforms.uSightTreePlay.value=+treePlay;
   active=enabled;uniforms.uPlayerSight.value.set(position.x,position.y,position.z,.85*scale);
   camera.updateMatrixWorld();
-  end.copy(position);delta.subVectors(end,camera.position);const distance=delta.length();ray.set(camera.position,delta.normalize());
+  if(partner)uniforms.uPartnerSight.value.set(partner.x,partner.y,partner.z,.85*scale);else uniforms.uPartnerSight.value.w=0;
+  // Whole parts hide only for his sight; the other player's is the soft opening above (a house would vanish for a far cat).
+  const d=new T.Vector3().subVectors(position,camera.position),distance=d.length(),ray=new T.Ray(camera.position.clone(),d.normalize());
   for(const {mesh,hidden} of objects){
    mesh.updateWorldMatrix(true,false);
    for(let i=0;i<hidden.count;i++){
     if(mesh.isInstancedMesh){mesh.getMatrixAt(i,matrix);matrix.premultiply(mesh.matrixWorld);}else matrix.copy(mesh.matrixWorld);
     box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix).expandByScalar(.25);
-    const hit=ray.intersectBox(box,point),blocked=active&&(box.containsPoint(camera.position)||(hit&&point.distanceTo(camera.position)<distance-.2));
+    // Never the thing he (or the other player) is on or in: the whole village tree he is climbing would vanish.
+    const holds=box.containsPoint(position)||!!partner&&box.containsPoint(partner);
+    const blocked=active&&!holds&&(box.containsPoint(camera.position)||(ray.intersectBox(box,point)&&point.distanceTo(camera.position)<distance-.2));
     hidden.setX(i,+!!blocked);
    }
    hidden.needsUpdate=true;

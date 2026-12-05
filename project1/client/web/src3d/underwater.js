@@ -23,7 +23,8 @@ const LOOKS=[
   {shallow:new T.Color('#4aa898'),deep:new T.Color('#1d6a66'),far:[75,55]},  // clear throughout
   {shallow:new T.Color('#1f6f76'),deep:new T.Color('#08303f'),far:[38,26]},  // deep blue-green throughout
 ];
-const BRIGHTNESS={day:1,golden:.8,dusk:.52};
+// By light preset; the sun's height sets it (dusk is the 7° twilight now, twilight the last hour).
+const BRIGHTNESS={day:1,golden:.8,amber:.66,dusk:.46,bluehour:.3,twilight:.2};
 const f=x=>x.toFixed(2);  // a GLSL float literal
 // A fixed sequence (an LCG), so every load and every capture places shafts and motes alike.
 const sequence=(seed=1)=>()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;

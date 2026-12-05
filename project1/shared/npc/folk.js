@@ -22,6 +22,7 @@ import {boardGondola,rideAt} from '../activities/gondola.js';
 import {stepGround,stepWater} from '../activities/moves.js';
 import {DOWN} from '../activities/balance.js';
 import {createMind,perceive,moodOf,feel,remember,features,describe,lineFor,FEATURES} from './mind.js';
+import {createTagRules,athletics} from './tag.js';
 
 export {FEATURES};
 
@@ -41,6 +42,7 @@ export const VERBS=Object.freeze({
   fly:{args:{mode:'paraglider|parakite|paramotor?',site:'home|<flight launch id>?'},about:'Walk to a launch, fly the shared flight rules, land and walk home.'},
   use:{args:{thing:'<thing id>',action:'<action the thing affords>'},about:'Walk to a placed thing and use it.'},
   look_at:{args:{at:'<cat id|thing id|player>?',seconds:'number?'},about:'Turn the head toward someone or something, without changing the plan. No at: look ahead.'},
+  face:{args:{at:'<cat id|thing id|player>?',seconds:'number?'},about:'Turn the body (while standing) and the head to someone or something, as in a conversation. No at: stop.'},
   say:{args:{text:'string, 1-140 chars'},about:'Speak. Cats within 25 m receive a heard event.'},
   follow:{args:{id:'<cat id>',seconds:'number?'},about:'Walk beside another cat for a while.'},
   wait:{args:{seconds:'number'},about:'Stand where you are.'},
@@ -54,7 +56,8 @@ const hashSeed=text=>[...text].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),1677761
 export function createFolkWorld({config,worldmap,placement,flight,walk,height,ground=height,hitTest=null,gondola=null,balance=null,onEvent=null}){
   if(config.version!==1)throw new Error(`Unsupported folk version: ${config.version}`);
   const homes={};
-  for(const i of placement.instances)for(const tag of i.tags??[])homes[tag]=i.position_m.slice(0,2);
+  // The first placement with a tag is the home it names: B1 also tags a mooring mast and the blimp over the lake.
+  for(const i of placement.instances)for(const tag of i.tags??[])homes[tag]??=i.position_m.slice(0,2);
   const used=config.folk.map(f=>homes[f.home]);
   if(used.some(h=>!h))throw new Error('folk.json names a home that placement.json does not have');
   const green=[used.reduce((s,h)=>s+h[0],0)/used.length,used.reduce((s,h)=>s+h[1],0)/used.length];
@@ -157,7 +160,7 @@ export function createFolk(world,models,{seed=1,aloft=false}={}){
     // A lookout: the highest standable point a short walk uphill from home.
     let view=at(toGreen+Math.PI,40),viewZ=-Infinity;
     for(let k=0;k<12;k++){const p=at(k/12*Math.PI*2,90+60*random()),h=world.height(...p);if(Number.isFinite(h)&&h>viewZ){view=p;viewZ=h;}}
-    const cat={id:f.id,name:model.name,bio:f.bio,model:model.asset,height_m:model.height_m,gaits:model.ground_speed_mps,traits:f.traits,skills:f.skills,pace:f.pace??1,flightPlan:f.flight??null,
+    const cat={id:f.id,name:model.name,bio:f.bio,model:model.asset,age:model.age??'adult',athleticsOverride:f.athletics??null,height_m:model.height_m,gaits:model.ground_speed_mps,traits:f.traits,skills:f.skills,pace:f.pace??1,flightPlan:f.flight??null,
       places:{home:spot,garden:openSpot(world,home,toGreen+Math.PI/2,14),view,river:riverBank(world,home),shallows:riverShallows(world,home),lake:lakeSwim(world,home),green:world.green,launch:null,
         gondola:world.gondola?.stations[0].xy_m.slice()??null},
       needs:Object.fromEntries(NEEDS.map(k=>[k,.45+.4*random()])),
@@ -275,6 +278,12 @@ const usersOf=(world,thing)=>world.cats.filter(c=>c.step?.thing===thing||c.plan.
 const activityOf=(world,id)=>id.startsWith('use:')?thingOf(world,id)?.a:world.config.activities[id];
 function allIds(world){return [...Object.keys(world.config.activities),...Object.values(world.things).flatMap(t=>Object.keys(t.affords).map(a=>useId(t.id,a)))];}
 
+// The game of tag (tag.js): its rules reach in through these.
+const tagRules=createTagRules({emit:(...a)=>emit(...a),say:(...a)=>say(...a),begin:(...a)=>begin(...a),
+  remember:(world,cat,id)=>remember(cat,id,id,world.time,{affinity:world.config.mind.bond.tag}),groundOf:world=>groundOf(world)});
+export {athletics};
+export const tag=tagRules;
+
 // ── Choosing
 function available(world,cat,id){
   if(id.startsWith('use:')){
@@ -291,7 +300,10 @@ function available(world,cat,id){
   if(id==='visit')return world.cats.length>1;
   if(id==='gondola')return !!world.gondola;
   // Play with the player only when they are on foot and near enough to reach.
-  if(a.place==='player')return !!world.player&&cat.body.mode==='walk'&&dist([cat.body.state.x,cat.body.state.y],[world.player.x,world.player.y])<=world.config.play.near_m;
+  // One game at a time, and never called from the water: a cat out of sight across the lake would be a partner never found.
+  if(a.place==='player')return !!world.player&&cat.body.mode==='walk'&&cat.body.state.mode!=='swim'&&!world.waterAt?.(cat.body.state.x,cat.body.state.y)
+    &&!world.tag&&!world.cats.some(o=>o!==cat&&o.activity==='chase')&&!(cat.tuckered&&world.time<cat.tuckered.until)
+    &&dist([cat.body.state.x,cat.body.state.y],[world.player.x,world.player.y])<=world.config.play.near_m;
   return !!(a.place==='here'||a.place==='friend'||cat.places[a.place]||a.place==='green');
 }
 function score(world,cat,id){
@@ -332,7 +344,7 @@ function planFor(world,cat,id,options={}){
     const launch=site&&site!==cat.flightPlan?.site?launchPlace(world,{...cat,flightPlan:{site}}):cat.places.launch;
     return [...liftTo(world,cat,launch),{kind:'go',to:launch,pace:'run',label:'launch'},{kind:'fly',mode,site,effects:a.effects,activity:id},{kind:'go',to:'home',pace:'walk'}];
   }
-  if(a.place==='player')return [{kind:'go',to:'player',pace:'sprint',within:world.config.play.start_m},{kind:'chase',seconds,effects:a.effects,activity:id}];
+  if(a.place==='player')return [{kind:'go',to:'player',pace:'sprint',within:world.config.play.start_m},{kind:'chase',activity:id}];
   if(id==='gondola'){
     const [low,high]=world.gondola.stations;
     return [{kind:'go',to:low.xy_m,pace:'walk',within:world.gondola.config.board_m*.6},{kind:'gondola',from:0,to:1},
@@ -437,7 +449,7 @@ export function stageFlightGuide(world,cat,pose,airborne=false){
 export function command(world,cat,cmd){
   const fail=error=>{emit(world,cat,'command_refused',{verb:cmd?.verb,error});return {ok:false,error};};
   if(!cmd||typeof cmd!=='object'||!Object.hasOwn(VERBS,cmd.verb))return fail(`verb must be one of ${Object.keys(VERBS).join(', ')}`);
-  const free=['say','look_at'].includes(cmd.verb);
+  const free=['say','look_at','face'].includes(cmd.verb);
   if(cat.body.mode==='flight'&&!free)return fail('cannot change plans while flying; wait for the landed event');
   if(cat.body.mode==='gondola'&&!free)return fail('cannot change plans in a gondola cabin; wait for the rode_gondola event');
   const pace=cmd.pace??'walk';if(!PACES.includes(pace))return fail('pace must be stroll, walk or run');
@@ -471,6 +483,12 @@ export function command(world,cat,cmd){
     case 'look_at':
       if(cmd.at!==undefined&&!placePoint(world,cat,cmd.at))return fail(`nothing called ${cmd.at} to look at`);
       cat.mind.attend=cmd.at===undefined?null:{id:cmd.at,until:world.time+clamp(cmd.seconds??5,.5,60),told:true};
+      return {ok:true};
+    case 'face':
+      if(cmd.at!==undefined&&!placePoint(world,cat,cmd.at))return fail(`nothing called ${cmd.at} to face`);
+      if(cmd.at===undefined){cat.mind.facing=null;return {ok:true};}
+      cat.mind.facing={id:cmd.at,until:world.time+clamp(cmd.seconds??5,.5,60)};
+      cat.mind.attend={id:cmd.at,until:cat.mind.facing.until,told:true};
       return {ok:true};
     case 'say':
       if(typeof cmd.text!=='string'||!cmd.text.trim()||cmd.text.length>140)return fail('text must be 1-140 characters');
@@ -561,7 +579,7 @@ function walkTo(world,cat,step,dt){
   const detour=stuck>cfg.stuck_s?(Math.floor(stuck/3)%2?1:-1)*1.2:0;
   // Each cat walks at its own stride's ground speed, so the paws stay planted at any pace.
   // A sprint is the run gait played fast (play.sprint), for games only.
-  const sprint=step.pace==='sprint',pace=sprint?'run':PACES.includes(step.pace)?step.pace:'walk',speed=cat.gaits[pace]*cfg.cadence*cat.pace*(sprint?world.config.play.sprint:1)*(cat.needs.energy<.15?.7:1)
+  const sprint=step.pace==='sprint',pace=sprint?'run':PACES.includes(step.pace)?step.pace:'walk',speed=(sprint?athletics(world,cat).top_mps*.8:cat.gaits[pace]*cfg.cadence*cat.pace)*(cat.needs.energy<.15?.7:1)
     // Mood shows in the walk: keyed-up cats step out, low ones drag a little.
     *(1+world.config.mind.mood_pace*(moodOf(cat).arousal*2-1));
   const angle=Math.atan2(target[1]-s.y,target[0]-s.x)+detour;
@@ -592,35 +610,6 @@ function walkTo(world,cat,step,dt){
 }
 
 const groundOf=world=>({height:world.height,hitTest:world.hitTest,balance:world.balance});
-
-/** Chase with the player: the cat is "it" first and runs them down; a tag (within tag_m)
- * swaps who is it, and the cat flees, jinking when they get close, and waits, taunting,
- * once it is flee_m clear. Its body is the player's own: stepGround, so it can slip and
- * tumble on the same slope. */
-function chase(world,cat,step,dt){
-  const p=world.player,cfg=world.config.play,s=cat.body.state;
-  if(!p){cat.plan=[];emit(world,cat,'plan_cancelled',{why:'the player left'});return true;}
-  step.t=(step.t??0)+dt;step.it??=true;step.swap=Math.max(0,(step.swap??0)-dt);
-  for(const [k,v] of Object.entries(step.effects??{}))cat.needs[k]=clamp(cat.needs[k]+v*dt/Math.max(1,step.seconds));
-  const dx=p.x-s.x,dy=p.y-s.y,d=Math.hypot(dx,dy);
-  if(step.swap===0&&d<cfg.tag_m&&!DOWN.has(s.balance?.phase)){
-    step.it=!step.it;step.swap=cfg.swap_s;step.tags=(step.tags??0)+1;
-    emit(world,cat,'tag',{it:step.it?cat.id:'player'});remember(cat,'player','player',world.time,{affinity:world.config.mind.bond.tag});say(world,cat,step.it?'You got me! My turn!':'Tag! You\'re it!');
-  }
-  if(step.t>=step.seconds){emit(world,cat,'done',{activity:step.activity,tags:step.tags??0});return true;}
-  let angle=Math.atan2(dy,dx),mag=0;
-  if(step.it)mag=1;
-  else if(d<cfg.flee_m){
-    // Away, with a jink to one side when they are close: a cat turns faster than a runner.
-    angle+=Math.PI;if(d<cfg.jink_m)angle+=(Math.sin(world.time*1.3+cat.index*2.1)>0?1:-1)*1.1;mag=1;
-  }
-  const speed=cat.gaits.run*world.config.walk.cadence*cat.pace*cfg.sprint;
-  mag*=clamp(speed/world.walk.run_mps);
-  cat.body.state=stepGround(s,{x:Math.cos(angle)*mag,y:Math.sin(angle)*mag,run:true},dt,world.walk,groundOf(world));
-  // Waiting, it watches them.
-  if(!mag&&!DOWN.has(cat.body.state.balance?.phase))cat.body.state={...cat.body.state,heading:Math.atan2(dy,dx)};
-  return false;
-}
 
 const isNear=(world,p)=>!world.focus||dist(p,world.focus)<world.config.walk.near_m;
 
@@ -816,9 +805,12 @@ function clipFor(world,cat){
   const step=cat.step;
   // Down on a slope (balance.js) it plays its pounce-and-roll: the client turns it over.
   if(DOWN.has(s.balance?.phase))return 'play';
+  const acting=tagRules.moveClip(world,cat);if(acting)return acting;
   if((step?.kind==='do'||step?.kind==='use')&&!(s.speed>.2))return step.clip;
   const speed=s.speed??0,cadence=world.config.walk.cadence;
-  if(speed<.15)return 'idle';
+  // Slower than its stroll can be played (the client slows a gait at most 2.2×), it is still getting going or
+  // coming to rest: it stands rather than sliding its paws.
+  if(speed<Math.max(.15,cat.gaits.stroll*cadence/2.2))return 'idle';
   // Afloat it kicks slowly (there is no swim clip); wading keeps its gaits.
   if(s.mode==='swim'&&s.swimPhase!=='wade')return 'stroll';
   // The gait whose natural pace is nearest, by ratio: the client scales playback by what is left over.
@@ -911,7 +903,8 @@ function think(world,cat){
 
 /** Where the head is turned, for any renderer: {x, y, z} of who it attends to, or null. */
 function lookOf(world,cat){
-  const id=cat.mind.attend?.id;if(!id||['flight','gondola'].includes(cat.body.mode)||id===cat.body.face)return null;
+  // Facing someone, it still looks at them: the head and eyes take the height between them.
+  const id=cat.mind.attend?.id;if(!id||['flight','gondola'].includes(cat.body.mode))return null;
   const p=placePoint(world,cat,id);if(!p)return null;
   const other=world.cats.find(c=>c.id===id);
   const z=id==='player'?(world.player.z??world.height(...p))+1.3:other?other.body.state.z+(other.height_m??1.4)*.9:world.things[id]?.z_m+.6;
@@ -920,7 +913,8 @@ function lookOf(world,cat){
 
 /** The way the cat's body points, for any renderer: at whoever it is attending to, else along its heading. */
 function facingOf(world,cat){
-  const s=cat.body.state,p=cat.body.face?placePoint(world,cat,cat.body.face):null;
+  const s=cat.body.state,f=cat.mind.facing,told=f&&world.time<f.until&&!(s.speed>.2)?f.id:null;
+  const id=cat.body.face??told,p=id?placePoint(world,cat,id):null;
   return p?Math.atan2(p[1]-s.y,p[0]-s.x):s.heading??0;
 }
 
@@ -928,6 +922,7 @@ function facingOf(world,cat){
 export function stepFolk(world,dt,focus=null){
   if(!(dt>0))return;
   dt=Math.min(dt,.1);world.time+=dt;world.focus=focus;
+  tagRules.stepTag(world,dt);
   const decay=world.config.needs;
   for(const cat of world.cats){
     for(const k of NEEDS)cat.needs[k]=clamp(cat.needs[k]-decay[k].decay_per_min*dt/60*(.5+.5*(cat.traits[k]??1)));
@@ -949,7 +944,7 @@ export function stepFolk(world,dt,focus=null){
     if(step?.kind==='go')done=walkTo(world,cat,step,dt);
     else if(step?.kind==='fly')done=fly(world,cat,step,dt);
     else if(step?.kind==='gondola')done=rideGondola(world,cat,step);
-    else if(step?.kind==='chase')done=chase(world,cat,step,dt);
+    else if(step?.kind==='chase')done=tagRules.chase(world,cat,step,dt);
     else if(step?.kind==='do'||step?.kind==='use'){cat.body.state={...cat.body.state,speed:0};done=perform(world,cat,step,dt);}
     else if(!step)cat.body.state={...cat.body.state,speed:0};
     if(done){

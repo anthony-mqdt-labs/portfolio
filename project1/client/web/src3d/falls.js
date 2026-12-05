@@ -136,14 +136,14 @@ function sheetMesh(path){
   geometry.setAttribute('position',new T.BufferAttribute(position,3));geometry.setAttribute('aFall',new T.BufferAttribute(fall,2));
   geometry.setIndex(index);geometry.computeVertexNormals();
   const material=new T.ShaderMaterial({name:'falls_sheet',transparent:true,depthWrite:false,side:T.DoubleSide,fog:true,
-    uniforms:{uTime:style.time,uSun:style.sun,uDrop:{value:drop},...T.UniformsUtils.merge([T.UniformsLib.fog])},
+    uniforms:{uTime:style.time,uSun:style.sun,uWaterLight:style.waterLight,uDrop:{value:drop},...T.UniformsUtils.merge([T.UniformsLib.fog])},
     vertexShader:`attribute vec2 aFall;varying vec2 vFall;varying vec3 vNormal;varying vec3 vView;
      #include <fog_pars_vertex>
      void main(){vFall=aFall;vNormal=normal;vec4 world=modelMatrix*vec4(position,1.);vView=cameraPosition-world.xyz;
       vec4 mvPosition=viewMatrix*world;gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
      }`,
-    fragmentShader:`uniform float uTime,uDrop;uniform vec3 uSun;varying vec2 vFall;varying vec3 vNormal;varying vec3 vView;
+    fragmentShader:`uniform float uTime,uDrop;uniform vec3 uSun,uWaterLight;varying vec2 vFall;varying vec3 vNormal;varying vec3 vView;
      #include <fog_pars_fragment>
      ${NOISE}${LIGHT}
      void main(){
@@ -162,7 +162,7 @@ function sheetMesh(path){
       alpha=mix(alpha,edge*.7*(.55+.45*jets),smoothstep(.85,1.,k));
       vec3 n=normalize(vNormal);if(dot(n,vView)<0.)n=-n;
       vec3 col=mix(vec3(.42,.58,.60),waterLight(n,1.)*(1.+.08*surge),.3+.7*cover);
-      gl_FragColor=vec4(col,alpha);
+      gl_FragColor=vec4(col*uWaterLight,alpha);
       ${OUT}
      }`});
   const mesh=new T.Mesh(geometry,material);mesh.name='falls_sheet';mesh.renderOrder=6;return mesh;
@@ -179,13 +179,13 @@ function cascadeMesh(cascade){
   geometry.setAttribute('position',new T.BufferAttribute(position,3));geometry.setAttribute('aFall',new T.BufferAttribute(fall,3));
   geometry.setIndex(index);geometry.computeVertexNormals();
   const material=new T.ShaderMaterial({name:'falls_cascade',transparent:true,depthWrite:false,side:T.DoubleSide,fog:true,
-    uniforms:{uTime:style.time,uSun:style.sun,uRun:{value:run},...T.UniformsUtils.merge([T.UniformsLib.fog])},
+    uniforms:{uTime:style.time,uSun:style.sun,uWaterLight:style.waterLight,uRun:{value:run},...T.UniformsUtils.merge([T.UniformsLib.fog])},
     vertexShader:`attribute vec3 aFall;varying vec3 vFall;varying vec3 vNormal;
      #include <fog_pars_vertex>
      void main(){vFall=aFall;vNormal=normal;vec4 mvPosition=viewMatrix*modelMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
      }`,
-    fragmentShader:`uniform float uTime,uRun;uniform vec3 uSun;varying vec3 vFall;varying vec3 vNormal;
+    fragmentShader:`uniform float uTime,uRun;uniform vec3 uSun,uWaterLight;varying vec3 vFall;varying vec3 vNormal;
      #include <fog_pars_fragment>
      ${NOISE}${LIGHT}
      void main(){
@@ -201,7 +201,7 @@ function cascadeMesh(cascade){
       float alpha=edge*smoothstep(uRun,uRun-30.,d)*mix(.3,.95,cover);
       vec3 n=normalize(vNormal);if(n.y<0.)n=-n;
       vec3 col=mix(vec3(.28,.42,.42),waterLight(n,1.),.3+.7*cover);
-      gl_FragColor=vec4(col,alpha);
+      gl_FragColor=vec4(col*uWaterLight,alpha);
       ${OUT}
      }`});
   const mesh=new T.Mesh(geometry,material);mesh.name='falls_cascade';mesh.renderOrder=6;return mesh;
@@ -215,13 +215,13 @@ function foamMesh(path){
   const [x,y,z]=path.plunge,[fx,fy]=path.direction,radius=22*(.5+.5*path.width),side=PLUME_M+radius;
   const geometry=new T.PlaneGeometry(2*side,2*side);geometry.rotateX(-Math.PI/2);geometry.translate(x+fx*PLUME_M*.5,z+.06,-(y+fy*PLUME_M*.5));
   const material=new T.ShaderMaterial({name:'falls_foam',transparent:true,depthWrite:false,fog:true,
-    uniforms:{uTime:style.time,uSun:style.sun,uCentre:{value:new T.Vector2(x,-y)},uRadius:{value:radius},uOut:{value:new T.Vector2(fx,-fy)},...T.UniformsUtils.merge([T.UniformsLib.fog])},
+    uniforms:{uTime:style.time,uSun:style.sun,uWaterLight:style.waterLight,uCentre:{value:new T.Vector2(x,-y)},uRadius:{value:radius},uOut:{value:new T.Vector2(fx,-fy)},...T.UniformsUtils.merge([T.UniformsLib.fog])},
     vertexShader:`varying vec2 vPlace;
      #include <fog_pars_vertex>
      void main(){vec4 world=modelMatrix*vec4(position,1.);vPlace=world.xz;vec4 mvPosition=viewMatrix*world;gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
      }`,
-    fragmentShader:`uniform float uTime,uRadius;uniform vec2 uCentre,uOut;uniform vec3 uSun;varying vec2 vPlace;
+    fragmentShader:`uniform float uTime,uRadius;uniform vec2 uCentre,uOut;uniform vec3 uSun,uWaterLight;varying vec2 vPlace;
      #include <fog_pars_fragment>
      ${NOISE}${LIGHT}
      void main(){vec2 p=vPlace-uCentre;float r=length(p)/uRadius;vec2 dir=p/max(length(p),.001);
@@ -237,7 +237,7 @@ function foamMesh(path){
       float plume=smoothstep(1.,.3,across/spread+(churn-.5)*.6)*smoothstep(1.,.55,reach)*step(0.,along);
       float streaks=smoothstep(.4,.7,fbm(vec2(across*.25,along*.08-uTime*.6)+dir*.5));
       alpha=max(alpha,plume*(.35+.6*streaks)*(1.-.5*reach));
-      gl_FragColor=vec4(waterLight(vec3(0,1,0),1.),alpha);
+      gl_FragColor=vec4(waterLight(vec3(0,1,0),1.)*uWaterLight,alpha);
       ${OUT}
      }`});
   const mesh=new T.Mesh(geometry,material);mesh.name='falls_foam';mesh.renderOrder=5;return mesh;
@@ -271,7 +271,7 @@ function mistMesh(puffs){
   geometry.setAttribute('position',new T.BufferAttribute(centre,3));geometry.setAttribute('aCorner',new T.BufferAttribute(corner,2));geometry.setAttribute('aInfo',new T.BufferAttribute(info,4));
   geometry.setIndex(index);geometry.computeBoundingSphere();geometry.boundingSphere.radius+=60;
   const material=new T.ShaderMaterial({name:'falls_mist',transparent:true,depthWrite:false,fog:true,
-    uniforms:{uTime:style.time,uSun:style.sun,uWind:style.wind,uSurface:{value:0},...T.UniformsUtils.merge([T.UniformsLib.fog])},
+    uniforms:{uTime:style.time,uSun:style.sun,uWaterLight:style.waterLight,uWind:style.wind,uSurface:{value:0},...T.UniformsUtils.merge([T.UniformsLib.fog])},
     vertexShader:`attribute vec2 aCorner;attribute vec4 aInfo;uniform float uTime;uniform vec2 uWind;
      varying vec2 vCorner;varying float vLife;varying float vSeed;varying float vHeight;
      #include <fog_pars_vertex>
@@ -283,7 +283,7 @@ function mistMesh(puffs){
       vec4 mvPosition=viewMatrix*vec4(world,1.);gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
      }`,
-    fragmentShader:`uniform float uTime,uSurface;uniform vec3 uSun;varying vec2 vCorner;varying float vLife;varying float vSeed;varying float vHeight;
+    fragmentShader:`uniform float uTime,uSurface;uniform vec3 uSun,uWaterLight;varying vec2 vCorner;varying float vLife;varying float vSeed;varying float vHeight;
      #include <fog_pars_fragment>
      ${NOISE}${LIGHT}
      void main(){float r=length(vCorner);
@@ -291,7 +291,7 @@ function mistMesh(puffs){
       float n=fbm(vCorner*1.6+vSeed+vec2(uTime*.05,-uTime*.12))*.65+fbm(vCorner*3.7-vSeed+vec2(0.,-uTime*.25))*.35;
       float density=smoothstep(1.,.05,r+(n-.5)*1.1)*smoothstep(.3,.75,n+.15*(1.-r));
       float alpha=density*vLife*.12*smoothstep(uSurface,uSurface+2.5,vHeight);
-      gl_FragColor=vec4(waterLight(vec3(0,1,0),.55),alpha);
+      gl_FragColor=vec4(waterLight(vec3(0,1,0),.55)*uWaterLight,alpha);
       ${OUT}
      }`});
   material.uniforms.uSurface.value=0;

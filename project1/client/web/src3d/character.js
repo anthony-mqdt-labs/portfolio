@@ -1,4 +1,6 @@
 /** Presentation of the shared Ronin puppet; movement stays in shared/activities/. */
+import {createGaze,boneNamed} from './gaze.js';
+import {createBoneLayer} from './tag-moves.js';
 import * as T from '../vendor/three.module.min.js';
 import { buildAssetMeshes } from './glb.js';
 import { installCharacterSurfaces } from './character-surface.js';
@@ -27,6 +29,11 @@ export function createCharacter(asset, config) {
   const NOSE_LOCAL=new T.Vector3(0,.2,.3),TOP_LOCAL=new T.Vector3(0,.59,.02);  // head-bone space, metres
   // A clip need not key these bones, in which case last frame's offset would still be on them and compound:
   // each bone's pre-gesture rotation is kept and put back before the mixer runs.
+  // His head and eye on someone he is talking to (lookAt): the head turns as far as it can, the eye the rest.
+  const gaze=createGaze({head:boneNamed(model,'head'),eyes:['eye.L','eye.R'].map(n=>boneNamed(model,n)).filter(Boolean),headYaw:1,headPitch:.4});
+  let lookTarget=null;
+  // Extra bone turns for one frame at a time (a tag move acted out: tag-moves.js), laid on last and undone first.
+  const extraLayer=createBoneLayer(model,object);let extraTurns=null;
   const gestureBase=new Map();
   function restoreGesture(){for(const [bone,q] of gestureBase)bone.quaternion.copy(q);gestureBase.clear();}
   function applyGesture(){
@@ -375,8 +382,10 @@ export function createCharacter(asset, config) {
     if(katana?.run&&['drawn','run'].includes(katanaState)){const stance=pose==='run'?'run':'drawn';if(stance!==katanaState)playKatana(stance,.2);}
     for(const [bone,rotation] of legPose.reverse())bone.quaternion.copy(rotation);legPose.length=0;
     // Hit-stop: on a landed blow the animation all but freezes for a beat; physics does not.
-    restoreGesture();
+    // Undone in reverse of how they were laid on: extra, expression, then gaze, then gesture.
+    extraLayer.restore();
     for(const [bone,rotation] of expressionBase)bone.quaternion.copy(rotation);expressionBase.clear();
+    gaze.restore();restoreGesture();
     if(chargeActive&&chargeHeld&&katanaState==='attack'&&katanaAction.time>=.45){katanaAction.time=.45;katanaAction.paused=true;}
     else if(katanaAction)katanaAction.paused=false;
     mixer.update(hitStop>0?dt*.06:dt);hitStop-=dt;shake*=Math.exp(-dt*9);
@@ -386,10 +395,12 @@ export function createCharacter(asset, config) {
       if(u>=1)bridge=null;
     }
     applyGesture();
+    if(lookTarget||Math.abs(gaze.yaw)+Math.abs(gaze.pitch)>.002){object.updateMatrixWorld(true);gaze.apply(lookTarget,2*Math.atan2(object.quaternion.y,object.quaternion.w)-Math.PI/2,dt);}
     const intent=actionExpression({attack:katanaState==='attack',charge:chargeActive,slide:!!sliding,climb:pose==='climb',jump:pose==='jump',fall:!!fall,landing:jump?.jumpPhase==='landing'&&heavy});
     expression=intent.name;
     for(const k of ['lid','lower','ear','eye'])face[k]+=(intent[k]-face[k])*(1-Math.exp(-dt*12));
     expressionNodes.forEach((bone,i)=>{if(!bone)return;expressionBase.set(bone,bone.quaternion.clone());const angle=eyePose&&i<2?0:i===0?face.lid:i===1?face.lower:i===4?face.eye:face.ear;bone.quaternion.multiply(q().setFromAxisAngle(v().set(1,0,0),angle));});
+    if(extraTurns){extraLayer.apply(extraTurns);extraTurns=null;}
     if(katana){
       const events=katanaAction.getClip().userData?.events??[];
       while(cueIndex<events.length&&events[cueIndex].time<=katanaAction.time)cue(events[cueIndex++].name);
@@ -530,7 +541,7 @@ export function createCharacter(asset, config) {
     model.updateWorldMatrix(true,true);const head=gestureBones.head;if(!head)return out;
     head.localToWorld(out.top.copy(TOP_LOCAL));head.localToWorld(out.nose.copy(NOSE_LOCAL));return out;
   }
-  const api = { object, model, update, setScale, spike, wake, toggleKatana, attack, interruptAttack, setCharge, onCue:null, onStrike:null, mixer, actions, gesture, anchors,
+  const api = { object, model, update, /** Look at a core-frame point {x, y, z} (head, then eye), or null to look ahead. */ lookAt(target){lookTarget=target?{x:target.x,y:target.y,z:target.z}:null;}, /** Extra bone turns for the next update only ({bone: [x, y, z]}, tag-moves.js). */ pose(turns){extraTurns=turns;}, setScale, spike, wake, toggleKatana, attack, interruptAttack, setCharge, onCue:null, onStrike:null, mixer, actions, gesture, anchors,
     /** Animated planted feet measured before IK, for contact-driven presentation. */
     get footContacts(){return footContacts;},
     /** True while the idle sequence holds a seated pose (he has stood still long enough to sit). */

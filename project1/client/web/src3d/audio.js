@@ -89,16 +89,35 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
     if(context.state!=='running')await context.resume();
     return context.state==='running';
   }
+  /** The accepted Meow Cat #2 recording (Joseph SARDIN), placed at the actor. `alarmed` is the startled call, or
+   * options that vary the same performance (no new voice):
+   *   rate, gain     playback rate (pitch and pace) and level
+   *   offset, length a slice of it, in seconds of the recording (a chirp is its first ~0.2 s)
+   *   bend           playback rates to glide through over the call ([1, 1.5]: a rising yelp)
+   *   vibrato        {hz, depth}: a warble on the rate, for a comic yowl
+   *   delay          seconds from now */
   function meow(actor,alarmed=false){
     if(!enabled||context?.state!=='running'||!chargeBuffer)return false;
-    const source=context.createBufferSource(),gain=context.createGain(),panner=context.createPanner();
-    source.buffer=chargeBuffer;source.playbackRate.value=alarmed?1.25:.98;
-    gain.gain.value=alarmed?.8:.7;
+    const source=context.createBufferSource(),gain=context.createGain(),panner=context.createPanner(),voice=typeof alarmed==='object'?alarmed:null;
+    const rate=voice?.rate??(alarmed?1.25:.98),at=context.currentTime+(voice?.delay??0);
+    const offset=voice?.offset??0,length=Math.min(voice?.length??chargeBuffer.duration,chargeBuffer.duration-offset);
+    const heard=length/Math.max(.2,voice?.bend?Math.min(...voice.bend):rate);
+    source.buffer=chargeBuffer;source.playbackRate.setValueAtTime(voice?.bend?.[0]??rate,at);
+    if(voice?.bend)voice.bend.forEach((r,i)=>{if(i)source.playbackRate.linearRampToValueAtTime(r,at+heard*i/(voice.bend.length-1));});
+    let wobble=null;
+    if(voice?.vibrato){
+      wobble=context.createOscillator();const depth=context.createGain();
+      wobble.frequency.value=voice.vibrato.hz;depth.gain.value=voice.vibrato.depth;
+      wobble.connect(depth).connect(source.playbackRate);wobble.start(at);wobble.stop(at+heard+.05);
+    }
+    // A slice ends on a short fade, not a click.
+    const level=voice?.gain??(alarmed?.8:.7);
+    gain.gain.setValueAtTime(level,at);gain.gain.setValueAtTime(level,at+Math.max(0,heard-.04));gain.gain.linearRampToValueAtTime(0,at+heard);
     panner.panningModel='HRTF';panner.refDistance=9;
     panner.positionX.value=actor.x;panner.positionY.value=actor.z+.8;panner.positionZ.value=-actor.y;
     source.connect(gain).connect(panner).connect(context.destination);
-    source.onended=()=>{source.disconnect();gain.disconnect();panner.disconnect();};
-    source.start();
+    source.onended=()=>{source.disconnect();gain.disconnect();panner.disconnect();wobble?.disconnect();};
+    source.start(at,offset,length);
     return true;
   }
   function update(camera,navigation,nearby,presentation=null){
@@ -176,7 +195,7 @@ export function createCuePlayer(context,destination=context.destination,chargeBu
   const foley=createFoleyPlayer(context,destination),blade=createBladeResonance(context,destination);
   const hiss=context.createBuffer(1,context.sampleRate,context.sampleRate),white=hiss.getChannelData(0);
   for(let i=0;i<white.length;i++)white[i]=Math.random()*2-1;
-  const retained=new Set(['latch','eject','slide','lock','hum','swish','swish_heavy','spin','ring','flick','charge']);
+  const retained=new Set(['tag_it','tag_free','latch','eject','slide','lock','hum','swish','swish_heavy','spin','ring','flick','charge']);
   let charges=0;
   return function cue(name){
     if(name==='charge'&&chargeBuffer){
@@ -197,11 +216,11 @@ export function createCuePlayer(context,destination=context.destination,chargeBu
       const level=context.createGain();level.gain.setValueAtTime(0,s);level.gain.linearRampToValueAtTime(gain,s+attack);level.gain.exponentialRampToValueAtTime(.0001,s+dur);
       track(source);nodes.push(filter,level);source.connect(filter).connect(level).connect(out);source.start(s,Math.random()*.8);source.stop(s+dur+.02);
     };
-    const ring=(dur,frequency,gain,type='sine',glide)=>{
-      const tone=context.createOscillator();tone.type=type;tone.frequency.setValueAtTime(frequency,t);
-      if(glide)tone.frequency.exponentialRampToValueAtTime(glide,t+dur);
-      const level=context.createGain();level.gain.setValueAtTime(gain,t);level.gain.exponentialRampToValueAtTime(.0001,t+dur);
-      track(tone);nodes.push(level);tone.connect(level).connect(out);tone.start(t);tone.stop(t+dur+.02);
+    const ring=(dur,frequency,gain,type='sine',glide,delay=0)=>{
+      const s=t+delay,tone=context.createOscillator();tone.type=type;tone.frequency.setValueAtTime(frequency,s);
+      if(glide)tone.frequency.exponentialRampToValueAtTime(glide,s+dur);
+      const level=context.createGain();level.gain.setValueAtTime(0,t);level.gain.setValueAtTime(gain,s);level.gain.exponentialRampToValueAtTime(.0001,s+dur);
+      track(tone);nodes.push(level);tone.connect(level).connect(out);tone.start(s);tone.stop(s+dur+.02);
     };
     if(name==='latch'){burst(.03,'highpass',4200,.7,.45);}
     else if(name==='eject'){
@@ -241,6 +260,9 @@ export function createCuePlayer(context,destination=context.destination,chargeBu
     else if(name==='tok'){burst(.03,'bandpass',2500,3,.4);ring(.09,900,.35,'triangle',600);}
     else if(name==='chime'){ring(2.4,660,.14);ring(2,660*2.76,.06);ring(1.4,660*5.4,.03);ring(2.6,661.5,.08);}
     else if(name==='boing'){ring(.45,170,.32,'triangle',430);ring(.3,85,.2,'sine',60);}
+    // The game of tag (tag-presentation.js): a soft wooden pair, falling when he is it, rising when he passes it on.
+    else if(name==='tag_it'){ring(.22,660,.12,'triangle');ring(.32,495,.12,'triangle',null,.11);}
+    else if(name==='tag_free'){ring(.22,495,.11,'triangle');ring(.34,742,.11,'triangle',null,.1);}
     else if(name==='pop'){burst(.04,'highpass',3000,.7,.3);ring(.08,600,.4,'sine',1500);}
 
   }
