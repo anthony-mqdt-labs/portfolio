@@ -673,10 +673,9 @@ const CONTENT = {
    "note": "GPU-accelerated hardware or Apple M1 recommended. WebGL + 5GB RAM free required. A 3D setting for practicing workflows and using agent-generated artifacts. It has specs, invariant tests, per-change baselines, byte and frame budgets, QA and regression checks, gate scripts that fail loudly, and deployment smoke tests.",
    "tags": ["WebGL","Three.js"],
    "highlight": ["5GB RAM free required"],
-   "carousel": [
-     { "src": "granite-glacial-valley.webp", "fit": "cover", "alt": "Glacial Valley: granite ridges under cumulus clouds above a forested valley and a winding river", "caption": "Granite ridges" },
-     { "src": "glacial-shots/glacial-valley-lake.webp", "fit": "cover", "alt": "Glacial Valley: a turquoise lake fed by a waterfall, ringed by pine forest below granite peaks", "caption": "Lake and falls" }
-   ]
+   "image": "glacial-shots/glacial-valley-lake.webp",
+   "imageAlt": "Glacial Valley: a turquoise lake fed by a waterfall, ringed by pine forest below granite peaks",
+   "imageCaption": "Lake and falls"
   },
   // {
   //  "name": "Banter",
@@ -855,9 +854,9 @@ function renderMain() {
         '</div>'
       : p.image
       ? '<div class="plate-visual plate-visual--zoom" role="group" aria-label="' + esc(p.name) + '">' +
-          '<img class="plate-image" src="' + esc(p.image) + '" alt="" loading="lazy" decoding="async">' +
+          '<img class="plate-image" src="' + esc(p.image) + '" alt="' + esc(p.imageAlt || '') + '" loading="lazy" decoding="async">' +
           '<button type="button" class="carousel-zoom" data-plate-zoom aria-label="Enlarge Plate ' + figNums[i] + ' &mdash; ' + esc(p.name) + '"></button>' +
-          '<p class="plate-fig-caption mono">Plate ' + figNums[i] + ' &mdash; ' + esc(p.name) + '</p>' +
+          '<p class="plate-fig-caption mono">Plate ' + figNums[i] + ' &mdash; ' + esc(p.imageCaption || p.name) + '</p>' +
         '</div>'
       : p.video
       ? '<div class="plate-visual" role="img" aria-label="' + esc(p.videoDesc || p.name) + '">' +
