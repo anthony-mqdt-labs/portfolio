@@ -130,7 +130,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
     drawn=c;return c;
   }
 
-  const MAP_FADE_MS=250;
+  const MAP_FADE_MS=250,TRAVEL_CLOUD_MS=120;  // fast travel: clouds return under the menu's fade, only softened
 
   // ---- markers and the layout of the sheet
   const sheet=el('div',{className:'sheet'}),frame=el('div',{className:'map-frame'}),markers=el('div',{className:'markers'});
@@ -172,7 +172,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   }
 
   // ---- state
-  let open=false,sheetName='map',panning=false,arriving=null,closedAt=-Infinity,fadeTimer=0,baseFog=null,selected=places.find(p=>p.id==='tree-village')??places[0];
+  let open=false,sheetName='map',panning=false,travelled=false,arriving=null,closedAt=-Infinity,fadeTimer=0,baseFog=null,selected=places.find(p=>p.id==='tree-village')??places[0];
   const sceneShown=()=>open&&sheetName==='map';
   // The scene view shows the valley at the time a journey arrives at; anywhere else, the time it is.
   let shownLight=null;
@@ -195,9 +195,10 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
     }
     // The place's title shows once the camera has come to rest there.
     if(panning&&!navigation.shotActive){panning=false;if(arriving){arrived(arriving);arriving=null;}}
-    // Clear over the map while it shows; the clouds close back in with the pan down, or quickly without one.
-    const shot=panning&&navigation.shot;
-    clouds.clear.value=sceneShown()?1:shot?1-Math.min(1,shot.t/shot.seconds):Math.max(0,1-(performance.now()-closedAt)/MAP_FADE_MS);
+    // Clear over the map while it shows; the clouds close back in with the pan down, or quickly without one
+    // and quicker still after fast travel.
+    const shot=panning&&!travelled&&navigation.shot;
+    clouds.clear.value=sceneShown()?1:shot?1-Math.min(1,shot.t/shot.seconds):Math.max(0,1-(performance.now()-closedAt)/(travelled?TRAVEL_CLOUD_MS:MAP_FADE_MS));
     if(sceneShown()||panning){
       baseFog??={near:fog.near,far:fog.far};
       const k=Math.max(1,(camera.position.y-(ground.height(camera.position.x,-camera.position.z)??0))/500);
@@ -230,7 +231,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   }
   function show(name){sheetName=name;sheet.hidden=name!=='map';controlsSheet.hidden=name!=='controls';menu.classList.toggle('scene',sceneShown());syncLight();if(name==='controls')renderControls();else{renderSide();hold();layout();}}
   function openMenu(){
-    if(open||navigation.suspended)return;open=true;arriving=null;navigation.suspend(true);shownLight=timeOfDay();
+    if(open||navigation.suspended)return;open=true;arriving=null;travelled=false;navigation.suspend(true);shownLight=timeOfDay();
     if(!drawn)frame.prepend(draw());
     menu.hidden=false;document.body.dataset.menu='open';cartouche.querySelector('.cartouche-time').textContent=TIME_LABELS[nextTimeOfDay()]??'';
     clearTimeout(fadeTimer);menu.classList.remove('leaving');select(nearestTo());show('map');requestAnimationFrame(()=>{hold();layout();});
@@ -239,7 +240,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   function close(restoreLight=true){if(!open)return;open=false;closedAt=performance.now();menu.classList.add('leaving');
     // Timed from the next frame: arriving somewhere blocks the thread longer than the fade itself.
     clearTimeout(fadeTimer);requestAnimationFrame(()=>{closedAt=performance.now();if(!open)fadeTimer=setTimeout(()=>{if(!open){menu.hidden=true;menu.classList.remove('scene','leaving');}},MAP_FADE_MS);});delete document.body.dataset.menu;navigation.suspend(false);canvas.focus();if(restoreLight)syncLight();}
-  function travel(){const p=selected,from=sceneShown()?camera.position.clone():null;close(false);arriveAt(p);shownLight=timeOfDay();if(from)panDown(from);if(panning)arriving=p;else arrived(p);}
+  function travel(){const p=selected,from=sceneShown()?camera.position.clone():null;travelled=true;close(false);arriveAt(p);shownLight=timeOfDay();if(from)panDown(from);if(panning)arriving=p;else arrived(p);}
   function arrived(p){toast.replaceChildren(el('strong',{textContent:p.label}),el('span',{textContent:TIME_LABELS[timeOfDay()]??''}));toast.classList.remove('shown');void toast.offsetWidth;toast.classList.add('shown');}
   function move(dx,dy){
     // The nearest place in the direction pressed, weighting distance by how far off the line it lies.
