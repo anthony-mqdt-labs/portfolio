@@ -340,14 +340,36 @@ main{display:block;}
   width:14px;height:3px;padding:0;border:0;background:var(--hairline);cursor:pointer;
 }
 .carousel-dot.is-active{background:var(--accent);}
-.carousel-controls{display:flex;gap:2px;flex:none;}
-.carousel-btn{
-  border:0;background:transparent;color:inherit;cursor:pointer;
-  font-family:var(--font-mono);font-size:10px;line-height:1;padding:3px 5px;
+/* prev/next: each is a full-height edge zone (15% of the picture) above the
+   caption ribbon; the visible chip inside it fades in while the pointer moves
+   over the picture and fades out after a short rest (see initCarousel). */
+.carousel-arrow{
+  position:absolute;top:0;bottom:34px;z-index:2;width:15%;
+  display:flex;align-items:center;padding:0 10px;
+  border:0;background:transparent;color:rgba(241,236,226,0.92);cursor:pointer;
 }
-.carousel-btn:hover,.carousel-btn:focus-visible{color:var(--accent);}
+.carousel-arrow--prev{left:0;justify-content:flex-start;}
+.carousel-arrow--next{right:0;justify-content:flex-end;}
+.carousel-arrow-chip{
+  display:flex;align-items:center;justify-content:center;flex:none;
+  width:44px;height:44px;
+  border:1px solid var(--hairline);background:rgba(27,25,22,0.7);
+  opacity:0;transition:opacity 400ms ease,color 150ms ease,border-color 150ms ease,background 150ms ease;
+}
+.carousel-arrow svg{width:22px;height:22px;}
+.carousel-arrow--next svg{transform:scaleX(-1);}
+.is-pointer-active .carousel-arrow-chip{opacity:1;transition-duration:200ms;}
+/* inside a zone: show at once and take the hover styling */
+.is-pointer-active .carousel-arrow:hover .carousel-arrow-chip,
+.carousel-arrow:focus-visible .carousel-arrow-chip{
+  opacity:1;transition:none;
+  color:var(--accent);border-color:var(--accent);background:rgba(27,25,22,0.88);
+}
+.carousel-arrow:focus-visible{outline:none;}
+/* touch screens have no hover to reveal them: keep the chips showing */
+@media (hover:none){.carousel-arrow-chip{opacity:1;}}
 @media (prefers-reduced-motion:reduce){
-  .carousel-slide,.carousel-zoom::after,.carousel-zoom::before{transition:none;}
+  .carousel-slide,.carousel-zoom::after,.carousel-zoom::before,.carousel-arrow-chip{transition:none !important;}
 }
 /* enlarged carousel */
 .carousel-lightbox{
@@ -702,9 +724,9 @@ const CONTENT = {
    "note": "I can develop desktop apps for small or solo business owners for tracking, tooling and CRM like needs. This a fictional scenario built on a personal gig-hunting tool, re-skinned for this portfolio.",
    "tags": ["Python","macOS","Stdlib only"],
    "highlight": ["small or solo business owners"],
-   "carousel": [
-     { "src": "smb-shots/job-counter-tour.gif", "alt": "Ridgeline job counter on a macOS desktop: stepping through ranked customer requests with drafted quote replies, then the pipeline of quoted, talking, booked and lost jobs, then the niches view of most-requested services", "caption": "Leads, pipeline, niches" }
-   ]
+   "image": "smb-shots/job-counter-tour.gif",
+   "imageAlt": "Ridgeline job counter on a macOS desktop: stepping through ranked customer requests with drafted quote replies, then the pipeline of quoted, talking, booked and lost jobs, then the niches view of most-requested services",
+   "imageCaption": "Leads, pipeline, niches"
   },
   {
    "name": "Spark",
@@ -825,6 +847,7 @@ function renderMain() {
     'radial-gradient(ellipse at 65% 35%, color-mix(in srgb, var(--accent) 28%, var(--panel)) 0%, transparent 55%), var(--panel)',
     'radial-gradient(ellipse at 50% 60%, color-mix(in srgb, var(--accent) 22%, var(--panel)) 0%, transparent 50%), var(--panel)'
   ];
+  const CHEVRON = '<span class="carousel-arrow-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></span>';
   const platesHTML = CONTENT.projects.map((p, i) => {
     const visual = p.carousel
       ? '<div class="plate-visual plate-carousel" role="group" aria-roledescription="carousel"' +
@@ -848,6 +871,8 @@ function renderMain() {
           }).join('') +
           '</div>' +
           '<button type="button" class="carousel-zoom" data-carousel-zoom aria-label="Enlarge ' + esc(p.name) + ' visuals"></button>' +
+          '<button type="button" class="carousel-arrow carousel-arrow--prev" data-carousel-prev aria-label="Previous visual">' + CHEVRON + '</button>' +
+          '<button type="button" class="carousel-arrow carousel-arrow--next" data-carousel-next aria-label="Next visual">' + CHEVRON + '</button>' +
           '<p class="plate-fig-caption mono" data-carousel-caption>Plate ' + figNums[i] + ' &mdash; ' + esc(p.carousel[0].caption) + '</p>' +
           '<div class="carousel-controls-layer mono">' +
             '<div class="carousel-dots" role="group" aria-label="Choose visual">' +
@@ -857,10 +882,6 @@ function renderMain() {
                   ' aria-label="Show visual ' + (j + 1) + ': ' + esc(s.caption) + '"' +
                   ' data-carousel-dot="' + j + '"></button>'
               ).join('') +
-            '</div>' +
-            '<div class="carousel-controls">' +
-              '<button type="button" class="carousel-btn" data-carousel-prev aria-label="Previous visual">←</button>' +
-              '<button type="button" class="carousel-btn" data-carousel-next aria-label="Next visual">→</button>' +
             '</div>' +
           '</div>' +
         '</div>'
@@ -1627,6 +1648,16 @@ function initCarousel(root, opts = {}) {
       if (dot) { show(Number(dot.dataset.carouselDot)); start(); }
     }
   });
+  /* arrows show while the pointer moves over the picture, fade after a rest */
+  let idle = 0;
+  const rest = () => { clearTimeout(idle); root.classList.remove('is-pointer-active'); };
+  root.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    root.classList.add('is-pointer-active');
+    clearTimeout(idle);
+    idle = setTimeout(rest, 1800);
+  });
+  root.addEventListener('pointerleave', rest);
   root.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') { show(index - 1); start(); }
     else if (e.key === 'ArrowRight') { show(index + 1); start(); }
@@ -1650,7 +1681,7 @@ function initCarousel(root, opts = {}) {
 }
 
 function openLightbox(source) {
-  let dialog = document.querySelector('.carousel-lightbox');
+  let dialog = document.querySelector('.carousel-lightbox:not(.image-lightbox)');
   if (!dialog) {
     dialog = document.createElement('dialog');
     dialog.className = 'carousel-lightbox';
@@ -1659,6 +1690,7 @@ function openLightbox(source) {
   const clone = source.cloneNode(true);
   clone.removeAttribute('tabindex');
   clone.classList.add('lightbox-carousel');
+  clone.classList.remove('is-pointer-active');
   const zoom = clone.querySelector('[data-carousel-zoom]');
   if (zoom) zoom.remove();
   // The enlarged copy always starts muted; pause the original behind it.
