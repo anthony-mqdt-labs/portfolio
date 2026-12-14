@@ -16,7 +16,7 @@ import {packMeadowStands,meadowDrynessAt,waterFieldSampler} from './meadow-shadi
 /** Browser composition only: the core remains the source of the world. */
 import * as T from '../vendor/three.module.min.js';
 import { createOrbitControls } from './controls.js';
-import {buildStreamingTerrain} from './terrain-lod.js';
+import {buildStreamingTerrain,buildBlockTerrain} from './terrain-lod.js';
 import {buildGeology} from './geology.js';
 import {setMountainMap,mountainMapStats} from './granite-shading.js';
 import {createGeologySampler,applyGeologyTerrain} from '../../../shared/geometry/granite/surface.js';
@@ -232,7 +232,14 @@ export async function main() {
   const horizonMap=new T.CanvasTexture(await createImageBitmap(new Blob([await fetchData(horizonData.map.file,false)],{type:'image/png'}),{imageOrientation:'none',colorSpaceConversion:'none'}));
   horizonMap.flipY=false;horizonMap.colorSpace=T.SRGBColorSpace;horizonMap.anisotropy=8;
   const horizonRange=buildHorizonRange(horizonData,horizonMap);scene.add(horizonRange);
-  const terrain=buildStreamingTerrain(landscapeGrid);
+  // Per-block projected-error LOD (same 1.5 px bound, finer granularity); `?terrainLod=tile` is the
+  // original per-tile control for paired timings and matched captures.
+  const terrain=new URLSearchParams(location.search).get('terrainLod')==='tile'?buildStreamingTerrain(landscapeGrid):buildBlockTerrain(landscapeGrid);
+  // Terrain shading is the frame's largest per-pixel cost. Drawn after the other opaque scenery (and still
+  // before the reflection snapshot at SNAPSHOT_ORDER), its pixels behind grass, trees and rocks fail the depth
+  // test before they are shaded. Trails and river granite keep their polygon offset; water is transparent.
+  // `?terrainOrder=early` restores the sorted order for paired timings.
+  if(new URLSearchParams(location.search).get('terrainOrder')!=='early')for(const tile of terrain.group.children)tile.renderOrder=1;
   scene.add(terrain.group);
   const geology=geologyData?buildGeology(geologyData,assets):null;
   if(geology)scene.add(geology.group);
@@ -345,7 +352,8 @@ export async function main() {
     const yaw=i.yaw_deg*Math.PI/180;return {x:i.position_m[0],y:i.position_m[1],ux:Math.sin(yaw),uy:-Math.cos(yaw),half:(box.max.z-box.min.z)/2-1.2};
   });
   const tethers=buildTethers(placement,assets),tetherColour=tethers.material.color.clone();
-  scene.add(tethers,buildTrails(worldmap,ground,spans));
+  const trails=buildTrails(worldmap,ground,spans);scene.add(tethers,trails);
+  terrain.protect?.(trails.geometry.attributes.position.array);
   const flightRig=createFlightRig(assets,flightConfig),rig=flightRig.group;
   scene.add(rig);
   const rideRig=new T.Group();rideRig.name='player_ride';rideRig.rotation.order='YXZ';rideRig.visible=false;
@@ -453,7 +461,10 @@ export async function main() {
     return {session:t,it:t.it,cats,coming,partner:cats.find(c=>c.id===t.it)??near(cats)[0]??null,left:Math.max(0,t.until-w.time),tags:t.tags,
       count:t.count&&w.time<t.count.until?t.count.id:null};
   };
-  tagPartner=()=>tagView()?.partner??null;
+  // The camera's two-shot only takes a cat within TAG_SHOT_M of him. After fast travel the game goes on in the
+  // village, and every frame its sight tests ran a ray kilometres long through every trunk and dwelling there.
+  const TAG_SHOT_M=60;
+  tagPartner=()=>{const c=tagView()?.partner,s=navigation.state;return c&&s&&Math.hypot(c.x-s.x,c.y-s.y)<=TAG_SHOT_M?c:null;};
   // Cabins run on the folk world's clock, so the cats ride in the cabins drawn.
   const gondola=createGondolaLayer({line:gondolaLine,scene,navigation,clock:()=>folk.api.world.time,panel:document.getElementById('gondola-panel')});
   const [organoidConfig,organoidMaterial,organoidMesh,organoidLow,organoidHigh,organoidCues,organoidVoice]=await Promise.all([
@@ -669,7 +680,8 @@ export async function main() {
   motionSelect.addEventListener('change',()=>navigation.setEffects(Number(motionSelect.value)));
   const pilotPostureSelect=document.getElementById('pilot-posture');
   pilotPostureSelect.addEventListener('change',()=>navigation.setPilotMotion(pilotPostureSelect.value));
-  const cloudPass=createCloudPass(renderer,scene,camera,worldmap.atmosphere,ground);
+  // Clouds march a quarter of their pixels a frame and reproject the rest; `?cloudMarch=full` marches every pixel, as before.
+  const cloudPass=createCloudPass(renderer,scene,camera,worldmap.atmosphere,ground,{march:new URLSearchParams(location.search).get('cloudMarch')==='full'?'full':'reproject'});
   // The lake mirrors what stands around it. Field notes chooses how: off (the painted
   // reflection), Mirror (the world redrawn upside down, mirror.js) or Layered (reflections.js).
   const lakeMesh=water.getObjectByName('lake'),lakeLevel=worldmap.water.bodies.find(b=>b.kind==='lake')?.surface_z_m;

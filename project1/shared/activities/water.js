@@ -23,21 +23,45 @@ const AWASH_M=.05;   // floor this far above the surface still counts as wet
  * its interpolated half width: the surface there and the downhill direction. */
 function nearestOnLine(line,halfWidths,halfWidth,x,y){
   let nearest=null;
-  for(let i=1;i<line.length;i++){
-    const a=line[i-1],b=line[i],dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
-    if(!length)continue;
-    const t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(length*length)));
-    const distance=Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t);
-    const half=halfWidths?halfWidths[i-1]+(halfWidths[i]-halfWidths[i-1])*t:halfWidth;
-    if(distance>half||distance>=(nearest?.distance??Infinity))continue;
-    const sign=b[2]>a[2]?-1:1;  // the polyline may be listed uphill
-    nearest={distance,surface:a[2]+(b[2]-a[2])*t,flow:[dx/length*sign,dy/length*sign]};
+  for(const c of lineChunks(line,halfWidths,halfWidth)){
+    if(x<c.x0||x>c.x1||y<c.y0||y>c.y1)continue;
+    for(let i=c.from;i<c.to;i++){
+      const a=line[i-1],b=line[i],dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
+      if(!length)continue;
+      const t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(length*length)));
+      const distance=Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t);
+      const half=halfWidths?halfWidths[i-1]+(halfWidths[i]-halfWidths[i-1])*t:halfWidth;
+      if(distance>half||distance>=(nearest?.distance??Infinity))continue;
+      const sign=b[2]>a[2]?-1:1;  // the polyline may be listed uphill
+      nearest={distance,surface:a[2]+(b[2]-a[2])*t,flow:[dx/length*sign,dy/length*sign]};
+    }
   }
   return nearest;
 }
 
+/** Runs of CHUNK segments with the box their half widths can reach, built once per line. Walking cats ask for
+ * water at every height sample; skipping runs whose box misses the point returns exactly what the full scan
+ * does, since no segment of such a run can cover it. A half width that is not a number covers everything. */
+const CHUNK=8,chunkCache=new WeakMap();
+function lineChunks(line,halfWidths,halfWidth){
+  const cached=chunkCache.get(line);if(cached&&cached.halfWidths===halfWidths&&cached.halfWidth===halfWidth)return cached.chunks;
+  const chunks=[];
+  for(let from=1;from<line.length;from+=CHUNK){
+    const to=Math.min(line.length,from+CHUNK);let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,reach=0;
+    for(let i=from-1;i<to;i++){const [px,py]=line[i];x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);
+      reach=Math.max(reach,halfWidths?halfWidths[i]:halfWidth);}
+    if(!Number.isFinite(reach))reach=Infinity;
+    chunks.push({from,to,x0:x0-reach,x1:x1+reach,y0:y0-reach,y1:y1+reach});
+  }
+  chunkCache.set(line,{halfWidths,halfWidth,chunks});return chunks;
+}
+
+const ringBoxes=new WeakMap();
 /** Even-odd ring test; the ring's last point is not repeated. */
 function insideRing(ring,x,y){
+  let box=ringBoxes.get(ring);
+  if(!box){box=[Infinity,-Infinity,Infinity,-Infinity];for(const [px,py] of ring){box[0]=Math.min(box[0],px);box[1]=Math.max(box[1],px);box[2]=Math.min(box[2],py);box[3]=Math.max(box[3],py);}ringBoxes.set(ring,box);}
+  if(x<box[0]||x>box[1]||y<box[2]||y>box[3])return false;
   let inside=false;
   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
     const [xi,yi]=ring[i],[xj,yj]=ring[j];

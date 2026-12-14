@@ -663,7 +663,9 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       const near=Math.max(0,Math.min(1,(5-d)/5));
       tagReach=tagWeight*(Math.min(7,d*.3)+near*2.5);
       // Hidden from the eye behind a trunk or a house for a moment: swing to the first angle that sees them both.
-      if(hitTest){
+      // Not during a shot (the pan down after fast travel): its eye is kilometres up, and every ray from there
+      // to the cat crossed every trunk and dwelling on the way.
+      if(hitTest&&!shot){
         const cat=[tagPartner.x,tagPartner.y,tagPartner.z+.7],eye=[camera.position.x,-camera.position.z,camera.position.y];
         tagHidden=hitTest(eye,cat,.15)?tagHidden+dt:0;tagCheck-=dt;
         const reach=camera.position.distanceTo(target),chest=[target.x,-target.z,target.y],line=Math.atan2(-dx,dy);

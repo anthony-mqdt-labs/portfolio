@@ -180,4 +180,10 @@ float cloudSunDepth(vec3 p) {
  }
  return depth;
 }
+// Sunlight reaching p: Beer-Lambert extinction and a softer second scattering lobe. The near
+// clouds read it from their light cache (cloud-lighting.js); the distant ones compute it here.
+vec2 cloudSunLight(vec3 p) {
+ float depth=cloudSunDepth(p);
+ return vec2(exp(-depth*.028),exp(-depth*.006));
+}
 `;

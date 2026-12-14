@@ -207,7 +207,164 @@ export function buildStreamingTerrain(grid,{tileCells=128,strides=[1,2,4,8,16],p
   for(const tile of tiles){if(tile.hidden)continue;const entry=tile.levels[tile.level];stats.lodCounts[tile.level]++;stats.triangles+=entry.triangles;stats.maxProjectedError=Math.max(stats.maxProjectedError,entry.error*focal/(orthographic?1:tile.distance||1));}
  }
  /** The shading a tile's vertex would have here, for meshes that must match the ground at a rim. */
- function attributeAt(name,x,y){
+ const attributeAt=terrainAttributeAt(grid,at,scratch);
+ return {group,material,stats,tiles,update,attributeAt,dispose(){for(const t of tiles)for(const l of t.levels)l.geometry?.dispose();material.dispose();group.clear();}};
+}
+
+/** Block terrain: the streaming terrain's tiles, error metric, hysteresis, near zone and skirts,
+ * with the stride chosen per `blockCells` block instead of per tile (the Nanite/Prima cluster-cut
+ * idea on WebGL). A tile's blocks are concatenated into one indexed mesh, so draws stay one per tile.
+ * Each block's worst bilinear deviation, not its tile's, decides its stride, so smooth ground beside a
+ * ridge coarsens while the ridge keeps its detail; every block still meets the same projected bound.
+ * A block beside a coarser neighbour, in its own tile or the next, moves its edge vertices onto that
+ * neighbour's straight edge (stitching), so blocks meet without a crack; an exposed skirt shades as a
+ * pale rock wall. Tile rims keep their skirts for the frames before a neighbouring tile is rebuilt. ponytail: a changed tile re-concatenates all of its blocks (≤ ~19k vertices);
+ * cache assembled tiles per level-vector if rebuild CPU ever shows in a profile. */
+export function buildBlockTerrain(grid,{tileCells=128,blockCells=32,strides=[1,2,4,8,16,32],pixelError=1.5,nearM=260,skirtM=24,buildsPerFrame=3,catchUpBuilds=12}={}){
+ const group=new Group();group.name='terrain';
+ const material=toonMaterial({name:'continuous_granite_terrain',vertexColors:true},{terrain:true});
+ const R=grid.resolution,quad=grid.quad,values=grid.values,tiles=[],indexCache=new Map(),scratch=new Color();
+ const at=(r,c)=>values[Math.max(0,Math.min(R-1,r))*R+Math.max(0,Math.min(R-1,c))];
+ function indexFor(nr,nc){
+  const key=nr*100000+nc;let cached=indexCache.get(key);if(cached)return cached;
+  const list=[],row=nc+1,grid_=(r,c)=>r*row+c;
+  for(let r=0;r<nr;r++)for(let c=0;c<nc;c++){const a=grid_(r,c),b=a+1,d=grid_(r+1,c),e=d+1;list.push(a,e,d,a,b,e);}
+  const ring=[];for(let c=0;c<nc;c++)ring.push(grid_(0,c));for(let r=0;r<nr;r++)ring.push(grid_(r,nc));for(let c=nc;c>0;c--)ring.push(grid_(nr,c));for(let r=nr;r>0;r--)ring.push(grid_(r,0));
+  // Ring segments by side: 0 first row, 1 last column, 2 last row, 3 first column.
+  const first=(nr+1)*(nc+1),count=ring.length,ends=[0,nc,nc+nr,2*nc+nr,count],sides=[];
+  for(let side=0;side<4;side++){const skirt=[];for(let k=ends[side];k<ends[side+1];k++){const a=ring[k],b=ring[(k+1)%count],a2=first+k,b2=first+(k+1)%count;skirt.push(a,b,a2,b,b2,a2);}sides.push(Uint16Array.from(skirt));}
+  cached={index:Uint16Array.from(list),ring,sides,triangles:list.length/3};indexCache.set(key,cached);return cached;
+ }
+ const deviation=(row,col,rows,cols,stride)=>{let error=0;if(stride>1)for(let r=0;r<=rows;r++)for(let c=0;c<=cols;c++){
+  const r0=Math.floor(r/stride)*stride,c0=Math.floor(c/stride)*stride,r1=Math.min(rows,r0+stride),c1=Math.min(cols,c0+stride),u=c1>c0?(c-c0)/(c1-c0):0,v=r1>r0?(r-r0)/(r1-r0):0;
+  const fit=(at(row+r0,col+c0)*(1-u)+at(row+r0,col+c1)*u)*(1-v)+(at(row+r1,col+c0)*(1-u)+at(row+r1,col+c1)*u)*v;error=Math.max(error,Math.abs(fit-at(row+r,col+c)));}return error;};
+ for(let row=0;row<R-1;row+=tileCells)for(let col=0;col<R-1;col+=tileCells){
+  const rows=Math.min(tileCells,R-1-row),cols=Math.min(tileCells,R-1-col),blocks=[];let tileLow=Infinity,tileHigh=-Infinity;
+  for(let br=0;br<rows;br+=blockCells)for(let bc=0;bc<cols;bc+=blockCells){
+   const r0=row+br,c0=col+bc,nr=Math.min(blockCells,rows-br),nc=Math.min(blockCells,cols-bc);let low=Infinity,high=-Infinity;
+   for(let r=0;r<=nr;r++)for(let c=0;c<=nc;c++){const h=at(r0+r,c0+c);if(h<low)low=h;if(h>high)high=h;}
+   tileLow=Math.min(tileLow,low);tileHigh=Math.max(tileHigh,high);
+   const bounds=new Box3(new Vector3(grid.offsetX+c0*quad,low-skirtM,-grid.offsetY-(r0+nr)*quad),new Vector3(grid.offsetX+(c0+nc)*quad,high,-grid.offsetY-r0*quad));
+   blocks.push({bi:br/blockCells,bj:bc/blockCells,row:r0,col:c0,rows:nr,cols:nc,bounds,errors:strides.map(s=>deviation(r0,c0,nr,nc,s)),chunks:strides.map(()=>null),level:strides.length-1,want:strides.length-1,distance:0});
+  }
+  const bounds=new Box3(new Vector3(grid.offsetX+col*quad,tileLow-skirtM,-grid.offsetY-(row+rows)*quad),new Vector3(grid.offsetX+(col+cols)*quad,tileHigh,-grid.offsetY-row*quad));
+  const mesh=new Mesh(new BufferGeometry(),material);mesh.name=`terrain_${col}_${row}`;mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;mesh.visible=false;group.add(mesh);
+  const errors=strides.map((_,k)=>Math.max(...blocks.map(b=>b.errors[k])));
+  const tile={row,col,rows,cols,bounds,blocks,errors,mesh,hidden:false,distance:0,dirty:true};
+  for(const b of blocks)b.tile=tile;tiles.push(tile);
+ }
+ // Neighbours on the world's block grid (sides: 0 previous row, 1 next column, 2 next row, 3 previous column).
+ const across=Math.ceil((R-1)/blockCells),byCell=new Map();
+ for(const t of tiles)for(const b of t.blocks)byCell.set(Math.floor(b.row/blockCells)*across+Math.floor(b.col/blockCells),b);
+ for(const t of tiles)for(const b of t.blocks){const i=Math.floor(b.row/blockCells),j=Math.floor(b.col/blockCells);
+  b.neighbours=[[i-1,j],[i,j+1],[i+1,j],[i,j-1]].map(([r,c])=>r>=0&&c>=0&&c<across?byCell.get(r*across+c)??null:null);b.seen=b.neighbours.map(()=>-1);}
+ // One block at one stride: grid vertices, then the skirt ring. Same samples, normals and colours as
+ // the streaming terrain, so a block at a tile's stride reproduces that tile's vertices.
+ function chunk(block,level){
+  let entry=block.chunks[level];if(entry)return entry;
+  const s=strides[level],nr=Math.ceil(block.rows/s),nc=Math.ceil(block.cols/s),{index,ring,sides}=indexFor(nr,nc),count=(nr+1)*(nc+1)+ring.length;
+  const positions=new Float32Array(count*3),normals=new Float32Array(count*3),colors=new Float32Array(count*3);let k=0;
+  for(let r=0;r<=nr;r++){const gr=block.row+Math.min(block.rows,r*s),wy=grid.offsetY+gr*quad;for(let c=0;c<=nc;c++){
+   const gc=block.col+Math.min(block.cols,c*s),wx=grid.offsetX+gc*quad,h=at(gr,gc);
+   const dzdx=(at(gr,gc+s)-at(gr,gc-s))/(2*s*quad),dzdy=(at(gr+s,gc)-at(gr-s,gc))/(2*s*quad),len=Math.hypot(dzdx,dzdy,1);
+   positions[k]=wx;positions[k+1]=h;positions[k+2]=-wy;normals[k]=-dzdx/len;normals[k+1]=1/len;normals[k+2]=dzdy/len;vertexColor(colors,k,h,wx,wy,scratch);k+=3;}}
+  for(const v of ring){const i=v*3;positions[k]=positions[i];positions[k+1]=positions[i+1]-skirtM;positions[k+2]=positions[i+2];
+   normals[k]=normals[i];normals[k+1]=normals[i+1];normals[k+2]=normals[i+2];colors[k]=colors[i];colors[k+1]=colors[i+1];colors[k+2]=colors[i+2];k+=3;}
+  entry={positions,normals,colors,index,sides,count,triangles:index.length/3};block.chunks[level]=entry;stats.chunkBuilds++;return entry;
+ }
+ // The level a neighbour's edge has once this tile is rebuilt: a block in the same tile is rebuilt with
+ // it (its want); one in another tile keeps what it draws now (its level) until that tile is rebuilt.
+ const shown=(b,n)=>n.tile===b.tile?n.want:n.level;
+ // The line an edge follows: the coarser of the two sides. A tile is rebuilt only when this changes.
+ const edgeKey=(b,n)=>n===null?-1:Math.max(b.want,shown(b,n));
+ // Against a coarser neighbour, edge heights between its samples lie on its straight edge. Strides are
+ // powers of two and blocks start at multiples of the largest, so both edges share those samples.
+ function stitch(b,positions,v){
+  const s=strides[b.want],nr=Math.ceil(b.rows/s),nc=Math.ceil(b.cols/s),row=nc+1;
+  b.neighbours.forEach((n,side)=>{
+   if(n===null||strides[shown(b,n)]<=s)return;
+   const k=strides[shown(b,n)]/s,count=side%2?nr:nc,at=side===0?j=>j:side===1?j=>j*row+nc:side===2?j=>nr*row+j:j=>j*row,y=j=>(v+at(j))*3+1;
+   for(let j=0;j<=count;j++){if(j%k===0)continue;const j0=j-j%k,j1=Math.min(count,j0+k),t=(j-j0)/(j1-j0);positions[y(j)]=positions[y(j0)]*(1-t)+positions[y(j1)]*t;}
+  });
+ }
+ function assemble(tile){
+  let vertices=0,indices=0;
+  // Skirts only at the tile rim; every finer side is stitched below.
+  const skirted=b=>b.neighbours.map(n=>n===null||n.tile!==b.tile);
+  for(const b of tile.blocks){const e=chunk(b,b.want);vertices+=e.count;indices+=e.index.length;skirted(b).forEach((on,side)=>{if(on)indices+=e.sides[side].length;});}
+  const positions=new Float32Array(vertices*3),normals=new Float32Array(vertices*3),colors=new Float32Array(vertices*3),index=vertices>65535?new Uint32Array(indices):new Uint16Array(indices);
+  let v=0,i=0,triangles=0;
+  for(const b of tile.blocks){
+   const previous=b.level,e=chunk(b,b.want);positions.set(e.positions,v*3);normals.set(e.normals,v*3);colors.set(e.colors,v*3);
+   for(let k=0;k<e.index.length;k++)index[i+k]=e.index[k]+v;i+=e.index.length;triangles+=e.triangles;
+   skirted(b).forEach((on,side)=>{if(!on)return;const list=e.sides[side];for(let k=0;k<list.length;k++)index[i+k]=list[k]+v;i+=list.length;triangles+=list.length/3;});
+   stitch(b,positions,v);b.seen=b.neighbours.map(n=>edgeKey(b,n));
+   v+=e.count;
+   // Only the two finest levels are worth giving back; coarse ones are small and come back often.
+   if(previous<b.want&&previous<2)b.chunks[previous]=null;
+  }
+  for(const b of tile.blocks)b.level=b.want;
+  const geometry=new BufferGeometry();geometry.setAttribute('position',new Float32BufferAttribute(positions,3));geometry.setAttribute('normal',new Float32BufferAttribute(normals,3));geometry.setAttribute('color',new Float32BufferAttribute(colors,3));
+  geometry.setIndex(vertices>65535?new Uint32BufferAttribute(index,1):new Uint16BufferAttribute(index,1));
+  geometry.boundingBox=tile.bounds;geometry.boundingSphere=tile.bounds.getBoundingSphere(new Sphere());
+  const old=tile.mesh.geometry;tile.mesh.geometry=geometry;old.dispose();tile.mesh.visible=!tile.hidden;tile.triangles=triangles;tile.dirty=false;stats.builds++;
+ }
+ const stats={tiles:tiles.length,blocks:tiles.reduce((n,t)=>n+t.blocks.length,0),blockCells,lodCounts:strides.map(()=>0),triangles:0,sourceTriangles:(R-1)**2*2,maxProjectedError:0,builds:0,chunkBuilds:0,pending:0};
+ for(const tile of tiles)assemble(tile);
+ const queue=[],lastEye=new Vector3();let catchingUp=false;
+ function update(camera,height=900,{flush=false}={}){
+  // After a jump (arrival, view change, respawn) most tiles change at once: rebuild faster until caught up,
+  // so the view settles in seconds rather than at the travelling rate.
+  if(camera.position.distanceTo(lastEye)>100)catchingUp=true;lastEye.copy(camera.position);
+  const focal=height*Math.abs(camera.projectionMatrix.elements[5])*.5,orthographic=camera.isOrthographicCamera;queue.length=0;
+  for(const tile of tiles){
+   tile.distance=Math.max(.1,tile.bounds.distanceToPoint(camera.position));if(tile.hidden)continue;
+   for(const b of tile.blocks){
+    const distance=Math.max(.1,b.bounds.distanceToPoint(camera.position));b.distance=distance;let want=0;
+    // A protected block chooses as its whole tile does (tile error, tile distance).
+    const errors=b.tileRule?tile.errors:b.errors,from=b.tileRule?tile.distance:distance;
+    if(from>nearM&&!tile.pinned)for(let k=1;k<strides.length;k++){const pixels=errors[k]*focal/(orthographic?1:from);if(pixels<=pixelError*(k<=b.level?1.15:.85))want=k;else break;}
+    b.want=want;
+   }
+  }
+  // A protected block is never stitched: its neighbours are at most as coarse.
+  for(const tile of tiles)if(!tile.hidden)for(const b of tile.blocks)if(b.tileRule)for(const n of b.neighbours)if(n&&n.want>b.want)n.want=b.want;
+  // Rebuild a tile when a block changes level, or when an edge would follow a different line: a
+  // neighbour's wish alone doesn't count until its own tile is rebuilt and draws it.
+  const stale=tile=>!tile.hidden&&(tile.dirty||tile.blocks.some(b=>b.want!==b.level||b.neighbours.some((n,k)=>edgeKey(b,n)!==b.seen[k])));
+  for(const tile of tiles)if(stale(tile))queue.push(tile);
+  queue.sort((a,b)=>a.distance-b.distance);
+  const budget=flush?queue.length:catchingUp?catchUpBuilds:buildsPerFrame;
+  for(let k=0;k<budget&&k<queue.length;k++)assemble(queue[k]);
+  stats.pending=Math.max(0,queue.length-budget);if(!stats.pending)catchingUp=false;stats.catchingUp=catchingUp;
+  // A flush settles completely: a tile rebuilt before its neighbour follows it on a second pass.
+  if(flush)for(let pass=0;pass<4;pass++){const again=tiles.filter(stale);if(!again.length)break;for(const tile of again)assemble(tile);}stats.lodCounts.fill(0);stats.triangles=0;stats.maxProjectedError=0;
+  for(const tile of tiles){if(tile.hidden)continue;stats.triangles+=tile.triangles;
+   for(const b of tile.blocks){stats.lodCounts[b.level]++;stats.maxProjectedError=Math.max(stats.maxProjectedError,b.errors[b.level]*focal/(orthographic?1:b.distance||1));}}
+ }
+ const attributeAt=terrainAttributeAt(grid,at,scratch);
+ /** Blocks under surface-draped meshes (trails) keep the tile rule, so the ground there sits exactly
+  * where the streaming terrain put it: a coarser block lets a draped ribbon stand proud as a pale line.
+  * `positions` are scene xyz triples. */
+ const tilesPerRow=Math.ceil((R-1)/tileCells);
+ function protect(positions){
+  let marked=0;
+  for(let i=0;i<positions.length;i+=3){
+   const c=Math.floor((positions[i]-grid.offsetX)/quad),r=Math.floor((-positions[i+2]-grid.offsetY)/quad);
+   if(r<0||c<0||r>=R-1||c>=R-1)continue;
+   const tile=tiles[Math.floor(r/tileCells)*tilesPerRow+Math.floor(c/tileCells)],span=Math.ceil(tile.cols/blockCells);
+   const b=tile.blocks[Math.floor((r-tile.row)/blockCells)*span+Math.floor((c-tile.col)/blockCells)];
+   if(!b.tileRule){b.tileRule=true;tile.dirty=true;marked++;}
+  }
+  stats.protectedBlocks=(stats.protectedBlocks??0)+marked;return marked;
+ }
+ return {group,material,stats,tiles,update,attributeAt,protect,dispose(){for(const t of tiles)t.mesh.geometry.dispose();material.dispose();group.clear();}};
+}
+
+/** The shading a terrain vertex would have at (x, y), for meshes that must match the ground at a rim. */
+function terrainAttributeAt(grid,at,scratch){
+ const quad=grid.quad;
+ return function attributeAt(name,x,y){
   const gx=(x-grid.offsetX)/quad,gy=(y-grid.offsetY)/quad,c=Math.floor(gx),r=Math.floor(gy),u=gx-c,v=gy-r;
   const value=(rr,cc)=>{const h=at(rr,cc);
    if(name==='position')return [grid.offsetX+cc*quad,h,-(grid.offsetY+rr*quad)];
@@ -215,6 +372,5 @@ export function buildStreamingTerrain(grid,{tileCells=128,strides=[1,2,4,8,16],p
    const out=new Float32Array(3);vertexColor(out,0,h,grid.offsetX+cc*quad,grid.offsetY+rr*quad,scratch);return out;};
   const z=value(r,c),b=value(r,c+1),d=value(r+1,c+1),e=value(r+1,c);
   return [0,1,2].map(k=>u>=v?z[k]+(b[k]-z[k])*u+(d[k]-b[k])*v:z[k]+(e[k]-z[k])*v+(d[k]-e[k])*u);
- }
- return {group,material,stats,tiles,update,attributeAt,dispose(){for(const t of tiles)for(const l of t.levels)l.geometry?.dispose();material.dispose();group.clear();}};
+ };
 }

@@ -37,7 +37,7 @@ export function createCloudLighting(renderer,atmosphere,noise,style){
      vec2 pixel=gl_FragCoord.xy-uOrigin,tile=floor(pixel/34.);
      vec2 xz=clamp((mod(pixel,34.)-1.)/32.,0.,1.);float layer=tile.x+tile.y*8.;
      vec3 p=uCentre+(vec3(xz.x,(layer+.5)/32.,xz.y)-.5)*uExtent;
-     float depth=cloudSunDepth(p);fragColor=vec4(exp(-depth*.028),exp(-depth*.006),0.,1.);
+     fragColor=vec4(cloudSunLight(p),0.,1.);
     }`});
   const mesh=new T.Mesh(geometry,material);mesh.frustumCulled=false;scene.add(mesh);
  }

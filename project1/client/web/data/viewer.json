@@ -87,11 +87,15 @@
     },
     {
       "path": "client/web/src3d/cloud-field.js",
-      "sha256": "3d02e98e15e545298eb9bde39730347d3bc05fcee1ed9532b445628286f6942d"
+      "sha256": "bd8c9fc11aa8ed77e8ea3a17d4e908d9ed9bcbf22d8df1398269fa10759977fb"
     },
     {
       "path": "client/web/src3d/cloud-lighting.js",
-      "sha256": "3ec028c16af1cd0267163da2c03d490a2f1ff9d7d71aa28e23a0966d69d1e87e"
+      "sha256": "396e1e5d34f5f3bfa5abc9b677721668b8344b9dd3a59d5ea3fb847470f37110"
+    },
+    {
+      "path": "client/web/src3d/cloud-reprojection.js",
+      "sha256": "f2ec8c42c2c3fe20fede8245dad7bd8af4c34d8aa67bb2f15b67c8b8ba6f257d"
     },
     {
       "path": "client/web/src3d/cloud-shadow-field.js",
@@ -103,7 +107,7 @@
     },
     {
       "path": "client/web/src3d/clouds.js",
-      "sha256": "0792dc87f7a3f6d0e3301d2e421a8d98a397b4e82c3db945c8890172e708b012"
+      "sha256": "d80b880ea9d9c14d72926fce92a18c10608be4eb12f4595d7b6466b971c81aed"
     },
     {
       "path": "client/web/src3d/collision.js",
@@ -239,7 +243,7 @@
     },
     {
       "path": "client/web/src3d/main.js",
-      "sha256": "9f8f0d682585ee0bb13f22ceb0a1388aaa696f6fc18ea067d223daaf7202f6a8"
+      "sha256": "c266efac38805f63e81c117691650dad06128b3f219e610cd4320a3ea812e054"
     },
     {
       "path": "client/web/src3d/meadow-shading.js",
@@ -251,7 +255,7 @@
     },
     {
       "path": "client/web/src3d/navigation.js",
-      "sha256": "9d67e14f5e30572c5a438b8c02a7d7b7aa773385071b5581c588caca3fb6d53e"
+      "sha256": "b8ec5c4db3115883b6e2fdde093c9fa5745f236b3506c6d2fc53d8da6a35c228"
     },
     {
       "path": "client/web/src3d/octahedral-impostor.js",
@@ -383,7 +387,7 @@
     },
     {
       "path": "client/web/src3d/terrain-lod.js",
-      "sha256": "e46f7a129ed4c9178b8d552febc93c894ec27958f7afa0476cb7fad862ba488b"
+      "sha256": "e235ba851c3365c442ec859f56ca43d84e78cdb5cc65dc1b77bc29914085d860"
     },
     {
       "path": "client/web/src3d/terrain.js",
@@ -627,7 +631,7 @@
     },
     {
       "path": "shared/activities/water.js",
-      "sha256": "57bcfd1443b34aa9404ff016ee42dc026110c4697a7cffeb178a89b56dace80f"
+      "sha256": "f9ad4cb451602548e3e77bca61ac8bd0ed84107bdc1648035c464cbb3a1ba899"
     },
     {
       "path": "shared/characters/appearance.js",
@@ -1176,7 +1180,7 @@
     "shared/geometry/waterside/sedge.glb": "shared/geometry/waterside/sedge.meshopt.glb"
   },
   "generator": "client/web/tools/make_viewer_data.py",
-  "commit": "ef5f6919",
+  "commit": "d39b8de9",
   "notice": "The browser draws exported core geography and runs the engine-neutral shared flight, ski and freeride rules. Fetched source/data/asset hashes identify this local build; commit is only a generation label.",
   "sources": [
     {
