@@ -700,10 +700,8 @@ export async function main() {
   const pilotPostureSelect=document.getElementById('pilot-posture');
   pilotPostureSelect.addEventListener('change',()=>navigation.setPilotMotion(pilotPostureSelect.value));
   // Clouds march a quarter of their pixels a frame and reproject the rest; `?cloudMarch=full` marches every pixel, as before.
-  // `?msaa=2` or `?msaa=0` lowers the scene's edge smoothing from 4 samples, for the antialiasing review.
-  const msaa=new URLSearchParams(location.search).get('msaa');
-  const sceneSamples=msaa===null?4:Number(msaa);
-  const cloudPass=createCloudPass(renderer,scene,camera,worldmap.atmosphere,ground,{march:new URLSearchParams(location.search).get('cloudMarch')==='full'?'full':'reproject',samples:sceneSamples});
+  // Edge smoothing is 4 samples everywhere (the user's verdict, 2026-12-14): grass suffers without it.
+  const cloudPass=createCloudPass(renderer,scene,camera,worldmap.atmosphere,ground,{march:new URLSearchParams(location.search).get('cloudMarch')==='full'?'full':'reproject',samples:4});
   // The lake mirrors what stands around it. Field notes chooses how: off (the painted
   // reflection), Mirror (the world redrawn upside down, mirror.js) or Layered (reflections.js).
   const lakeMesh=water.getObjectByName('lake'),lakeLevel=worldmap.water.bodies.find(b=>b.kind==='lake')?.surface_z_m;
@@ -1056,15 +1054,6 @@ export async function main() {
   document.body.append(tumbleLabel);
   function setTumbleMode(mode){character.spike.mode=mode;folk.api.tumbleMode=mode;tumbleLabel.textContent=`Tumble: ${mode==='s0'?'S0 spring body':'S1 scrubbed clips'} · T switches`;}
   setTumbleMode(character.spike.mode);
-  // K switches edge smoothing between 4× and off, for judging it by eye. The user's verdict (2026-12-14): never less
-  // than 4×, as grass, in most scenes, suffers too much without it. Development only.
-  let smoothingPick=null;
-  const smoothingLabel=tumbleLabel.cloneNode();smoothingLabel.style.top='34px';smoothingLabel.hidden=true;document.body.append(smoothingLabel);
-  window.addEventListener('keydown',e=>{
-    if(e.code!=='KeyK'||e.repeat||e.metaKey||e.ctrlKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
-    smoothingPick=(smoothingPick??(cloudPass.opaque.samples>0?4:0))===4?0:4;cloudPass.setSamples(smoothingPick);
-    smoothingLabel.hidden=false;smoothingLabel.textContent=`Edge smoothing: ${smoothingPick?'4×':'off'} · K switches`;
-  });
   // Taking to the air as a player: the parakite leaves North Wall, the route's launch, unless asked for
   // a parakite-only site such as Tumble Hill; the paramotor unfolds wherever he stands, if the ground there will take it.
   const parakiteSite=String(flightConfig.launches.findIndex(l=>l.id===speedflying.courses[0].launch_id));
