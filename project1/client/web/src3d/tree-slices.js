@@ -50,9 +50,10 @@ function treeSliceDepthMaterial(capture){
 export function bakeTreeSlices(renderer,source,sourceMaterial,settings){
  const layers=settings.layers??12,resolution=settings.resolution??128,views=6,total=views*layers;
  if(!Number.isInteger(layers)||layers<1||layers>32||![64,128,256].includes(resolution))throw Error('Tree slices require 1–32 layers and 64/128/256 texels');
- const target=new T.WebGLArrayRenderTarget(resolution,resolution,total,{depthBuffer:false}),texture=target.texture;
- texture.colorSpace=T.LinearSRGBColorSpace;texture.generateMipmaps=true;texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;
- renderer.initRenderTarget(target);texture.generateMipmaps=false;
+ const newTarget=()=>{const target=new T.WebGLArrayRenderTarget(resolution,resolution,total,{depthBuffer:false}),texture=target.texture;
+  texture.colorSpace=T.LinearSRGBColorSpace;texture.generateMipmaps=true;texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;
+  renderer.initRenderTarget(target);texture.generateMipmaps=false;return target;};
+ const target=newTarget(),texture=target.texture;
  const scratch=new T.WebGLRenderTarget(resolution,resolution,{samples:4});
  scratch.texture.colorSpace=T.LinearSRGBColorSpace;
  // A renderer-owned target recreates its framebuffer after graphics loss.
@@ -72,33 +73,41 @@ export function bakeTreeSlices(renderer,source,sourceMaterial,settings){
  const size=box.getSize(new T.Vector3()),centre=box.getCenter(new T.Vector3()),positions=[],uv=[],tiles=[],choices=[];
  const scene=new T.Scene(),mesh=new T.Mesh(capture,sourceMaterial);scene.add(mesh);sourceMaterial.defaultAttributeValues={...sourceMaterial.defaultAttributeValues,forestInterval:[0,1]};
  const camera=new T.OrthographicCamera(-1,1,1,-1,.1,2000),clipA=new T.Plane(),clipB=new T.Plane();
- const previous={target:renderer.getRenderTarget(),viewport:renderer.getViewport(new T.Vector4()),scissor:renderer.getScissor(new T.Vector4()),scissorTest:renderer.getScissorTest(),color:renderer.getClearColor(new T.Color()),alpha:renderer.getClearAlpha(),autoClear:renderer.autoClear,localClippingEnabled:renderer.localClippingEnabled,planes:sourceMaterial.clippingPlanes};
- let captured=false;
- try{
- renderer.localClippingEnabled=true;sourceMaterial.clippingPlanes=[clipA,clipB];sourceMaterial.needsUpdate=true;
- renderer.setRenderTarget(scratch);treeCaptureRect(renderer,0,0,resolution,resolution);renderer.setScissorTest(false);renderer.setClearColor(0,0);renderer.autoClear=false;
+ // Each tile's slab and view are fixed by the tree, not the light: a relight (below) only redraws them.
+ const shots=[];
  for(let axis=0;axis<3;axis++){
   const right=new T.Vector3(...[[1,0,0],[0,0,-1],[1,0,0]][axis]),up=new T.Vector3(...[[0,1,0],[0,1,0],[0,0,-1]][axis]),normal=new T.Vector3().crossVectors(right,up),depthAxis=[2,0,1][axis];
   const width=(axis===1?size.z:size.x)*1.06,height=(axis===2?size.z:size.y)*1.06;
-  Object.assign(camera,{left:-width/2,right:width/2,top:height/2,bottom:-height/2});camera.up.copy(up);camera.updateProjectionMatrix();
   for(let layer=0;layer<layers;layer++){
    const low=box.min.getComponent(depthAxis)+size.getComponent(depthAxis)*layer/layers,high=box.min.getComponent(depthAxis)+size.getComponent(depthAxis)*(layer+1)/layers;
-   const at=centre.clone().setComponent(depthAxis,(low+high)/2),basis=new T.Vector3().setComponent(depthAxis,1);
-   clipA.set(basis,-low);clipB.set(basis.clone().negate(),high);
-   for(let sign=0;sign<2;sign++){
-    camera.position.copy(centre).addScaledVector(normal,sign?-1000:1000);camera.lookAt(centre);camera.updateMatrixWorld();
-    const tile=(axis*2+sign)*layers+layer;
-    renderer.setRenderTarget(scratch);renderer.clear();renderer.render(scene,camera);renderer.setRenderTarget(null);
-    if(tile===total-1)texture.generateMipmaps=true;
-    renderer.setRenderTarget(target,tile);renderer.render(copyScene,copyCamera);
-   }
+   const at=centre.clone().setComponent(depthAxis,(low+high)/2);
+   for(let sign=0;sign<2;sign++)shots[(axis*2+sign)*layers+layer]={low,high,depthAxis,width,height,up,eye:centre.clone().addScaledVector(normal,sign?-1000:1000)};
    for(const [u,v]of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
     positions.push(...at.clone().addScaledVector(right,(u-.5)*width).addScaledVector(up,(v-.5)*height).toArray());uv.push(u,v);tiles.push(axis*2*layers+layer);choices.push(axis);
    }
   }
  }
- captured=true;
- }finally{sourceMaterial.clippingPlanes=previous.planes;sourceMaterial.needsUpdate=true;renderer.localClippingEnabled=previous.localClippingEnabled;renderer.setRenderTarget(previous.target);renderer.setViewport(previous.viewport);renderer.setScissor(previous.scissor);renderer.setScissorTest(previous.scissorTest);renderer.setClearColor(previous.color,previous.alpha);renderer.autoClear=previous.autoClear;capture.dispose();scratch.dispose();copyGeometry.dispose();copyMaterial.dispose();if(!captured)target.dispose();}
+ // The capture material clips to the slab for good: it is this kit's own, and switching clipping recompiles it.
+ sourceMaterial.clippingPlanes=[clipA,clipB];sourceMaterial.needsUpdate=true;
+ // Draw tiles [from,to) and leave the renderer as found, so a relight can be spread over frames.
+ function draw(into,from,to){
+  const previous={target:renderer.getRenderTarget(),viewport:renderer.getViewport(new T.Vector4()),scissor:renderer.getScissor(new T.Vector4()),scissorTest:renderer.getScissorTest(),color:renderer.getClearColor(new T.Color()),alpha:renderer.getClearAlpha(),autoClear:renderer.autoClear,localClippingEnabled:renderer.localClippingEnabled};
+  try{
+   renderer.localClippingEnabled=true;
+   renderer.setRenderTarget(scratch);treeCaptureRect(renderer,0,0,resolution,resolution);renderer.setScissorTest(false);renderer.setClearColor(0,0);renderer.autoClear=false;
+   for(let tile=from;tile<to;tile++){
+    const s=shots[tile],basis=new T.Vector3().setComponent(s.depthAxis,1);
+    clipA.set(basis,-s.low);clipB.set(basis.clone().negate(),s.high);
+    Object.assign(camera,{left:-s.width/2,right:s.width/2,top:s.height/2,bottom:-s.height/2});camera.up.copy(s.up);camera.updateProjectionMatrix();
+    camera.position.copy(s.eye);camera.lookAt(centre);camera.updateMatrixWorld();
+    renderer.setRenderTarget(scratch);renderer.clear();renderer.render(scene,camera);renderer.setRenderTarget(null);
+    if(tile===total-1)into.texture.generateMipmaps=true;
+    renderer.setRenderTarget(into,tile);renderer.render(copyScene,copyCamera);
+   }
+  }finally{renderer.localClippingEnabled=previous.localClippingEnabled;renderer.setRenderTarget(previous.target);renderer.setViewport(previous.viewport);renderer.setScissor(previous.scissor);renderer.setScissorTest(previous.scissorTest);renderer.setClearColor(previous.color,previous.alpha);renderer.autoClear=previous.autoClear;}
+ }
+ const release=()=>{capture.dispose();scratch.dispose();copyGeometry.dispose();copyMaterial.dispose();};
+ try{draw(target,0,total);}catch(error){target.dispose();release();throw error;}
  // Cluster only wood, never alpha carriers. Its base stays in the source frame.
  const woodGeometry=source.clone();woodGeometry.setIndex(new T.BufferAttribute(kept.indices,1));
  // Compact first: unused source foliage must not affect the clustering cells.
@@ -180,5 +189,9 @@ export function bakeTreeSlices(renderer,source,sourceMaterial,settings){
  };
  material.customProgramCacheKey=()=>`tree-slices-v5-${layers}-${resolution}-${porousTop}-${Boolean(settings.coverage)}`;
  const shadowCapture={layers,resolution,alphaCutoff:settings.alphaCutoff??.22,map:{value:texture}};
- return {geometry,material,target,crownBounds,shadowCapture,createShadowMaterial:()=>treeSliceDepthMaterial(shadowCapture),textureBytes:total*resolution*resolution*4*4/3,detail:{layers,triangles:positions.length/9,woodTriangles:compact.triangles,captureViews:total,sourceTriangles:source.index.count/3,capturedTriangles:crown.length/3,retainedWoodTriangles:kept.indices.length/3},dispose(){geometry.dispose();material.dispose();target.dispose();}};
+ return {geometry,material,target,crownBounds,shadowCapture,createShadowMaterial:()=>treeSliceDepthMaterial(shadowCapture),textureBytes:total*resolution*resolution*4*4/3,detail:{layers,triangles:positions.length/9,woodTriangles:compact.triangles,captureViews:total,sourceTriangles:source.index.count/3,capturedTriangles:crown.length/3,retainedWoodTriangles:kept.indices.length/3},heldBytes:Object.values(capture.attributes).reduce((n,a)=>n+a.array.byteLength,capture.index.array.byteLength),
+  // The same tiles under the scene's current light, into a new atlas, one step of `layers` tiles a call. Each call leaves
+  // the renderer as it found it; the last returns the finished target, which the caller swaps in. Abandoned, it frees it.
+  *relight(){const into=newTarget();let done=false;try{for(let from=0;from<total;from+=layers){draw(into,from,from+layers);if(from+layers<total)yield null;}done=true;return into;}finally{if(!done)into.dispose();}},
+  dispose(){geometry.dispose();material.dispose();target.dispose();release();}};
 }

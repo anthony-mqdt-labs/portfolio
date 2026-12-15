@@ -17,7 +17,7 @@
  */
 import * as T from '../vendor/three.module.min.js';
 import {style} from './style.js';
-import {mirrorView,mirrorWorthDrawing} from './mirror.js';
+import {mirrorView} from './mirror.js';
 
 export const MOVERS_LAYER=5,SKY_LAYER=6,DEPTH_LAYER=7;
 // The snapshot marker sorts after the static world (renderOrder 0) and before the movers.
@@ -417,8 +417,9 @@ export function createReflections(renderer,{level,lake,sky,clouds=null,opaque,mo
   function update(scene,camera,enabled){
     stats.drawn=false;stats.mode='off';stats.coverage=0;snapshot.state.armed=false;
     if(!enabled)return false;
-    const eye=camera.position,farthest=Math.max(...corners.map(([x,z])=>Math.hypot(x-eye.x,z-eye.z)));
-    if(!mirrorWorthDrawing(eye.y,level,farthest))return false;
+    // Any height above the water: from high up the lake is small on screen and the probes alone serve (probeOnly below).
+    // The mirror's reach cut (mirror.js) switched it off above ~1.2 km, and it popped on late in the pan down after travel.
+    if(camera.position.y-level<=.05)return false;
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     if(!frustum.intersectsBox(bounds))return false;
     stats.coverage=lakeScreenFraction(outline,viewProjection,projected);

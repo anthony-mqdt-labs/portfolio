@@ -63,21 +63,13 @@ export function createCharacter(asset, config) {
   plaid.needsUpdate = true;
   model.traverse(node => {
     if (!node.isMesh) return;
-    // World sun shadows are cached across 80 m moves. A dynamic contact
-    // footprint below avoids leaving a frozen Ronin silhouette behind.
+    // World sun shadows are cached across 80 m moves. His own moving
+    // shadow (actor-shadow.js) avoids leaving a frozen Ronin silhouette behind.
     node.castShadow = false;
     node.receiveShadow = true;
     if (node.material.name === 'flannel' && !node.material.map) { node.material.color.set('#ffffff'); node.material.map = plaid; }
   });
   const surfaces=installCharacterSurfaces(model,config.face);
-  const shadePixels = new Uint8Array(32 * 32 * 4);
-  for (let y=0;y<32;y++) for (let x=0;x<32;x++) {
-    const i=(y*32+x)*4,r=Math.hypot((x-15.5)/15.5,(y-15.5)/15.5);
-    shadePixels.set([31,39,29,Math.round(Math.max(0,1-r)**2*125)],i);
-  }
-  const shadeTexture=new T.DataTexture(shadePixels,32,32);shadeTexture.needsUpdate=true;
-  const shadow=new T.Mesh(new T.PlaneGeometry(1.6,1.2),new T.MeshBasicMaterial({map:shadeTexture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
-  shadow.rotation.x=-Math.PI/2;shadow.position.y=.025;object.add(shadow);
   const mixer = new T.AnimationMixer(model);
   const actions = Object.fromEntries(asset.animations.map(clip => [clip.name, mixer.clipAction(clip)]));
   // New optional actions fall back on older studio models.
@@ -494,17 +486,6 @@ export function createCharacter(asset, config) {
     if(spike.trace&&context.groundHeight)spike.trace.push({t:elapsed,phase:bal?.phase??pose,mode:spike.mode,...gauge(object,context.groundHeight,dt)});
     if(katana){const tip=model.getObjectByName('blade.4');if(tip){const next=model.worldToLocal(tip.getWorldPosition(v())).x;bladeVelocity=dt>0?(next-bladeSide)/dt:0;bladeSide=next;}}
     if(fx){object.updateMatrix();fx.update(dt,katanaState==='attack',katanaState!=='holstered');}
-    shadow.visible=pose!=='flight';
-    if(shadow.visible){
-      const gap=Math.max(0,object.position.y-(context.groundZ??object.position.y));
-      shadow.position.y=(context.groundZ??object.position.y)-object.position.y+.025;
-      shadow.material.opacity=1/(1+gap*1.5);shadow.scale.setScalar(1+gap*.2);
-      if(context.groundHeight){
-        const x=object.position.x,y=-object.position.z,h=context.groundHeight;
-        const normal=new T.Vector3((h(x-.4,y)-h(x+.4,y))/.8,1,(h(x,y+.4)-h(x,y-.4))/.8).normalize();
-        shadow.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),normal.applyQuaternion(object.quaternion.clone().invert()));
-      }
-    }
   }
   /** Draw when holstered, sheathe when drawn; ignored mid-transition or mid-attack. */
   // Anything he is told to do wakes him: the idle sequence (and its doze) starts over.
@@ -558,6 +539,6 @@ export function createCharacter(asset, config) {
     /** Camera shake amplitude (m) a landed blow asks for; decays by itself. */
     get shake(){return shake;},
     /** Paws the playing body clip has planted now: [{bone, target}] (from glTF extras.contacts). */
-    get contacts(){const clip=current?.getClip(),t=current?.time??0;return (clip?.userData.contacts??[]).filter(c=>t>=c.start-1e-6&&t<=c.end+1e-6);}, get clip() { return clipName; },get bodyAction(){return current;},get tailAction(){return tailAction;},get katanaAction(){return katanaAction;},get tailClip(){return tailName;},get katana(){return katanaState;}, dispose() { mixer.stopAllAction(); mixer.uncacheRoot(model); surfaces.dispose();for(const s of skeletons)s.dispose();for(const t of textures)t.dispose();for(const g of geometries)g.dispose();plaid.dispose();shadeTexture.dispose();shadow.geometry.dispose();shadow.material.dispose();fx?.dispose(); } };
+    get contacts(){const clip=current?.getClip(),t=current?.time??0;return (clip?.userData.contacts??[]).filter(c=>t>=c.start-1e-6&&t<=c.end+1e-6);}, get clip() { return clipName; },get bodyAction(){return current;},get tailAction(){return tailAction;},get katanaAction(){return katanaAction;},get tailClip(){return tailName;},get katana(){return katanaState;}, dispose() { mixer.stopAllAction(); mixer.uncacheRoot(model); surfaces.dispose();for(const s of skeletons)s.dispose();for(const t of textures)t.dispose();for(const g of geometries)g.dispose();plaid.dispose();fx?.dispose(); } };
   return api;
 }

@@ -297,12 +297,21 @@ export async function main() {
   // destination trees count at PAN_TREE_SCALE of their size on screen, then grow back over the pan's last 30%.
   // `?panTrees=off` keeps every tree at its own size through the pan, for before/after review.
   const PAN_TREE_SCALE=new URLSearchParams(location.search).get('panTrees')==='off'?1:.3;
-  const panTreeScale=()=>{const s=navigation.shot;if(!s?.seconds)return 1;const u=Math.min(1,s.t/s.seconds),k=Math.max(0,(u-.7)/.3);
+  // Only the pan down after fast travel (glideFrom): the opening's intro shot flies past the village, and must not hold.
+  // The fast part of the pan (before the scale ramp) is too quick to read trees and its path is fixed by the map:
+  // the forest keeps the choice it made at the top, where every tree is a far card, and chooses again for the ramp.
+  // Its first frame keeps the open map's last choice when the camera has not moved from it (within 1% of its height).
+  let panHeld=false;const chosenFrom=new T.Vector3(Infinity,0,0);
+  const travelPan=()=>{const s=navigation.shot;return s?.seconds&&!s.intro?s:null;};
+  const panHolding=()=>{const s=travelPan(),hold=PAN_TREE_SCALE<1&&!!s&&s.t/s.seconds<.7;const was=panHeld;panHeld=hold;
+    return hold&&(was||chosenFrom.distanceTo(camera.position)<.01*Math.abs(camera.position.y));};
+  const panTreeScale=()=>{const s=travelPan();if(!s)return 1;const u=Math.min(1,s.t/s.seconds),k=Math.max(0,(u-.7)/.3);
     return PAN_TREE_SCALE+(1-PAN_TREE_SCALE)*k*k*(3-2*k);};
-  const forest={group:new T.Group(),stats:{},update(camera,anchor){legacyForest.update(camera,anchor);adoptedForest.setPanScale(panTreeScale());adoptedForest.update(camera,controls.target,climbingTrunk());this.refreshStats();},
+  const forest={group:new T.Group(),stats:{},update(camera,anchor){if(panHolding())return;chosenFrom.copy(camera.position);legacyForest.update(camera,anchor);adoptedForest.setPanScale(panTreeScale());adoptedForest.update(camera,controls.target,climbingTrunk());this.refreshStats();},
     refreshStats(){for(const key of ['trees','near','mid','far','tiles','shadowProxies','shadowRevision'])this.stats[key]=(legacyForest.stats[key]??0)+(adoptedForest.stats[key]??0);this.stats.adopted=adoptedForest.stats;},
     setRidgeCulling(on){adoptedForest.setRidgeCulling(on);},
     invalidateShadows(){legacyForest.invalidateShadows();adoptedForest.invalidateShadows();this.refreshStats();},
+    bakeAhead(underLight){return adoptedForest.bakeAhead(underLight);},
     rebuildImpostors(direction){legacyForest.rebuildImpostors(direction);adoptedForest.rebuildImpostors(direction);this.refreshStats();},
     dispose(){legacyForest.dispose();adoptedForest.dispose();}};
   forest.group.add(legacyForest.group,adoptedForest.group);forest.refreshStats();scene.add(forest.group);
@@ -654,7 +663,7 @@ export async function main() {
     const ground=s.grounded?`${freerideConfig.surfaces[s.surface]?.label??s.surface} · grip ${s.mu.toFixed(2)}${s.dig>.5?' (dug in)':''}${s.slip>.05?` · sliding ${Math.round(s.slip*100)}%`:''}`:'airborne';
     return `${head}\n${ground} · poise ${bar(s.poise)}${navigation.message?`\n${navigation.message}`:''}`;
   }
-  function setActivity(mode){
+  function setActivity(mode,{shadow=true}={}){
     if(organoid.active)return;
     if(mode==='gondola'){gondola.goTo(gondolaLine.stations[0].id);modeSelect.value='walk';updateHelp('walk');canvas.focus();updateShadow(true);return;}
     // A fresh choice starts at a named site; "where you stand" only describes a wing already hooked in.
@@ -662,7 +671,7 @@ export async function main() {
     showStarts(mode);navigation.select(mode,siteSelect.value);mode=navigation.mode;modeSelect.value=mode;document.body.dataset.flying=String(!!flightConfig.modes[mode]);
     updateHelp(mode);
     document.getElementById('launch').textContent=mode==='ski'?'Drop in ↘':mode==='unicycle'?'Ride ↘':'Launch ↗';
-    canvas.focus();updateShadow(true);}
+    canvas.focus();if(shadow)updateShadow(true);}
   window.addEventListener('gamepadconnected',()=>updateHelp(navigation.mode));
   window.addEventListener('gamepaddisconnected',()=>updateHelp(navigation.mode));
   modeSelect.addEventListener('change',e=>setActivity(e.target.value));
@@ -869,14 +878,18 @@ export async function main() {
     fogSim.step(dt,fogPlayer,fogWind);airUniforms.uSimY.value=fogPlayer.y;
   }
   const underwater=createUnderwater({scene,camera,waterAt:walkHeight.waterAt,sky,overlayAfter:renderer.domElement});
+  // What the tree pictures are baked under (redwood-rendering lightKey): the tree colours and the sun's direction.
+  function treeLight(p){setTreeLighting({...p,sun:p.color,ground:'#7a8452'});style.sun.value.fromArray(p.direction).normalize();}
+  // The next hour's tree pictures, baked ahead (forest.bakeAhead) so the map opens on them without a stall.
+  let aheadFor=null;
+  const underNextLight=fn=>{treeLight(lightPresets[nextHour(timeOfDay)]);try{return fn();}finally{treeLight(lightPresets[lightName]);}};
   function setLight(name) {
     const p = lightPresets[name];lightName=name;
     // The light preset also says which phase of the day it depicts, and the
     // core's own diurnal table turns that into the valley's breeze. The client
     // names the phase; it never decides what the wind does with it.
     navigation.setTimeOfDay(p.windPhase);
-    setTreeLighting({...p,sun:p.color,ground:'#7a8452'});
-    style.sun.value.fromArray(p.direction).normalize(); style.warmth.value = p.warmth;
+    treeLight(p); style.warmth.value = p.warmth;
     // Each time of day carries its own clouds (worldmap atmosphere.times).
     cloudPass.setSky(p.sky??name);layered?.setTime(p.probes??name,p.probeGain??1);
     style.skySun.value.fromArray(p.skySun??p.direction).normalize();style.twilight.value.fromArray(p.twilight??[0,0,0,0]);
@@ -1012,18 +1025,20 @@ export async function main() {
   function passTime(){timeOfDay=nextHour(timeOfDay);if(lightName!==timeOfDay)setLight(timeOfDay);document.getElementById('light').value=timeOfDay;return timeOfDay;}
   // On foot at a place, facing as it says. The walk-in shot starts at the place, not wherever the
   // camera was: across a mountain the glide cuts through rock.
-  function arriveAt(place,{passesTime=true}={}){
+  // pan: the map's pan down follows (player-ui travel). It starts from the map's eye and keeps the forest the map
+  // chose (panHolding), so a choice for the ground view here would be thrown away. Shadows are set once, at the end.
+  function arriveAt(place,{passesTime=true,pan=false}={}){
     if(organoid.active)return;
     // Tag ends when he travels somewhere else and the clock moves on; a hop within the game's reach keeps it going.
     const was=navigation.state,[ax,ay]=place.arrive_xy_m;
     if(passesTime&&(!was||Math.hypot(ax-was.x,ay-was.y)>folk.api.world.config.play.near_m))folk.api.tag.leave(folk.api.world);
-    if(navigation.mode!=='orbit')setActivity('orbit');
+    if(navigation.mode!=='orbit')setActivity('orbit',{shadow:false});
     const [x,y]=clearSpot(...place.arrive_xy_m),[dx,dy]=bearing(place.facing_deg),bx=x-dx*24,by=y-dy*24;
-    camera.position.set(bx,ground.height(bx,by)+12,-by);camera.lookAt(x,ground.height(x,y)+1,-y);camera.updateMatrixWorld();setActivity('walk');
+    camera.position.set(bx,ground.height(bx,by)+12,-by);camera.lookAt(x,ground.height(x,y)+1,-y);camera.updateMatrixWorld();setActivity('walk',{shadow:false});
     // facing_deg is a compass bearing (clockwise from north); the walker's heading is a math angle (from east,
     // anticlockwise), so the two are converted through the bearing's map direction, never by a bare unit change.
     navigation.placeOnFoot(x,y,Math.atan2(dy,dx));
-    document.querySelectorAll('button[data-view]').forEach(b=>b.setAttribute('aria-pressed','false'));canvas.focus();updateShadow(true);
+    document.querySelectorAll('button[data-view]').forEach(b=>b.setAttribute('aria-pressed','false'));canvas.focus();updateShadow(true,pan);
     if(passesTime)passTime();
   }
   const toTumbleHill=()=>arriveAt(placeById['tumble-hill'],{passesTime:false});
@@ -1216,6 +1231,15 @@ export async function main() {
       camera.position.copy(openingPath[0]);controls.setTarget(...openingTarget);controls.update();
       camera.fov=openingShot.fov;camera.updateProjectionMatrix();
     }
+    // Build the shaders the map's view needs (falls, far terrain, river rock) and the next hour's tree pictures now,
+    // so opening the map does not stall. The camera goes back before the view below is warmed.
+    {
+      const pose={position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov};
+      playerUI.prepare();playerUI.mapPose(camera);warmOptions.prepare();await renderer.compileAsync(scene,camera);
+      camera.position.copy(pose.position);camera.quaternion.copy(pose.quaternion);camera.fov=pose.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld();
+      if(contextLost||stopped)return;
+      while(!forest.bakeAhead(underNextLight));aheadFor=timeOfDay;
+    }
     const result=await warmView(p=>loading.meter(.66+.16*share(p),'Rendering the village…'));
     // A ?view=, ?course= or ?encounter= link is a developer shortcut that starts
     // where it is told, so it keeps the cheaper single-view startup.
@@ -1363,6 +1387,8 @@ export async function main() {
     // Overlays (labels, markers) project points through the camera before the render would refresh its matrices.
     camera.updateMatrixWorld();
     playerUI.hold();
+    // One slab of next-hour tree tiles a frame (a few ms) until the set is ready; not while the map or a pan shows.
+    if(aheadFor!==timeOfDay&&lightName===timeOfDay&&!playerUI.isOpen&&!navigation.shot&&forest.bakeAhead(underNextLight))aheadFor=timeOfDay;
     salvage?.update(Math.min(delta,50)/1000,yardPlayer(),{active:!navigation.suspended&&!organoid.active&&!parakiteTour.cinematic});
     const onFoot=navigation.mode==='walk'&&navigation.state?.mode!=='climb'&&navigation.state?.mode!=='swim'?navigation.state:null;
     // In a game of tag the spotlight is always on: he must never be lost behind scenery mid-chase.

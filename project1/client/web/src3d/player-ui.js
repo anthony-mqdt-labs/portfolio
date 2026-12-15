@@ -138,6 +138,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   const scaleBar=el('div',{className:'scale-bar'},el('span',{className:'scale-rule'}),el('span',{textContent:'2 km'}));
   const north=el('div',{className:'north',ariaHidden:'true'},el('span',{textContent:'N'}));
   const side=el('div',{className:'map-side'});
+  sheet.style.setProperty('--map-aspect',W/H);
   frame.append(markers,cartouche,scaleBar,north);sheet.append(frame,side);
   const controlsSheet=el('div',{className:'controls-sheet',hidden:true});
   menu.append(sheet,controlsSheet);
@@ -240,7 +241,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   function close(restoreLight=true){if(!open)return;open=false;closedAt=performance.now();menu.classList.add('leaving');
     // Timed from the next frame: arriving somewhere blocks the thread longer than the fade itself.
     clearTimeout(fadeTimer);requestAnimationFrame(()=>{closedAt=performance.now();if(!open)fadeTimer=setTimeout(()=>{if(!open){menu.hidden=true;menu.classList.remove('scene','leaving');}},MAP_FADE_MS);});delete document.body.dataset.menu;navigation.suspend(false);canvas.focus();if(restoreLight)syncLight();}
-  function travel(){const p=selected,from=sceneShown()?camera.position.clone():null;travelled=true;close(false);arriveAt(p);shownLight=timeOfDay();if(from)panDown(from);if(panning)arriving=p;else arrived(p);}
+  function travel(){const p=selected,from=sceneShown()?camera.position.clone():null;travelled=true;close(false);arriveAt(p,{pan:!!from});shownLight=timeOfDay();if(from)panDown(from);if(panning)arriving=p;else arrived(p);}
   function arrived(p){toast.replaceChildren(el('strong',{textContent:p.label}),el('span',{textContent:TIME_LABELS[timeOfDay()]??''}));toast.classList.remove('shown');void toast.offsetWidth;toast.classList.add('shown');}
   function move(dx,dy){
     // The nearest place in the direction pressed, weighting distance by how far off the line it lies.
@@ -356,5 +357,9 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
     requestAnimationFrame(poll);
   }
   requestAnimationFrame(poll);
-  return {open:openMenu,close,arrived,hold,get isOpen(){return open;},select:id=>select(spots.find(p=>p.id===id)??allPlaces.find(p=>p.id===id)??selected)};
+  // Roughly where hold() puts the map's eye (the frame's size is unknown while hidden): for warming its shaders at load.
+  const mapPose=camera=>{camera.fov=62;camera.updateProjectionMatrix();camera.position.set((x0+x1)/2,groundRef+(y1-y0)/2/Math.tan(31*Math.PI/180),-(y0+y1)/2);camera.quaternion.copy(DOWN);camera.updateMatrixWorld();};
+  // The paper map is drawn once (about 250 ms): at load, rather than on the first open.
+  const prepare=()=>{if(!drawn)frame.prepend(draw());};
+  return {open:openMenu,close,arrived,hold,mapPose,prepare,get isOpen(){return open;},select:id=>select(spots.find(p=>p.id===id)??allPlaces.find(p=>p.id===id)??selected)};
 }

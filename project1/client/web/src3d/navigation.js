@@ -28,6 +28,8 @@ export const SHOT_S=3;
 // and acceleration at both ends.
 /** Clock warp for the opening shot: front-weighted but C2 at both ends. */
 export const introShotEase=u=>{const w=u**.8;return w*w*w*(w*(w*6-15)+10);};
+/** The opening tour's progress along its path. Clamped after the polynomial: it rounds to just over 1 near the end, where the path has no point. */
+export const tourEase=u=>{u=Math.min(1,u);return Math.min(1,u*u*u*(u*(u*6-15)+10));};
 const FLY_SPEED_MPS=450;  // the 24 km world in under a minute
 
 export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,hitTest,ride,character,characterConfig,options={}){
@@ -62,6 +64,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   // A game of tag on foot (options.tagPartner: the cat playing, or null) has its own two-shot.
   let tagPartner=null,tagWeight=0,tagSide=1,tagQuiet=0,tagSwing=.32,tagHidden=0,tagLift=0,tagCheck=0;
   // The camera's sight blockers on foot away from the village: anything but trees.
+  let sightTest=hitTest;
   const wallsOnly=hitTest?(a,b,r)=>hitTest(a,b,r,shape=>shape.type!=='trunk'&&!shape.trunk&&shape.kind!=='tree'):null;
   // The tag two-shot's angles off the line to the cat, tried in order when the cat is hidden from the eye.
   // Wider swings would leave the cat outside the frame (about 45 degrees either side of centre).
@@ -300,6 +303,9 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   }
   function poll(){if(suspended)return;const pad=openingPad(readPad());if(pad?.buttons[0]?.pressed)queuedPrimary=true;if(mode==='walk'&&pad?.buttons[11]?.pressed)queuedSlide=true;}
   function update(dt){
+    // While suspended (the map is open) the map owns the camera, kilometres up: the walking camera's sight tests would
+    // cast rays from there through every trunk and dwelling, 300 ms a frame with a game of tag near (2026-12-14).
+    sightTest=suspended?null:hitTest;
     if(suspended&&state?.guidedParakite)return;
     const pad=suspended?null:openingPad(readPad());
     if(mode==='gondola'){
@@ -432,13 +438,13 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     // eased in the trunk's own coordinates (angle round, distance out, height) so it never cuts across the bole.
     const rhoHim=Math.hypot(ox,oy),base=Math.atan2(Math.sin(eye.psi-him),Math.cos(eye.psi-him)),turn=Math.sign(base)||1;
     const orbitSpot=[Math.abs(base),eye.rho-rhoHim+reach,eye.z-feet+reach*.3];
-    if(hitTest){
+    if(sightTest){
       const chest=[s.x,s.y,feet+1.2];
       const place=([round,out,up])=>[ax+Math.cos(him+turn*round)*(rhoHim+out),ay+Math.sin(him+turn*round)*(rhoHim+out),feet+up];
       // In tag a spot that also sees the cat scores 2.5 m more, and the far side of the trunk is offered too: the cat
       // behind the bole is the usual way to lose it on a helix.
       const cat=partner?[partner.x,partner.y,partner.z+.7]:null;
-      const clearM=spot=>{const e=place(spot);return Math.min(4.5,sightClear(hitTest,chest,e)*Math.hypot(e[0]-chest[0],e[1]-chest[1],e[2]-chest[2]))+(cat&&!hitTest(e,cat,.15)?2.5:0);};
+      const clearM=spot=>{const e=place(spot);return Math.min(4.5,sightClear(sightTest,chest,e)*Math.hypot(e[0]-chest[0],e[1]-chest[1],e[2]-chest[2]))+(cat&&!sightTest(e,cat,.15)?2.5:0);};
       const spots=[orbitSpot,...STAIR_SPOTS,...(cat?STAIR_SPOTS.map(([r,o,u])=>[-r,o,u]):[])],good=cat?5:4;
       // Keep the current choice unless it has closed in or another is clearly better, so the eye does not hunt.
       const held=Math.min(stairSpot,spots.length-1),heldM=clearM(spots[held]);
@@ -447,7 +453,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       for(let i=0;i<3;i++)stairSpotEased[i]+=(goal[i]-stairSpotEased[i])*(1-Math.exp(-dt*3));
       const p=place(stairSpotEased);stairEye.set(p[0],p[2],-p[1]);
     }else stairEye.set(ax+Math.cos(eye.psi)*eye.rho,eye.z,-(ay+Math.sin(eye.psi)*eye.rho));
-    stairChest.set(s.x,feet+1.2,-s.y);if(hitTest)stairBoom.place(stairEye,stairChest,hitTest,dt);
+    stairChest.set(s.x,feet+1.2,-s.y);if(sightTest)stairBoom.place(stairEye,stairChest,sightTest,dt);
     // In tag the aim leans from him toward the cat as far as it must (up to halfway) to hold them both in the frame.
     if(partner){
       const half=.75*camera.fov*Math.PI/360,toCat=stairCat.set(partner.x,partner.z+.7,-partner.y).sub(stairEye),toHim=stairHim.copy(stairChest).sub(stairEye);
@@ -479,7 +485,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     // enough (follow-camera.js sightClear): rising over him, else swinging round, else both, else the clearest there
     // is. Lift and swing are offsets of their own on top of the director's view (which would undo a change to yaw);
     // they hold while the spot is still clear and the plain view is not, and ease away once it is.
-    const solids=mode==='walk'&&hitTest?(villageDeck()||tagPartner?hitTest:wallsOnly):null;
+    const solids=mode==='walk'&&sightTest?(villageDeck()||tagPartner?sightTest:wallsOnly):null;
     let craneGoal=0,swingGoal=0;
     if(solids&&!snap&&!drag){
       const core=[target.x,-target.z,target.y];
@@ -509,7 +515,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     // In the village the dwellings, galleries and bridges crowd the boom: keep the sight to him clear of them.
     // So do a game of tag's wider two-shot, which would otherwise swing the eye into a trunk or a wall. Elsewhere on
     // foot only buildings, walls and rock count: a forest's trunks would pump the boom, and the spotlight opens them.
-    if(mode==='walk'&&hitTest)villageBoom.place(camera.position,target,villageDeck()||tagPartner?hitTest:wallsOnly,dt);else villageBoom.reset();
+    if(mode==='walk'&&sightTest)villageBoom.place(camera.position,target,villageDeck()||tagPartner?sightTest:wallsOnly,dt);else villageBoom.reset();
     const baseEyeY=camera.position.y;
     clearTerrainBoom(camera.position,target,height,cameraTerrainRadius(camera));
     const requiredLift=camera.position.y-baseEyeY;
@@ -541,7 +547,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       shot.raw.copy(camera.position);shot.aim.copy(camera.quaternion);shot.t+=dt;
       // Use the eased path progress for the camera and bring Ronin into frame
       // early on the descent. The last beat settles on the live chase aim.
-      const u=Math.min(1,shot.t/shot.seconds),k=u*u*u*(u*(u*6-15)+10),end=shot.curve.points[shot.curve.points.length-1];
+      const u=Math.min(1,shot.t/shot.seconds),k=tourEase(u),end=shot.curve.points[shot.curve.points.length-1];
       if(end.distanceToSquared(shot.raw)>1e-4){end.copy(shot.raw);shot.curve.needsUpdate=true;shot.curve.updateArcLengths();}
       camera.position.copy(shot.curve.getPointAt(k));
       shot.look.copy(shot.focus).lerp(target,k*(2-k));
@@ -665,12 +671,12 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       // Hidden from the eye behind a trunk or a house for a moment: swing to the first angle that sees them both.
       // Not during a shot (the pan down after fast travel): its eye is kilometres up, and every ray from there
       // to the cat crossed every trunk and dwelling on the way.
-      if(hitTest&&!shot){
+      if(sightTest&&!shot){
         const cat=[tagPartner.x,tagPartner.y,tagPartner.z+.7],eye=[camera.position.x,-camera.position.z,camera.position.y];
-        tagHidden=hitTest(eye,cat,.15)?tagHidden+dt:0;tagCheck-=dt;
+        tagHidden=sightTest(eye,cat,.15)?tagHidden+dt:0;tagCheck-=dt;
         const reach=camera.position.distanceTo(target),chest=[target.x,-target.z,target.y],line=Math.atan2(-dx,dy);
         const from=(a,lift=0)=>[chest[0]+Math.sin(a)*Math.cos(pitch-lift)*reach,chest[1]-Math.cos(a)*Math.cos(pitch-lift)*reach,chest[2]-Math.sin(pitch-lift)*reach];
-        const both=(a,lift=0)=>{const e=from(a,lift);return !hitTest(e,cat,.15)&&!hitTest(e,chest,.15);};
+        const both=(a,lift=0)=>{const e=from(a,lift);return !sightTest(e,cat,.15)&&!sightTest(e,chest,.15);};
         if(tagHidden>.35){
           // No side sees both (a house between them): rise and look over it.
           const swing=TAG_SWINGS.map(o=>o*tagSide).find(o=>both(line+o));
@@ -1017,6 +1023,9 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   function placeOnFoot(x,y,heading){
     if(mode!=='walk')select('walk');
     state={x,y,z:height(x,y),heading,speed:0};yaw=Math.atan2(-Math.cos(heading),Math.sin(heading));pitch=-.3;snap=true;
+    // A cut to a new place: drop the tag two-shot's blend, or it turns the new view toward a cat left behind. A game
+    // still on here (a short hop) hands its partner back on the next frame and blends in again.
+    tagPartner=null;tagWeight=0;tagSwing=.32;tagHidden=0;tagLift=0;tagCheck=0;
     character.object.rotation.set(0,heading+Math.PI/2,0);updateWalk(0,0,0);
   }
   /** Input tapes (balance.js playTape): record what walking is fed, frame by frame, then replay

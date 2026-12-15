@@ -315,15 +315,20 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
         const bake=()=>{
           const octSurface=stage.representation==='octahedral'&&options.relitOctahedral!==false;
           const sourceMaterial=treeMaterial(stage.recipe,{sprayMap,palette:g.userData.treePalette,shadowShader:null,capture:true,octSurface});
+          let kept=false;
           try{
             if(stage.representation==='octahedral')return bakeOctahedralImpostor(renderer,g,sourceMaterial,octSurface?stage.recipe:null);
-            if(stage.representation==='slices')return bakeTreeSlices(renderer,g,sourceMaterial,stage.cards);
+            if(stage.representation==='slices'){
+              // A relight keeps drawing with this capture material, so the kit owns it from here.
+              const sliced=bakeTreeSlices(renderer,g,sourceMaterial,stage.cards),release=sliced.dispose;kept=true;
+              sliced.dispose=()=>{release();sourceMaterial.dispose();sourceMaterial.studioMaskMaterial?.dispose();};return sliced;
+            }
             if(stage.representation==='lattice')return bakeBoughCards(renderer,g,sourceMaterial,'lattice',stage.cards);
             return bakeCards(renderer,g,sourceMaterial,'multiview',stage.cards);
-          }finally{sourceMaterial.dispose();sourceMaterial.studioMaskMaterial?.dispose();if(!borrowed)g.dispose();}
+          }finally{if(!kept){sourceMaterial.dispose();sourceMaterial.studioMaskMaterial?.dispose();}if(!borrowed)g.dispose();}
         };
         const kit=bake();kit.bake=bake;
-        kit.dispose=()=>{kit.target.dispose();kit.geometry.dispose();kit.material.dispose();kit.material.studioMaskMaterial?.dispose();};
+        const own=kit.dispose;kit.dispose=()=>{kit.target.dispose();kit.geometry.dispose();kit.material.dispose();kit.material.studioMaskMaterial?.dispose();own?.();};
         kits.push(kit);bases.push(kit.geometry);materials.push(kit.material);
         const entry={...kit,triangles:triangles(kit.geometry)};stageCache.set(key,entry);return entry;
       });
@@ -386,7 +391,7 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
     for(const pool of distant.values())for(let lod=firstPooled;lod<=farthest;lod++)pool.meshes[lod].boundingSphere.copy(pool.bounds);
   }
   stats.meanTreeHeightM=records.reduce((sum,item)=>sum+item.height,0)/Math.max(1,records.length);
-  stats.tiles=batches.length;stats.drawBatches=beautyMeshes.length;stats.textureBytes=kits.reduce((sum,kit)=>sum+(kit.textureBytes??0),0);let requestedBudgets=[...stats.budgets];let lastKey='',bakedLight=lightKey(),fading=false,lastLive=new Set(),lastVisible=new Set();
+  stats.tiles=batches.length;stats.drawBatches=beautyMeshes.length;stats.textureBytes=kits.reduce((sum,kit)=>sum+(kit.textureBytes??0),0);stats.relitBytes=kits.reduce((sum,kit)=>sum+(kit.normalUniform?0:kit.textureBytes??0),0);stats.heldBytes=kits.reduce((sum,kit)=>sum+(kit.heldBytes??0),0);let requestedBudgets=[...stats.budgets];let lastKey='',bakedLight=lightKey(),fading=false,lastLive=new Set(),lastVisible=new Set();
   const size=new T.Vector2();
   const noRefill=new Set();
   let ridgeChanged=false,selection=null;
@@ -453,6 +458,7 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
   // The frozen split is redrawn once the eye has moved a share of its distance to the nearest frozen pool (or 64 m,
   // whichever is more): within half the split's 12% hysteresis no tree can cross it. A flat 64 m redrew all 80k frozen
   // trees every frame of the map's descent, which moves hundreds of metres a frame (2026-12-13).
+  // In the pan down after travel trees count at panScale of their size, so the frozen split may lag as much more.
   const FROZEN_REFRESH_SHARE=.06;
   const frozenEye=new T.Vector3(Infinity,0,0);let frozenFov=0,frozenHeight=0,frozenNearM=0;
   function fillFrozen(pool,pixelsPerMetre){
@@ -476,7 +482,7 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
     // Once a pool has only unbudgeted distance stages, keep it out of the
     // ordinary frustum and allocation loop. Refresh its 3/4 split infrequently.
     const projection=2*Math.tan(camera.fov*Math.PI/360),freezeScale=size.y/(projection*20);
-    const refreshFrozen=climbOnly&&(frozenEye.distanceTo(camera.position)>Math.max(64,FROZEN_REFRESH_SHARE*frozenNearM)||Math.abs(frozenFov-camera.fov)>.75||frozenHeight!==size.y);
+    const refreshFrozen=climbOnly&&(frozenEye.distanceTo(camera.position)>Math.max(64,FROZEN_REFRESH_SHARE*frozenNearM)/panScale||Math.abs(frozenFov-camera.fov)>.75||frozenHeight!==size.y);
     if(refreshFrozen){frozenEye.copy(camera.position);frozenFov=camera.fov;frozenHeight=size.y;}
     const frozenPixels=climbOnly?size.y/(2*Math.tan(frozenFov*Math.PI/360)):0;
     const frozenCounts=Array(farthest+1).fill(0),frozenCosts=Array(farthest+1).fill(0);
@@ -552,7 +558,15 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
     lastLive=new Set(counts.keys());
     stats.near=stats.lodCounts[0];stats.mid=stats.lodCounts.slice(1,firstFrozenStage).reduce((sum,count)=>sum+count,0);stats.far=stats.lodCounts.slice(firstFrozenStage).reduce((sum,count)=>sum+count,0);stats.culled=records.length-visible.length-frozenTrees;stats.selectionMs=performance.now()-start;
   }
+  // Swap a finished atlas into a kit: the old one is freed, the material and shadow capture read the new one.
+  const adopt=(kit,target)=>{
+    kit.target.dispose();kit.target=target;kit.material.map=target.texture;kit.material.needsUpdate=true;
+    if(kit.shadowCapture)kit.shadowCapture.map.value=target.texture;
+  };
+  let ahead=null;
+  const dropAhead=()=>{if(!ahead)return;ahead.steps?.return();for(const target of ahead.ready.values())target.dispose();ahead=null;};
   const rebake=kit=>{
+    if(kit.relight){const steps=kit.relight();let step;do step=steps.next();while(!step.done);adopt(kit,step.value);return;}
     const next=kit.bake();kit.target.dispose();kit.target=next.target;
     kit.material.map=next.target.texture;kit.material.needsUpdate=true;
     if(kit.depthUniform)kit.depthUniform.value=next.target.depthTexture;
@@ -582,7 +596,23 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
     setQuality(quality){requestedBudgets=options.budgets??treeBudgetsForQuality(quality,defaultBudgets);stats.quality=quality;lastKey='';},invalidateShadows(){stats.shadowRevision++;lastKey='';},
     rebuildImpostors(direction){
       const key=lightKey();if(direction&&key===bakedLight)return;
-      for(const kit of kits)if(!direction||!kit.normalUniform)rebake(kit);
-      bakedLight=key;stats.shadowRevision++;lastKey='';},
-    dispose(){climbNeedles?.dispose();for(const prepared of shapeCache.values())prepared[0].needles?.dispose();for(const mesh of distantShadowGroup.children)mesh.geometry.dispose();distantShadowGroup.clear();for(const mesh of [...beautyMeshes,...batches.map(b=>b.proxy)])mesh.geometry.dispose();for(const g of bases)g.dispose();for(const m of materials)m.dispose();for(const kit of kits)kit.dispose();group.clear();}};
+      // Without a direction the atlases are lost (graphics reset): so is anything baked ahead.
+      if(!direction||ahead?.key!==key)dropAhead();
+      for(const kit of kits)if(!direction||!kit.normalUniform){const ready=ahead?.ready.get(kit);if(ready){ahead.ready.delete(kit);adopt(kit,ready);}else rebake(kit);}
+      dropAhead();bakedLight=key;stats.shadowRevision++;lastKey='';},
+    // The next light's atlases, baked ahead a step (one slab of tiles) a call: underLight(fn) runs fn under that light
+    // and restores the scene's. True once they are all ready; rebuildImpostors then swaps them in instead of baking.
+    bakeAhead(underLight){
+      return underLight(()=>{
+        const key=lightKey();if(key===bakedLight)return true;
+        if(ahead?.key!==key){dropAhead();ahead={key,ready:new Map(),kit:null,steps:null};}
+        const kit=ahead.kit??kits.find(k=>k.relight&&!k.normalUniform&&!ahead.ready.has(k));
+        if(!kit)return true;
+        if(ahead.kit!==kit){ahead.kit=kit;ahead.steps=kit.relight();}
+        const step=ahead.steps.next();
+        if(step.done){ahead.ready.set(kit,step.value);ahead.kit=ahead.steps=null;}
+        return false;
+      });
+    },
+    dispose(){dropAhead();climbNeedles?.dispose();for(const prepared of shapeCache.values())prepared[0].needles?.dispose();for(const mesh of distantShadowGroup.children)mesh.geometry.dispose();distantShadowGroup.clear();for(const mesh of [...beautyMeshes,...batches.map(b=>b.proxy)])mesh.geometry.dispose();for(const g of bases)g.dispose();for(const m of materials)m.dispose();for(const kit of kits)kit.dispose();group.clear();}};
 }
