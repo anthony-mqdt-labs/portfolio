@@ -447,7 +447,14 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
     cursor=0;sweepFrom.copy(eye);stats.ridgeHidden=batches.reduce((n,b)=>n+(b.hidden?b.items.length:0),0);
     const done=new Set(changedPools);changedPools.clear();return done;
   }
-  const frozenEye=new T.Vector3(Infinity,0,0);let frozenFov=0,frozenHeight=0;
+  // The pan down after fast travel (main.js panTreeScale): trees count at panScale of their size on screen, so most
+  // take their flat picture, except those within PAN_KEEP_M of where the camera is headed.
+  const PAN_KEEP_M=150;let panScale=1;
+  // The frozen split is redrawn once the eye has moved a share of its distance to the nearest frozen pool (or 64 m,
+  // whichever is more): within half the split's 12% hysteresis no tree can cross it. A flat 64 m redrew all 80k frozen
+  // trees every frame of the map's descent, which moves hundreds of metres a frame (2026-12-13).
+  const FROZEN_REFRESH_SHARE=.06;
+  const frozenEye=new T.Vector3(Infinity,0,0);let frozenFov=0,frozenHeight=0,frozenNearM=0;
   function fillFrozen(pool,pixelsPerMetre){
     let spatialCount=0,farCount=0;
     for(const b of pool.batches)if(!b.hidden)for(const item of b.items){
@@ -469,11 +476,11 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
     // Once a pool has only unbudgeted distance stages, keep it out of the
     // ordinary frustum and allocation loop. Refresh its 3/4 split infrequently.
     const projection=2*Math.tan(camera.fov*Math.PI/360),freezeScale=size.y/(projection*20);
-    const refreshFrozen=climbOnly&&(frozenEye.distanceToSquared(camera.position)>64*64||Math.abs(frozenFov-camera.fov)>.75||frozenHeight!==size.y);
+    const refreshFrozen=climbOnly&&(frozenEye.distanceTo(camera.position)>Math.max(64,FROZEN_REFRESH_SHARE*frozenNearM)||Math.abs(frozenFov-camera.fov)>.75||frozenHeight!==size.y);
     if(refreshFrozen){frozenEye.copy(camera.position);frozenFov=camera.fov;frozenHeight=size.y;}
     const frozenPixels=climbOnly?size.y/(2*Math.tan(frozenFov*Math.PI/360)):0;
     const frozenCounts=Array(farthest+1).fill(0),frozenCosts=Array(farthest+1).fill(0);
-    let frozenTrees=0;
+    let frozenTrees=0,nearestFrozen=Infinity;
     for(const pool of pools){
       const clear=Math.min(camera.position.distanceTo(pool.bounds.center),anchor.distanceTo(pool.bounds.center))-pool.bounds.radius;
       const freezeM=(climbOnly?pool.maxHeight:TALLEST_TREE_M)*freezeScale,freeze=clear>(pool.frozen?freezeM:freezeM+80);
@@ -487,11 +494,13 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
         // draw even when no member is selected on this frame.
         for(let lod=firstFrozenStage;lod<=farthest;lod++)setCount(pool.meshes[lod],0);
       }else if(pool.frozen&&(refill.has(pool)||resetPools.has(pool)||refreshFrozen))fillFrozen(pool,frozenPixels);
+      if(pool.frozen)nearestFrozen=Math.min(nearestFrozen,Math.max(0,camera.position.distanceTo(pool.bounds.center)-pool.bounds.radius));
       if(pool.frozen)for(let lod=firstFrozenStage;lod<=farthest;lod++){
         const count=pool.meshes[lod].count;
         frozenTrees+=count;frozenCounts[lod]+=count;frozenCosts[lod]+=count*(pool.batches[0]?.items[0]?.costs[lod]??0);
       }
     }
+    frozenNearM=Number.isFinite(nearestFrozen)?nearestFrozen:0;
     const visible=[],selected=new Set();
     for(const b of batches){if(b.pool.frozen||b.hidden||!frustum.intersectsSphere(b.bounds))continue;
       for(const item of b.items)if(frustum.intersectsBox(item.visibleBox)){
@@ -499,7 +508,7 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
         item.clearance=Math.min(item.box.distanceToPoint(camera.position),item.box.distanceToPoint(anchor));
         const distance=Math.max(1,camera.position.distanceTo(item.bound.center));
         item.belowImpostor=climbOnly&&camera.position.y-item.bound.center.y<MIN_IMPOSTOR_ELEVATION_Y*distance;
-        item.pixels=item.height*size.y/(projection*distance);item.priority=item.pixels+800/(1+item.clearance);visible.push(item);selected.add(item);
+        item.pixels=item.height*size.y/(projection*distance)*(panScale<1&&anchor.distanceTo(item.bound.center)>PAN_KEEP_M?panScale:1);item.priority=item.pixels+800/(1+item.clearance);visible.push(item);selected.add(item);
       }}
     // Only a tree drawn on the previous selection can carry a live fade.
     for(const item of lastVisible)if(!selected.has(item)){item.previous=-1;item.from=-1;}
@@ -569,6 +578,7 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
   return {group,stats,distantShadowGroup,distantShadowBounds,update,updateShadowCasters,shadowCrowns,makeReviewTree,treeBoxes,
     // For review: off shows every tile again on the next update.
     setRidgeCulling(on){ridge=on?options.ridge:null;if(!on)for(const b of batches)if(b.hidden){b.hidden=false;changedPools.add(b.pool);}cursor=0;sweepFrom.set(Infinity,0,0);lastKey='';},
+    setPanScale(scale){if(scale!==panScale){panScale=scale;lastKey='';}},
     setQuality(quality){requestedBudgets=options.budgets??treeBudgetsForQuality(quality,defaultBudgets);stats.quality=quality;lastKey='';},invalidateShadows(){stats.shadowRevision++;lastKey='';},
     rebuildImpostors(direction){
       const key=lightKey();if(direction&&key===bakedLight)return;

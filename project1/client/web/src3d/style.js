@@ -348,27 +348,31 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       // Only the core grass stamp receives sward detail and wind. Banks,
       // snow, rocky faces and the world beyond the stamp keep their material.
       float sward=stamped*(1.-coreSnow)*(1.-rockMask)*(1.-snowMask)*smoothstep(22.,24.,vPlace.y)*mix(1.,smoothstep(1.,3.,shoreline),nearWater);
-      vec4 grassAir=meadowAir(vPlace.xz);
-      vec3 grass=meadowSurface(vPlace.xz,normalize(vUp),footprint,grassAir);
-      // The ground under grass renders the colour of the blades above it: uTurfGround is
-      // calibrated by grass-on/grass-hidden captures, since terrain and toon blades light differently.
-      float grazing=1.-abs(dot(normalize(cameraPosition-vPlace),normalize(vUp)));
-      diffuseColor.rgb*=mix(vec3(1.),grass.x*uTurfGround*mix(vec3(1.),uTurfGrazing,grazing*grazing),sward);
-      // The blades' own stands and cat's paws (MEADOW_LIFE_GLSL), so the far meadow, drawn
-      // only as this sward, breaks up and carries the same gusts as the grass near by.
-      float turfSeeding,turfDry;vec4 turfStand=meadowStand(vPlace,turfSeeding,turfDry);
-      diffuseColor.rgb=mix(diffuseColor.rgb,meadowCure(diffuseColor.rgb*turfStand.rgb,turfDry)*mix(vec3(1.),vec3(1.18,.97,.8),turfSeeding*.6),sward);
-      float airSpeed=length(grassAir.xy);
-      diffuseColor.rgb*=1.+meadowGust(vPlace.xz,footprint)*airSpeed/(airSpeed+1.2)*.42*sward;
-      // The signed core gust travels through this field. Leaf-side exposure
-      // amplifies its light/dark response without authoring another wave.
-      diffuseColor.rgb*=1.+clamp(grassAir.z*.065,-.18,.18)*sward;
-      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.14,1.12,.92),grass.z*sward*.48);
+      // Off the grass stamp sward is exactly 0 and every term below multiplies by it: skip the nine texture reads.
+      vec3 grass=vec3(0.);vec4 grassAir=vec4(0.);
+      if(sward>0.){
+        grassAir=meadowAir(vPlace.xz);
+        grass=meadowSurface(vPlace.xz,normalize(vUp),footprint,grassAir);
+        // The ground under grass renders the colour of the blades above it: uTurfGround is
+        // calibrated by grass-on/grass-hidden captures, since terrain and toon blades light differently.
+        float grazing=1.-abs(dot(normalize(cameraPosition-vPlace),normalize(vUp)));
+        diffuseColor.rgb*=mix(vec3(1.),grass.x*uTurfGround*mix(vec3(1.),uTurfGrazing,grazing*grazing),sward);
+        // The blades' own stands and cat's paws (MEADOW_LIFE_GLSL), so the far meadow, drawn
+        // only as this sward, breaks up and carries the same gusts as the grass near by.
+        float turfSeeding,turfDry;vec4 turfStand=meadowStand(vPlace,turfSeeding,turfDry);
+        diffuseColor.rgb=mix(diffuseColor.rgb,meadowCure(diffuseColor.rgb*turfStand.rgb,turfDry)*mix(vec3(1.),vec3(1.18,.97,.8),turfSeeding*.6),sward);
+        float airSpeed=length(grassAir.xy);
+        diffuseColor.rgb*=1.+meadowGust(vPlace.xz,footprint)*airSpeed/(airSpeed+1.2)*.42*sward;
+        // The signed core gust travels through this field. Leaf-side exposure
+        // amplifies its light/dark response without authoring another wave.
+        diffuseColor.rgb*=1.+clamp(grassAir.z*.065,-.18,.18)*sward;
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.14,1.12,.92),grass.z*sward*.48);
+      }
       // A needle bed belongs beneath existing forest crowns. Its footprint
       // comes from the core individuals, so meadow and clearings keep turf.
       vec4 forestSoil=forestAt(vPlace);
       float forestMask=forestCoverAt(vPlace)*knownGround*(1.-coreSnow)*(1.-rockMask)*smoothstep(.08,.48,forestSoil.r);
-      float moss=smoothstep(.43,.68,fbm(ground*.45)+.12*(clump-.5));
+      float moss=forestMask>0.?smoothstep(.43,.68,fbm(ground*.45)+.12*(clump-.5)):0.;
       // Audit: the bed was sampled three times per terrain fragment even in
       // meadow (mask 0) and from heights where it blurs to its mean. Skip it
       // where it cannot show; one top-mip tap stands in for it from afar.

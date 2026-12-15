@@ -24,9 +24,7 @@ export function allocateTreeLods(trees,budgets=TREE_BUDGETS,{promoted=false}={})
   const farthest=budgets.length,climbOnly=farthest===4;
   const remaining=[...budgets],used=Array(farthest+1).fill(0),result=[];
   const priority=tree=>tree.priority*(tree.previous===0?1.15:tree.previous===1?1.05:1);
-  const ordered=[...trees].sort((a,b)=>(promoted?Number(!!b.climbing)-Number(!!a.climbing):0)||Number(b.clearance<14)-Number(a.clearance<14)||
-    (a.clearance<14&&b.clearance<14?a.clearance-b.clearance:0)||priority(b)-priority(a)||a.id-b.id);
-  for(const tree of ordered){
+  const wanted=tree=>{
     let lod=preferredTreeLod(tree.pixels,tree.previous,farthest,promoted);
     // A camera inside/just above a crown always gets spatial geometry. LOD 1
     // is also a mesh, so admitting that tree need not spend a hero-tree budget.
@@ -34,9 +32,22 @@ export function allocateTreeLods(trees,budgets=TREE_BUDGETS,{promoted=false}={})
     if(promoted&&(tree.climbing||tree.clearance<14))lod=0;
     if(climbOnly&&!promoted)lod=tree.climbing?0:Math.max(lod,1);
     if((climbOnly||promoted)&&tree.belowImpostor)lod=Math.min(lod,farthest-1);
+    return lod;
+  };
+  // Only a tree that wants a budgeted stage competes for one. The rest (most of the forest) take the last stage
+  // whatever their place in line, so only the competitors are sorted.
+  const competing=[];
+  for(const tree of trees){
+    const lod=wanted(tree);
+    if(lod<farthest)competing.push({tree,lod});else{used[lod]+=tree.costs[lod];result.push({tree,lod});}
+  }
+  competing.sort(({tree:a},{tree:b})=>(promoted?Number(!!b.climbing)-Number(!!a.climbing):0)||Number(b.clearance<14)-Number(a.clearance<14)||
+    (a.clearance<14&&b.clearance<14?a.clearance-b.clearance:0)||priority(b)-priority(a)||a.id-b.id);
+  for(const entry of competing){
+    const tree=entry.tree;let lod=entry.lod;
     while(lod<farthest&&remaining[lod]<tree.costs[lod])lod++;
     if(lod<farthest)remaining[lod]-=tree.costs[lod];used[lod]+=tree.costs[lod];
-    result.push({tree,lod});
+    entry.lod=lod;result.push(entry);
   }
   return {result,used};
 }

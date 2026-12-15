@@ -105,7 +105,9 @@ export async function main() {
   canvas.addEventListener('webglcontextcreationerror', e => { creationError = e.statusMessage; });
   let renderer;
   try {
-    renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    // No canvas antialias: the scene is drawn into the cloud pass's own multisampled target, and only a full-screen
+    // composite reaches the canvas, so a multisampled canvas only cost memory and a resolve.
+    renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
   } catch (error) {
     throw new Error(`WebGL unavailable: ${creationError || error.message}. Restart the browser and reopen this scene.`);
   }
@@ -291,7 +293,13 @@ export async function main() {
   let walkingForest=()=>false,groundForest=()=>false,climbingTrunk=()=>null;
   const adoptedForest=buildAdoptedRedwoods(placement,assets,renderer,treePlan,{climbOnly:true,detachEmpty:true,ridge:{...createRidgeCull(farGrid,blockGrid),walking:()=>walkingForest(),aggressive:()=>groundForest()}});
   adoptedForest.stats.releasedSourceBytes=releaseCrownSources(assets,treePlan);
-  const forest={group:new T.Group(),stats:{},update(camera,anchor){legacyForest.update(camera,anchor);adoptedForest.update(camera,controls.target,climbingTrunk());this.refreshStats();},
+  // The pan down after fast travel moves too fast to read a tree's detail (the user, 2026-12-14): away from the
+  // destination trees count at PAN_TREE_SCALE of their size on screen, then grow back over the pan's last 30%.
+  // `?panTrees=off` keeps every tree at its own size through the pan, for before/after review.
+  const PAN_TREE_SCALE=new URLSearchParams(location.search).get('panTrees')==='off'?1:.3;
+  const panTreeScale=()=>{const s=navigation.shot;if(!s?.seconds)return 1;const u=Math.min(1,s.t/s.seconds),k=Math.max(0,(u-.7)/.3);
+    return PAN_TREE_SCALE+(1-PAN_TREE_SCALE)*k*k*(3-2*k);};
+  const forest={group:new T.Group(),stats:{},update(camera,anchor){legacyForest.update(camera,anchor);adoptedForest.setPanScale(panTreeScale());adoptedForest.update(camera,controls.target,climbingTrunk());this.refreshStats();},
     refreshStats(){for(const key of ['trees','near','mid','far','tiles','shadowProxies','shadowRevision'])this.stats[key]=(legacyForest.stats[key]??0)+(adoptedForest.stats[key]??0);this.stats.adopted=adoptedForest.stats;},
     setRidgeCulling(on){adoptedForest.setRidgeCulling(on);},
     invalidateShadows(){legacyForest.invalidateShadows();adoptedForest.invalidateShadows();this.refreshStats();},
@@ -338,8 +346,10 @@ export async function main() {
   const coverTexture=new T.DataTexture(coverBytes,cover.resolution,cover.resolution,T.RGBAFormat);coverTexture.userData.packMs=performance.now()-packStart;
   coverTexture.minFilter=coverTexture.magFilter=T.LinearFilter;coverTexture.needsUpdate=true;
   style.cover.value=coverTexture;style.coverGrid.value.set(cover.offsetX,cover.offsetY,cover.quad,cover.resolution);
-  const grassGl=renderer.getContext();
-  const meadow = buildGrassCanopy(grassCover,ground,{samples:grassGl.getParameter(grassGl.SAMPLES),batchTiles:6});
+  // The scene is drawn into the cloud pass's 4-sample target, not the canvas (which has no antialias of its own), so
+  // the grass's alpha-to-coverage keys off that target's samples. Reading the canvas's SAMPLES (0) fell back to
+  // alpha hash, whose dither crawls across the meadow (the user, 2026-12-14).
+  const meadow = buildGrassCanopy(grassCover,ground,{samples:Math.min(4,renderer.capabilities.maxSamples),batchTiles:6});
   scene.add(meadow.group);
   const closeMeadow = buildCloseMeadow(grassCover,ground,{flowerMix:stampData.density.flower_colour_mix});scene.add(closeMeadow.mesh);
   // Corn lilies stand over the grass in the wet ground by the water (wet-meadow.js).
@@ -681,7 +691,10 @@ export async function main() {
   const pilotPostureSelect=document.getElementById('pilot-posture');
   pilotPostureSelect.addEventListener('change',()=>navigation.setPilotMotion(pilotPostureSelect.value));
   // Clouds march a quarter of their pixels a frame and reproject the rest; `?cloudMarch=full` marches every pixel, as before.
-  const cloudPass=createCloudPass(renderer,scene,camera,worldmap.atmosphere,ground,{march:new URLSearchParams(location.search).get('cloudMarch')==='full'?'full':'reproject'});
+  // `?msaa=2` or `?msaa=0` lowers the scene's edge smoothing from 4 samples, for the antialiasing review.
+  const msaa=new URLSearchParams(location.search).get('msaa');
+  const sceneSamples=msaa===null?4:Number(msaa);
+  const cloudPass=createCloudPass(renderer,scene,camera,worldmap.atmosphere,ground,{march:new URLSearchParams(location.search).get('cloudMarch')==='full'?'full':'reproject',samples:sceneSamples});
   // The lake mirrors what stands around it. Field notes chooses how: off (the painted
   // reflection), Mirror (the world redrawn upside down, mirror.js) or Layered (reflections.js).
   const lakeMesh=water.getObjectByName('lake'),lakeLevel=worldmap.water.bodies.find(b=>b.kind==='lake')?.surface_z_m;
@@ -994,11 +1007,16 @@ export async function main() {
   // Time moves on with every journey, down the sun's afternoon: late afternoon (~30° up), golden hour (~14°),
   // twilight (~7°), blue hour, dusk, and round again (journey-hours.js). Moon, fog and morning are dev-menu lights only.
   let timeOfDay='golden';
-  function passTime(){timeOfDay=nextHour(timeOfDay);setLight(timeOfDay);document.getElementById('light').value=timeOfDay;return timeOfDay;}
+  // The open map already shows the next hour's light (player-ui.js syncLight): travelling into it must not rebuild the
+  // tree pictures and redraw the distant tree shadows a second time, at the first frame of the pan.
+  function passTime(){timeOfDay=nextHour(timeOfDay);if(lightName!==timeOfDay)setLight(timeOfDay);document.getElementById('light').value=timeOfDay;return timeOfDay;}
   // On foot at a place, facing as it says. The walk-in shot starts at the place, not wherever the
   // camera was: across a mountain the glide cuts through rock.
   function arriveAt(place,{passesTime=true}={}){
     if(organoid.active)return;
+    // Tag ends when he travels somewhere else and the clock moves on; a hop within the game's reach keeps it going.
+    const was=navigation.state,[ax,ay]=place.arrive_xy_m;
+    if(passesTime&&(!was||Math.hypot(ax-was.x,ay-was.y)>folk.api.world.config.play.near_m))folk.api.tag.leave(folk.api.world);
     if(navigation.mode!=='orbit')setActivity('orbit');
     const [x,y]=clearSpot(...place.arrive_xy_m),[dx,dy]=bearing(place.facing_deg),bx=x-dx*24,by=y-dy*24;
     camera.position.set(bx,ground.height(bx,by)+12,-by);camera.lookAt(x,ground.height(x,y)+1,-y);camera.updateMatrixWorld();setActivity('walk');
@@ -1023,6 +1041,15 @@ export async function main() {
   document.body.append(tumbleLabel);
   function setTumbleMode(mode){character.spike.mode=mode;folk.api.tumbleMode=mode;tumbleLabel.textContent=`Tumble: ${mode==='s0'?'S0 spring body':'S1 scrubbed clips'} · T switches`;}
   setTumbleMode(character.spike.mode);
+  // K switches edge smoothing between 4× and off, for judging it by eye. The user's verdict (2026-12-14): never less
+  // than 4×, as grass, in most scenes, suffers too much without it. Development only.
+  let smoothingPick=null;
+  const smoothingLabel=tumbleLabel.cloneNode();smoothingLabel.style.top='34px';smoothingLabel.hidden=true;document.body.append(smoothingLabel);
+  window.addEventListener('keydown',e=>{
+    if(e.code!=='KeyK'||e.repeat||e.metaKey||e.ctrlKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+    smoothingPick=(smoothingPick??(cloudPass.opaque.samples>0?4:0))===4?0:4;cloudPass.setSamples(smoothingPick);
+    smoothingLabel.hidden=false;smoothingLabel.textContent=`Edge smoothing: ${smoothingPick?'4×':'off'} · K switches`;
+  });
   // Taking to the air as a player: the parakite leaves North Wall, the route's launch, unless asked for
   // a parakite-only site such as Tumble Hill; the paramotor unfolds wherever he stands, if the ground there will take it.
   const parakiteSite=String(flightConfig.launches.findIndex(l=>l.id===speedflying.courses[0].launch_id));

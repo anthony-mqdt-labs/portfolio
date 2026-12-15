@@ -26,10 +26,10 @@ export const CLOUD_MIN_STEP_M=10;
 export const isDistantCell=cell=>Math.max(Math.abs(cell.centre_xy_m[0]),Math.abs(cell.centre_xy_m[1]))>CLOUD_NEAR_M;
 /** `march`: 'reproject' marches a quarter of the cloud pixels a frame and carries the rest (cloud-reprojection.js);
  * 'full' marches every pixel every frame, as before. */
-export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground,{march='reproject'}={}){
+export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground,{march='reproject',samples=4}={}){
   // Depth with stencil: the water marks each pixel it covers so overlapping water blends once (style.js waterMaterial).
   const opaqueDepth=new T.DepthTexture(1,1,T.UnsignedInt248Type);opaqueDepth.format=T.DepthStencilFormat;
-  const opaque=new T.WebGLRenderTarget(1,1,{samples:Math.min(4,renderer.capabilities.maxSamples),stencilBuffer:true,depthTexture:opaqueDepth});
+  const opaque=new T.WebGLRenderTarget(1,1,{samples:Math.min(samples,renderer.capabilities.maxSamples),stencilBuffer:true,depthTexture:opaqueDepth});
   opaque.texture.colorSpace=T.LinearSRGBColorSpace;
   const cloudy=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
   // Reprojection: the quarter march (colour and distances) and two half-size pictures, last frame's and this one's.
@@ -283,5 +283,7 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground,{m
     airOn.value=submerged?0:air.amount.value;if(airOn.value>0)air.render(sun,dimensions.x,dimensions.y);
     renderer.setClearColor(color,alpha);renderer.setRenderTarget(target);renderer.render(fullscreen,quadCamera);
   }
-  return {render,rays,air,volumes,opaque,cloudy,get march(){return march;},set march(v){march=v;historyValid=false;},setSky,clearRect,clear,get sky(){return sky.atmosphere;},get shadows(){return sky.shadows;},get lighting(){return sky.lighting;},dispose(){renderer.domElement.removeEventListener('webglcontextrestored',resetMarch);for(const b of built.values()){b.lighting.dispose();b.shadows.dispose();}rays.dispose();air.dispose();opaque.dispose();cloudy.dispose();low.dispose();history.forEach(t=>t.dispose());resolve.dispose();texture.dispose();geometry.dispose();fullscreen.children.forEach(m=>{m.geometry.dispose();m.material.dispose();});[...built.values()].flatMap(b=>b.boxes).forEach(m=>{m.userData.cloudMarch.full.dispose();m.userData.cloudMarch.skip.dispose();});}};
+  // Edge smoothing samples for the scene; a change re-allocates the target on the next frame.
+  function setSamples(n){const v=Math.min(n,renderer.capabilities.maxSamples);if(opaque.samples!==v){opaque.samples=v;opaque.dispose();}}
+  return {render,setSamples,rays,air,volumes,opaque,cloudy,get march(){return march;},set march(v){march=v;historyValid=false;},setSky,clearRect,clear,get sky(){return sky.atmosphere;},get shadows(){return sky.shadows;},get lighting(){return sky.lighting;},dispose(){renderer.domElement.removeEventListener('webglcontextrestored',resetMarch);for(const b of built.values()){b.lighting.dispose();b.shadows.dispose();}rays.dispose();air.dispose();opaque.dispose();cloudy.dispose();low.dispose();history.forEach(t=>t.dispose());resolve.dispose();texture.dispose();geometry.dispose();fullscreen.children.forEach(m=>{m.geometry.dispose();m.material.dispose();});[...built.values()].flatMap(b=>b.boxes).forEach(m=>{m.userData.cloudMarch.full.dispose();m.userData.cloudMarch.skip.dispose();});}};
 }

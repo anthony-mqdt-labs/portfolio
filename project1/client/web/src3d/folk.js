@@ -16,6 +16,9 @@ import {createTumbleBody} from './tumble-body.js';
 import {act,place,createBoneLayer} from './tag-moves.js';
 
 const SRGB=Uint8Array.from({length:256},(_,v)=>{const c=v/255;return Math.round(255*(c<=.0031308?c*12.92:1.055*c**(1/2.4)-.055));});
+// Under RIG_DETAIL_PX tall on screen (the user's start, 2026-12-14) a flier's wing keeps its last shape and only moves:
+// its cloth, lines and harness are not worked out again. RIG_SPAN_M is about a paraglider's span.
+const RIG_DETAIL_PX=60,RIG_SPAN_M=11;
 const FADE_S=.3,LABEL_M=45,MAX_RIGS=3,DRAW_M=700,HEAD_YAW=1.1,HEAD_PITCH=.45,HEAD_TURN=7,EYE_PX=256;
 
 const GUIDE_LIVERY={upper_coral:'#d89b2d',lower_coral:'#f3be53',upper_teal:'#373e89',lower_teal:'#616ac3'};
@@ -131,7 +134,7 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
     if(!rig)return null;  // ponytail: more than MAX_RIGS fliers draw harness-only; raise the cap if the roster grows
     rig.owner=cat.id;rig.group.visible=true;flying.set(cat.id,rig);return rig;
   }
-  function releaseRig(cat){const rig=flying.get(cat.id);if(!rig)return;rig.owner=null;rig.group.visible=false;flying.delete(cat.id);}
+  function releaseRig(cat){const rig=flying.get(cat.id);if(!rig)return;rig.owner=null;rig.shapedMode=null;rig.group.visible=false;flying.delete(cat.id);}
 
   /** `player` is the player's state on foot ({x, y, speed}) or null; the cats play with it. */
   // Sizes for acting out tag moves (tag-moves.js); the player's from player.json scale.
@@ -168,7 +171,11 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
           rig.group.position.setFromMatrixPosition(flightMatrix);
           rig.group.quaternion.setFromRotationMatrix(flightMatrix);
           pilotTransform.copy(flightMatrix).invert().multiply(pilotMatrix);
-          rig.update(dt,{...s,harnessed:true},{pilotScale:1,pilotAttachment:[0,model.hip_m+.05,0],pilotTransform:coupled?pilotTransform:undefined});
+          const px=RIG_SPAN_M*canvas.clientHeight/(2*Math.tan(camera.fov*Math.PI/360)*Math.max(1,camera.position.distanceTo(rig.group.position)));
+          if(px>=RIG_DETAIL_PX||rig.shapedMode!==s.mode||s.launching||s.collapsed||s.grounded){
+            rig.update(dt,{...s,harnessed:true},{pilotScale:1,pilotAttachment:[0,model.hip_m+.05,0],pilotTransform:coupled?pilotTransform:undefined});
+            rig.shapedMode=s.mode;
+          }
         }
       }else{
         releaseRig(cat);

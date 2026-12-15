@@ -92,12 +92,22 @@ export function createTagRules({emit,say,begin,remember,groundOf}){
 
   function end(world,why){
     const t=world.tag;if(!t)return;
-    announce(world,'end',{why,tags:t.tags,it:t.it});
+    // Fast travel ends it with no banner: he is somewhere else by then.
+    if(why!=='the player travelled')announce(world,'end',{why,tags:t.tags,it:t.it});
     t.ended=world.time;world.tagLast=t;world.tag=null;
     for(const cat of world.cats)if(cat.step?.kind==='chase'||cat.plan.some(s=>s.kind==='chase')){
       // The player gone, a cat just stops; at the end of play it is as tired as the rest.
-      if(why==='the player left'){cat.plan=[];cat.step=null;emit(world,cat,'plan_cancelled',{why});}
+      if(why==='the player left'||why==='the player travelled'){cat.plan=[];cat.step=null;emit(world,cat,'plan_cancelled',{why});}
       else tucker(world,cat,'game over');
+    }
+  }
+
+  /** He fast-travelled to another place and the clock moved on (the user's rule, 2026-12-14): the game stops quietly,
+   *  and the cats in it or on their way to it go back to their own day. They never got to play, so none is tired. */
+  function leave(world){
+    end(world,'the player travelled');
+    for(const cat of world.cats)if(cat.activity==='chase'&&(cat.step||cat.plan.length)){
+      cat.plan=[];cat.step=null;emit(world,cat,'plan_cancelled',{why:'the player travelled'});
     }
   }
 
@@ -304,5 +314,5 @@ export function createTagRules({emit,say,begin,remember,groundOf}){
     // A still base pose: the move itself is acted out on top (tag-moves.js), and a baked clip would fight it.
     return 'idle';
   }
-  return {stepTag,chase,start,tucker,moveClip,joinChance,pickMove,startMove};
+  return {stepTag,chase,start,leave,tucker,moveClip,joinChance,pickMove,startMove};
 }
