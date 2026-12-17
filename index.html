@@ -757,7 +757,7 @@ const CONTENT = {
   },
   {
    "name": "Symbiote",
-   "image": "symbiote-shots/symbiote-tour.webp",
+   "image": "symbiote-shots/symbiote-tour.mp4",
    "imageAlt": "Symbiote: a Go lesson goes from a failing test to passing as the fix is typed and saved, then the capstone board opens on a project step and an agent posts a question",
    "note": "Desktop training app. Very new and ongoing. It is a follow-up to a prior app that aimed to be a native stand-in for boot.dev and LeetCode offerings. Symbiote pivots toward knowledge transfer and pair programming on real codebases. An analogy might be Cursor or Zed, but leaning toward edification and training. Its plans extend beyond soon-to-be-antiquated programming: imagine the code editor replaced with an interface like Apple's Freeform for non-coding projects, perhaps with generative UI. It's just an exploration for now.",
    "tags": ["Rust","GPUI","LLM"],
@@ -889,7 +889,9 @@ function renderMain() {
         '</div>'
       : p.image
       ? '<div class="plate-visual plate-visual--zoom" role="group" aria-label="' + esc(p.name) + '">' +
-          '<img class="plate-image" src="' + esc(p.image) + '" alt="' + esc(p.imageAlt || '') + '" loading="lazy" decoding="async">' +
+          (/\.mp4$/.test(p.image)
+            ? '<video class="plate-image" src="' + esc(p.image) + '" autoplay muted loop playsinline preload="auto" aria-label="' + esc(p.imageAlt || '') + '"></video>'
+            : '<img class="plate-image" src="' + esc(p.image) + '" alt="' + esc(p.imageAlt || '') + '" loading="lazy" decoding="async">') +
           '<button type="button" class="carousel-zoom" data-plate-zoom aria-label="Enlarge Plate ' + figNums[i] + ' &mdash; ' + esc(p.name) + '"></button>' +
           '<p class="plate-fig-caption mono">Plate ' + figNums[i] + ' &mdash; ' + esc(p.imageCaption || p.name) + '</p>' +
         '</div>'
@@ -1747,10 +1749,9 @@ function openImageLightbox(source) {
   close.className = 'lightbox-close mono';
   close.textContent = 'Close \u00d7';
   close.setAttribute('aria-label', 'Close enlarged image');
-  const big = document.createElement('img');
+  /* the plate may be a still or a looping video: copy it either way */
+  const big = img.cloneNode();
   big.className = 'lightbox-image';
-  big.src = img.currentSrc || img.src;
-  big.alt = img.alt || '';
   const figure = document.createElement('figure');
   figure.className = 'lightbox-figure';
   figure.appendChild(big);
