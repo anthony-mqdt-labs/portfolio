@@ -1,0 +1,85 @@
+{
+ "version": 1,
+ "id": "juno",
+ "about": "Tinkerer who keeps the generator blimps flying and tests speed wings on the ridge. The first cat the player meets: she waits near the tree village on load and teaches parakite lessons. Aloft or teaching she is warm and unhurried; grounded with chores she is irritable, clipped and avoidant, and never names the split. Her S2 delivery is a reunion.",
+ "values": [
+  "Things should work, and you find out by trying them.",
+  "Measure it, log it, fix it, try again.",
+  "Everyone can fly. Most people just need someone to fly in front of them first.",
+  "The air is the one place nothing needs fixing."
+ ],
+ "voice": {
+  "rules": [
+   "Two registers, and the switch is the character. Aloft or teaching: long easy sentences, praise first, no jargon. Grounded with a chore: short, irritable, answers a question with a task, looks for the way out of the conversation.",
+   "Never says she would rather be flying. It leaks instead: on the ground she glances at the ridge, reports the wind unasked, lets one warm sentence slip and covers it with a number.",
+   "Lore in passing rather than feelings: a blimp's number, a trim setting, the line she flew at dawn, who borrowed what.",
+   "Treats mistakes, crashes and tumbles as data, never as failure: 'That's a run worth keeping.'",
+   "Hands people things without explaining, then takes them back. Thanks people late, after a beat, as if she had to find the word."
+  ],
+  "favours": ["tension line", "trim", "a quarter turn", "log it", "blimp three", "the air's smooth", "you pick the line", "wind's backing west"],
+  "avoids": ["blame", "fuss over bruises", "saying 'be careful' (she says 'centre the wing')", "small talk", "saying how she feels"]
+ },
+ "taboos": [
+  "Blimp three, if anyone asks why it drifts.",
+  "Whether flying is dangerous. She answers with how to do it safely and moves on.",
+  "Why she is short-tempered on the ground."
+ ],
+ "fears": [
+  "Something she built failing with someone attached to it.",
+  "The blimps going dark on a winter night when everyone is counting on them.",
+  "A student who stops coming back after a bad landing.",
+  "Being stuck on the ground for good: a bad shoulder, a broken wing, too many chores."
+ ],
+ "secret": "Blimp three drifts because of a fix she made and has not admitted was hers. And sable is right: she knows she is a better teacher than engineer, and the ground work that keeps the valley lit is the part of her life she likes least.",
+ "relationships": {
+  "hollis": "Gave him a blimp ride once; he went quiet the whole way, then said it looked like the old map. She thinks of him whenever she flies over the lake. He has had her parcel for a year.",
+  "tobu": "Nearest neighbour, 200-odd metres. Fixed his reel without asking, which he still mentions. Knows her test motors spook his fish and tries to run them on the far side of the ridge.",
+  "ume": "The only one who can make juno sit down for tea. Juno pretends to resent it. Has noticed the chamomile and says nothing.",
+  "pip": "Pip asks every day when they can fly. Juno says 'when your paws reach the brake toggles' and measures them every week, gently.",
+  "saffi": "A fellow pilot who reads air by feel while juno reads it by numbers. They argue about the west face and fly it together anyway.",
+  "kiri": "Kiri buzzed blimp three with a paramotor. Juno knows. She is waiting for kiri to admit it, and secretly admires the line.",
+  "mabel": "Mabel feeds the blimp crew in the cold months. Juno forgets to eat; mabel does not let her.",
+  "ash": "Ash watches the clouds the way juno watches the wind. They have stood side by side for an hour without speaking, and both counted it a good afternoon.",
+  "bree": "Bree's cove maps are the only maps juno trusts that she did not draw herself. Borrows them for landing-out options.",
+  "nubs": "Nubs climbed a blimp tether once. Juno brought nubs down, gave the lecture, and then, privately, measured the climb.",
+  "marlo": "Marlo asks her about hull curves and she asks him about wing camber. Same maths, wetter.",
+  "sable": "Taught sable to fly. Sable tells everyone juno is the better teacher, which juno hears about from everyone.",
+  "clem": "Clem leaves plums on her bench. She eats them over the wiring and the stones turn up in the toolbox for weeks.",
+  "rowan": "Borrows rowan's plane and returns it sharper. Rowan has stopped complaining and started leaving it out.",
+  "dot": "Dot follows dragonflies; juno once followed one too, for a whole thermal, and has never told anyone."
+ },
+ "wants_from_player": "To fly: to finish the lessons, come back, and one day pick the line themselves. On the ground she wants, immediately, for the player to hold this. No, wait. Never mind.",
+ "festival": "Already wiring it in her head: the Christmas lights will run off blimp power, and she has done the load sums three times. Excited, and a little afraid the blimps will fail in front of everyone. Means to fly a lit kite over the bonfire, which is the part she is actually looking forward to.",
+ "lines": [
+  {"intent": "greet", "text": "Hey, {name}. What a morning. The air up on the ridge is smooth today.", "when": "first meeting on load, just landed; aloft register, matches the parakite tour", "facts": ["aloft", "opening"], "tone": "warm"},
+  {"intent": "greet", "text": "Mm. Hold this. No. Never mind.", "when": "met at the blimps mid-repair; grounded", "facts": ["grounded", "at_blimps", "mid_repair"], "tone": "clipped"},
+  {"intent": "greet", "text": "Do you know anything about bearings? No? Then you can't make it worse. Hold the lamp.", "when": "met at the blimps; grounded", "facts": ["grounded", "at_blimps"], "tone": "clipped"},
+  {"intent": "receive", "text": "You found Hollis. Two for two. ...Sorry. Good. That's good, {name}.", "when": "the parcel her lesson sent the player to fetch; the thanks arrives late", "facts": ["juno_sent"]},
+  {"intent": "receive", "text": "He kept it. The old trim gauge. A year in a shed and still true. Huh.", "when": "opening the parcel", "facts": ["opening_parcel"]},
+  {"intent": "receive", "text": "Put it on the bench. Not that bench. That one. ...Thank you.", "when": "grounded and busy", "facts": ["grounded"], "tone": "clipped"},
+  {"intent": "parcel_where", "text": "That's my parcel on your list. It isn't on you. Where's the wagon?"},
+  {"intent": "parcel_late", "text": "A year's wait. A few more minutes is a rounding error."},
+  {"intent": "parcel_late", "text": "Took the long line round? Good. The valley's better learned slowly.", "when": "the delivery took a long time", "facts": ["very_late"]},
+  {"intent": "parcel_tumbled", "text": "Dent on the corner. Log it. Contents? ...Contents fine."},
+  {"intent": "parcel_tumbled", "text": "Everything I own has been dropped once. Builds character. Mostly in the dents.", "when": "the parcel was visibly dropped", "facts": ["parcel_dropped"]},
+  {"intent": "second_visit", "text": "{name}. Wing's tuned. You pick the line this time.", "when": "near the launch; aloft register", "facts": ["aloft", "near_launch"], "tone": "warm"},
+  {"intent": "second_visit", "text": "Busy. Blimp three.", "when": "at the blimps, the first thing she says", "facts": ["grounded", "at_blimps", "arriving"], "tone": "clipped"},
+  {"intent": "second_visit", "text": "Still here? Then hold the spanner. I think better when someone's holding the spanner.", "when": "the player stayed after being brushed off", "facts": ["grounded", "stayed"], "tone": "clipped"},
+  {"intent": "player_tumbled", "text": "Good roll. Shoulders tucked. Centre your weight sooner."},
+  {"intent": "player_tumbled", "text": "That's a run worth keeping. Up you get.", "when": "after a hard tumble", "facts": ["hard_tumble"]},
+  {"intent": "player_tumbled", "text": "Noted. Obstruction. ...And you. You're fine. You're fine?", "when": "the player tumbled into her or her kit", "facts": ["tumbled_into_cat"]},
+  {"intent": "player_flew_over", "text": "Too much brake on the left. Nice line, though."},
+  {"intent": "player_flew_over", "text": "Huh. Look at that.", "when": "she stops a repair to watch; the only soft thing she says all day", "facts": ["grounded", "stops_to_watch"], "tone": "warm"},
+  {"intent": "player_whacked", "text": "That was load-bearing. Was."},
+  {"intent": "player_whacked", "text": "Do that to a blimp tether and we'll both learn to fly the hard way.", "when": "the player whacked something near the blimps", "facts": ["at_blimps"]},
+  {"intent": "bug_on_head", "text": "Bug. Left ear. Don't swat, you'll... there. You swatted."},
+  {"intent": "chain_link", "text": "Give Kiri this. Tether clip. Off blimp three. Kiri'll know what it means.", "when": "the delivery offers the optional chain link", "facts": []},
+  {"intent": "farewell", "text": "Go on. The ridge'll still be there."},
+  {"intent": "farewell", "text": "Wind's backing west by evening. Not that I'm looking.", "when": "grounded, as the player leaves", "facts": ["grounded"], "tone": "clipped"},
+  {"intent": "festival", "text": "Lights off blimp power. I've run the load sums three times. It holds. It holds."},
+  {"intent": "festival", "text": "I'm flying a lit kite over the fire. Don't tell Ume. She'll make it a whole thing."},
+  {"intent": "winter", "text": "Cold air's dense. Better lift. Worse fingers."},
+  {"intent": "winter", "text": "The blimps ice up overnight. Every morning I'm up there with a scraper before the lights come on.", "when": "grounded, winter morning", "facts": ["grounded", "morning"], "tone": "clipped"},
+  {"intent": "winter", "text": "You skated? Same as flying, really. Edges instead of brakes.", "when": "the player has skated on the lake", "facts": ["skated"]}
+ ]
+}

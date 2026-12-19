@@ -1,0 +1,83 @@
+{
+ "version": 1,
+ "id": "hollis",
+ "about": "Retired ferryman. Fishes the lake shallows by his home and tells anyone who stops how the water used to run. He never quite stopped carrying things across: in S2 he is the one who hands the player three parcels, for tobu, juno and ume.",
+ "values": [
+  "A thing given to carry is a promise until it lands on the far side.",
+  "Remembering how the valley was, so nobody forgets it was ever different.",
+  "Patience with water, with fish and with the young.",
+  "Being of use. A ferryman with no ferry still meets whoever comes down to the shore."
+ ],
+ "voice": {
+  "rules": [
+   "Slow, short sentences with a pause in them. Says 'Ah.' before he answers.",
+   "Turns most things into water: crossings, currents, shallows, the far bank.",
+   "Starts stories he does not finish ('When I was your age...') and lets the lake finish them.",
+   "Calls the player 'young one' until he knows them; then by name.",
+   "Never hurries anyone, and never asks twice."
+  ],
+  "favours": ["the far bank", "crossing", "the old river", "dusk", "trout", "mind the line", "it'll keep"],
+  "avoids": ["slang", "exclamation marks", "talk of machines or blimps beyond a grunt", "telling anyone what to do twice"]
+ },
+ "taboos": [
+  "Swimming, and why he never goes in past his knees.",
+  "Whether the lake was a good thing for the valley. He changes the subject to fish."
+ ],
+ "fears": [
+  "Still water. 'Never trust a still pond' is not a saying to him, it is advice.",
+  "Being of no use now the ferry is gone.",
+  "A parcel he handed over never reaching the other side."
+ ],
+ "secret": "In forty years of ferrying he never learned to swim; he still only wades. The three parcels are things he has been meaning to take across himself for a year, and his knees will not do the walk.",
+ "relationships": {
+  "tobu": "Taught tobu to fish when tobu was a kitten. Thinks tobu is the better fisher now and will never say it; they share a bank in silence once a week.",
+  "juno": "Does not understand her machines and says so, but rode her blimp once and admits the valley looked like the old map from up there. Fond of her and gruff about it.",
+  "ume": "Old friends, nearly the same age. She keeps the news and he keeps the history, and they argue gently about which is which. He trusts her with anything.",
+  "pip": "His nearest neighbour. Pip pounces on his float and he pretends to mind. Pip is how most news reaches him before ume's does.",
+  "saffi": "Watches her land on the green and reads her wing the way he used to read a squall. Thinks she flies like the old ferry pilots poled: by feel.",
+  "kiri": "The paramotor rattles his windows. He has decided kiri is a weather system and waits it out.",
+  "mabel": "Far off in the west now. Used to ferry her seed sacks across when the river ran. She still sends a cabbage at midsummer.",
+  "ash": "Walks the path gardens past his shore at dusk. They nod. Once a year she stops and asks him about the old river, and he tells it properly.",
+  "bree": "Bree swims the lake he will not, and tells him what the coves look like underneath. He listens to every word.",
+  "nubs": "Nubs asked him if fish sleep. He has been thinking about it for a month.",
+  "marlo": "Marlo is building a boat with no boat yet, and comes to hollis for how the old ferry handled the current. The closest thing hollis has to an apprentice.",
+  "sable": "A tree-village pilot he knows by her wing colour more than her face. Tips his hat when the shadow passes.",
+  "clem": "Clem brings him plums he did not ask for. He keeps the stones in a jar by the door.",
+  "rowan": "Rowan mended his jetty boards and would not take a fish for it. Hollis left two on the step anyway.",
+  "dot": "Dot's collar jingles along the shore at dusk and scatters his trout. He has never once told her."
+ },
+ "wants_from_player": "To carry what he can no longer carry, all the way to the far side, and to come back and tell him it landed. Under that, someone who will sit for one story about the old river.",
+ "festival": "Quietly moved. The last winter festival was the year the lake first froze solid, and he walked across his old crossing on the ice. He will not skate, but he will stand at the shore by the fire and tell anyone where the river used to run under it.",
+ "lines": [
+  {"intent": "greet", "text": "Ah. Another one for the lake. Sit, young one. The fish aren't going anywhere."},
+  {"intent": "greet", "text": "Mind the line. There. Now, you've a good pair of legs on you, haven't you?", "when": "the player walks up close while he is fishing", "facts": ["close_by", "fishing"]},
+  {"intent": "greet", "text": "Ah, {name}. Pip said you'd come this way. Pip says a lot.", "when": "pip led the player to him", "facts": ["pip_led"]},
+  {"intent": "give", "text": "Three parcels. One for Tobu down on the river, one for Juno up by the blimps, one for Ume at her herbs. Any order. They'll keep."},
+  {"intent": "give", "text": "I used to carry things across for a living. Knees won't do it now. You'll take them over for me?", "when": "the player has not yet agreed to carry them", "facts": ["not_agreed"]},
+  {"intent": "give", "text": "That one's Juno's. She sent you, I expect. She always sends someone.", "when": "juno's lesson sent the player to fetch her parcel", "facts": ["juno_sent"]},
+  {"intent": "parcel_late", "text": "Took the long way round, did it? The old path went round too. Still got there.", "when": "the player comes back after a delivery that took a long time", "facts": ["parcel_delivered", "very_late"]},
+  {"intent": "parcel_late", "text": "Late is still across, {name}. That's the only part anyone remembers."},
+  {"intent": "parcel_tumbled", "text": "Went in the drink, did it? Ah. Oilcloth. That's what oilcloth is for.", "when": "a parcel was dropped or tumbled on the way", "facts": ["parcel_wet"]},
+  {"intent": "parcel_tumbled", "text": "Dropped is not lost. Pick it up, and on you go."},
+  {"intent": "second_visit", "text": "Back again. Trout come up at dusk, {name}. Always have. Stay and you'll see."},
+  {"intent": "second_visit", "text": "All three across? Ah. Then the ferry ran today.", "when": "every parcel has been delivered", "facts": ["all_delivered"]},
+  {"intent": "player_tumbled", "text": "Ah. Ground's harder than water. Softer to come back up from, though."},
+  {"intent": "player_tumbled", "text": "Easy, young one. Never trust a hill that looks like a still pond.", "when": "the player tumbled on a slope near him", "facts": ["close_by", "on_slope"]},
+  {"intent": "player_tumbled", "text": "When I was your age I fell off the ferry twice a summer. Up you get.", "when": "a second tumble in his sight", "facts": ["tumbled_again"]},
+  {"intent": "player_flew_over", "text": "Ah. There's a crossing I never thought of."},
+  {"intent": "player_flew_over", "text": "Your shadow's on the water, {name}. Fish think you're a heron.", "when": "the player flies low over the lake near him", "facts": ["low_flight", "near_water"]},
+  {"intent": "player_whacked", "text": "That post held my mooring line forty years. It'll hold through you.", "when": "the player whacked a post by his shore", "facts": ["near_water", "whacked_post"]},
+  {"intent": "player_whacked", "text": "Ah. Young. I remember young."},
+  {"intent": "bug_on_head", "text": "You've a passenger, young one. Charge it the fare."},
+  {"intent": "farewell", "text": "Mind the crossing. Whatever crossing it is."},
+  {"intent": "farewell", "text": "Go on. Tell them Hollis sent it. They'll know.", "when": "the player leaves with parcels still to deliver", "facts": ["parcels_left"]},
+  {"intent": "guide", "text": "Ah. Tobu. Down where the river bends, on the far bank side. Come. I'll walk you as far as the old fence.", "when": "the player seems lost with tobu's parcel", "facts": ["guide_tobu"]},
+  {"intent": "guide", "text": "Ah. Juno will be up by the blimps. Those machines. This way, young one. My knees will manage the first of it.", "when": "the player seems lost with juno's parcel", "facts": ["guide_juno"]},
+  {"intent": "guide", "text": "Ume. At her herbs, past the meadow. Walk with me a little. She'll have heard you were coming.", "when": "the player seems lost with ume's parcel", "facts": ["guide_ume"]},
+  {"intent": "festival", "text": "Ume's festival, is it? Ah. The lake froze, last time. I walked my old crossing on it."},
+  {"intent": "festival", "text": "I'll not skate. I'll stand by the fire and tell you where the river runs under your feet.", "when": "the player asks if he is going", "facts": ["asked_if_going"]},
+  {"intent": "winter", "text": "Ice is thickest by the reeds. Thinnest where the river still pulls. It still pulls, you know."},
+  {"intent": "winter", "text": "Ah. Snow on the water. The old river would never have let that settle.", "when": "a winter morning", "facts": ["morning"]},
+  {"intent": "winter", "text": "Cut a hole by the bend, if Tobu asks. He'll ask. He won't ask out loud.", "when": "after tobu's delivery, in winter", "facts": ["tobu_delivered"]}
+ ]
+}

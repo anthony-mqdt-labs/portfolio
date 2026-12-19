@@ -74,6 +74,8 @@ export const style = {
   // The water's look (phase 14 comparison, `?water_look=`): 0 the chosen clear alpine deepening to blue-green,
   // 1 clear throughout (Horizon), 2 deep blue-green throughout (Subnautica). Water only.
   waterLook:{value:0},
+  // The winter world (winter.js): 0 summer, 1 snow on the ground and on scenery marked with a snow cap.
+  winter:{value:0},
 };
 // Shared air samples packed as scene (east, south) velocity, lift, roughness.
 const AIR_GLSL=`uniform sampler2D uAir;uniform vec4 uAirGrid;uniform vec2 uWind;
@@ -127,6 +129,7 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
     `);
     shader.uniforms.uTime = style.time;
     shader.uniforms.uWind = style.wind;
+    shader.uniforms.uWinter=style.winter;shader.uniforms.uSnowCap=(material.userData.snowCap??={value:0});
     shader.uniforms.uAir=style.air;shader.uniforms.uAirGrid=style.airGrid;
     shader.uniforms.uSun = style.sun;shader.uniforms.uSelfLight=style.selfLight;
     if(terrain||meadow){
@@ -211,7 +214,7 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       ${terrain ? 'vUp = normalize(mat3(modelMatrix) * objectNormal);' : ''}
       #include <project_vertex>
     `);
-    shader.fragmentShader = ((terrain||granite)?GRANITE_GLSL:'')+(canopy?'varying vec2 vGrassUv;varying float vGrassSeed;\n'+GROUND:'')+(terrain||meadow?'uniform sampler2D uCover;uniform sampler2D uSnow;uniform vec4 uCoverGrid;uniform vec4 uSnowGrid;\n':'')+(terrain?'varying vec3 vUp;uniform sampler2D uWaterLevel;uniform vec4 uWaterLevelGrid;uniform float uUnderwater;uniform vec3 uTurfGround,uTurfGrazing,uTurfShade;\n'+FOREST_FIELD_GLSL+GROUND+TURF_SURFACE_GLSL+MEADOW_AIR_GLSL+MEADOW_SURFACE_GLSL:'')+'uniform float uTime; uniform vec3 uSun; uniform float uSelfLight; varying vec3 vPlace;\n' + (terrain?MEADOW_LIFE_GLSL:'') + (foliage ? 'varying float vTreeHue;\n' : '') + (meadow ? MEADOW_CURE_GLSL+'varying vec3 vStand;varying float vGust;varying float vSeeding;varying float vDry;varying float vMeadowFade; varying float vPetal; varying vec3 vFlower; varying float vPlant; varying float vLeafTone;\n' : '') + shader.fragmentShader;
+    shader.fragmentShader = ((terrain||granite)?GRANITE_GLSL:'')+(canopy?'varying vec2 vGrassUv;varying float vGrassSeed;\n'+GROUND:'')+(terrain||meadow?'uniform sampler2D uCover;uniform sampler2D uSnow;uniform vec4 uCoverGrid;uniform vec4 uSnowGrid;\n':'')+(terrain?'varying vec3 vUp;uniform sampler2D uWaterLevel;uniform vec4 uWaterLevelGrid;uniform float uUnderwater;uniform vec3 uTurfGround,uTurfGrazing,uTurfShade;\n'+FOREST_FIELD_GLSL+GROUND+TURF_SURFACE_GLSL+MEADOW_AIR_GLSL+MEADOW_SURFACE_GLSL:'')+'uniform float uTime; uniform vec3 uSun; uniform float uWinter,uSnowCap; uniform float uSelfLight; varying vec3 vPlace;\n' + (terrain?MEADOW_LIFE_GLSL:'') + (foliage ? 'varying float vTreeHue;\n' : '') + (meadow ? MEADOW_CURE_GLSL+'varying vec3 vStand;varying float vGust;varying float vSeeding;varying float vDry;varying float vMeadowFade; varying float vPetal; varying vec3 vFlower; varying float vPlant; varying float vLeafTone;\n' : '') + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       ${meadow ? `if(vMeadowFade<=.001||vPlant<.5)discard;
@@ -305,7 +308,15 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
         }
       }
       diffuseColor.rgb=mix(diffuseColor.rgb,granite.color,rockMask);
-      float snowMask=smoothstep(1010.,1110.,vPlace.y+(clump-.5)*70.+(drift-.5)*90.)*(1.-smoothstep(.62,1.,steep+(clump-.5)*.35))*(1.-knownGround);
+      // Winter ledges: the rock's own finer slopes (granite.detail) say where a steep face has a bench or a crease that
+      // holds snow, with pockets stretched along the level; a true wall (past ~2.8 to 1) stays bare.
+      float ledge=0.;
+      if(uWinter*rockMask>.001&&steep>.6){
+        vec3 shelf=normalize(vUp)+granite.detail*1.4;float shelfSteep=length(shelf.xz)/max(.05,shelf.y);
+        float pocket=graniteNoise(vec3(vPlace.x*.035,vPlace.y*.15+drift*3.,vPlace.z*.035)+53.);
+        ledge=uWinter*rockMask*(1.-smoothstep(1.7,2.8,steep))*(1.-smoothstep(-.12,.12,shelfSteep-steep*.5-.28-(pocket-.5)*1.5));
+      }
+      float snowMask=max(max(smoothstep(1010.,1110.,vPlace.y+(clump-.5)*70.+(drift-.5)*90.),uWinter)*(1.-smoothstep(.62,1.,steep+(clump-.5)*.35)),ledge)*(1.-knownGround);
       diffuseColor.rgb=mix(diffuseColor.rgb,SNOW,snowMask);
       // The banks, measured from the nearest water's own surface: a pebbly silt
       // bed under the water, a damp dark band just above it and a fringe of
@@ -344,7 +355,20 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       // Core snow stamp (the original block grid; depth/max in red) is the snow
       // riders feel, so on the block it replaces the height rule above.
       float coreSnow=smoothstep(.03,.14,texture2D(uSnow,clamp(snowUv,0.,1.)).r*snowInside+(drift-.5)*.04)*knownGround;
-      diffuseColor.rgb=mix(diffuseColor.rgb,SNOW*mix(.97,1.03,grain),coreSnow);
+      // Winter (winter.js): a blanket on all ground that is not a wall and down to the ice,
+      // so every mask below that steps aside for snow steps aside for it too.
+      coreSnow=max(coreSnow,uWinter*knownGround*(1.-smoothstep(.85,1.3,steep+(clump-.5)*.4))*smoothstep(-.14,-.02,shoreline));
+      coreSnow=max(coreSnow,ledge*knownGround*smoothstep(-.14,-.02,shoreline));
+      // Close up the blanket has a surface: low wind ripples lying across the prevailing wind, and a fine crust.
+      float ripple=0.,snowNear=uWinter*coreSnow*(1.-smoothstep(.03,.22,footprint));
+      if(snowNear>.001){
+        vec2 along=vec2(ground.x*.8+ground.y*.6,ground.y*.8-ground.x*.6);
+        float crest=vnoise(vec2(along.x*2.1+vnoise(along*.45)*2.6,along.y*.5));
+        ripple=(1.-(crest*2.-1.)*(crest*2.-1.))*smoothstep(.3,.6,clump+(drift-.5)*.5)*.05+vnoise(ground*.8)*.07+(vnoise(ground*23.)-.5)*.0025*(1.-smoothstep(.01,.06,footprint));
+      }
+      // In winter the blanket is wind-sculpted: broad drifts stand bright, the scoured troughs between read colder.
+      vec3 snowTone=SNOW*mix(.97,1.03,grain)*mix(vec3(1.),mix(vec3(.84,.89,.97),vec3(1.02),smoothstep(.3,.7,drift+(clump-.5)*.6)),uWinter)*(1.+(ripple-.06)*1.1*snowNear);
+      diffuseColor.rgb=mix(diffuseColor.rgb,snowTone,coreSnow);
       // Only the core grass stamp receives sward detail and wind. Banks,
       // snow, rocky faces and the world beyond the stamp keep their material.
       float sward=stamped*(1.-coreSnow)*(1.-rockMask)*(1.-snowMask)*smoothstep(22.,24.,vPlace.y)*mix(1.,smoothstep(1.,3.,shoreline),nearWater);
@@ -381,7 +405,7 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       litter=mix(litter,litter*vec3(.77,.96,.65),moss*.25);
       litter*=mix(1.,.87,forestSoil.b);
       diffuseColor.rgb=mix(diffuseColor.rgb,litter,forestMask);
-      float relief=forestMask*(grain*.007+dot(litterTexture,vec3(.2126,.7152,.0722))*.018)+sward*grass.y*(1.-forestMask)+(rockMask*granite.relief+(1.-rockMask)*clump*.12)*(1.-smoothstep(1.5,5.,footprint))+rockMask*granite.farRelief;` : ''}
+      float relief=forestMask*(grain*.007+dot(litterTexture,vec3(.2126,.7152,.0722))*.018)+sward*grass.y*(1.-forestMask)+(rockMask*granite.relief+(1.-rockMask)*clump*.12)*(1.-smoothstep(1.5,5.,footprint))+rockMask*granite.farRelief+ripple*snowNear;` : ''}
     `);
     if(granite){
       shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
@@ -391,6 +415,15 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
         diffuseColor.rgb=mix(diffuseColor.rgb,granite.color,stone);
         float relief=(granite.relief+granite.farRelief)*stone;
       `);
+    }
+    if(!terrain&&!meadow&&!canopy&&!grassBlades){
+      // Winter snow cap (winter.js marks scenery): whitens faces that look up, with a wandering edge.
+      shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+        if(uWinter*uSnowCap>0.){
+          float snowUp=dot(normal,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz))+sin(vPlace.x*1.7+sin(vPlace.z*.9))*sin(vPlace.z*2.3)*.08;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.88,.9),uWinter*uSnowCap*smoothstep(.45,.75,snowUp));
+        }
+        #include <emissivemap_fragment>`);
     }
     if(terrain||granite){
       shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -419,6 +452,15 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
         normal=normalize(normal-mat3(viewMatrix)*grassLean*(.055*grass.z*sward));`:''}
       `);
     }
+    if(terrain)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      // Snow glints: centimetre crystals, each a tiny mirror with its own tilt, lit only where the sun itself falls.
+      if(snowNear>.001&&footprint<.03){
+        vec2 cell=floor(ground*85.);float bright=hash(cell+19.);vec2 tilt=vec2(hash(cell),hash(cell+71.))-.5;
+        vec3 crystal=normalize(normalize(vUp)+vec3(tilt.x,0.,tilt.y)*1.5),halfway=normalize(normalize(cameraPosition-vPlace)+uSun);
+        float glint=smoothstep(.9975,.9995,dot(crystal,halfway))*(1.-smoothstep(.1,.5,length(fract(ground*85.)-.5)))*bright*bright;
+        outgoingLight+=reflectedLight.directDiffuse*glint*4.*snowNear*(1.-smoothstep(.008,.03,footprint));
+      }
+      #include <opaque_fragment>`);
     if(horizonM){
       shader.uniforms.uHorizonM={value:horizonM};shader.uniforms.uWarmth=style.warmth;shader.uniforms.uSkySun=style.skySun;shader.uniforms.uTwilight=style.twilight;
       shader.fragmentShader='uniform float uHorizonM;uniform float uWarmth;\n'+ATMOSPHERE_SKY_GLSL+shader.fragmentShader;
@@ -456,7 +498,7 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       `);
     }
   };
-  material.customProgramCacheKey = () => `cozy-granite-v27:${+granite}:${+meadow}:${+terrain}:${+foliage}:${horizonM?1:0}:${+meadowFocused}:${+canopy}:${+grassBlades}:${+(material.userData.receiveActorShadow!==false)}`;
+  material.customProgramCacheKey = () => `cozy-granite-v31:${+granite}:${+meadow}:${+terrain}:${+foliage}:${horizonM?1:0}:${+meadowFocused}:${+canopy}:${+grassBlades}:${+(material.userData.receiveActorShadow!==false)}`;
   return material;
 }
 

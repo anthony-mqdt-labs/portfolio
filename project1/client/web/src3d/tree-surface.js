@@ -11,7 +11,7 @@ export function setTreeLighting({sun='#fff1d3',fill='#dcebf3',ground='#7d8064',i
   for(const [key,hex]of Object.entries({sun,fill,ground})){const color=new T.Color(hex),base=referenceLight[key],scale=key==='sun'?intensity/2.3:ambient/2.1;treeLighting[key].value.set(color.r/base.r,color.g/base.g,color.b/base.b).multiplyScalar(scale);}
 }
 export const treeLightingKey=()=>Object.values(treeLighting).flatMap(u=>u.value.toArray().map(v=>v.toFixed(4))).join(',');
-export function createTreeSurface(recipe,{sun,shadowShader=null,interval='studyInterval',sprayMap=null,palette=['#294b37','#3f6a47','#648658'].map(c=>new T.Color(c).toArray()),inspection=false,mask=false,capture=false,needleSwap=null,octSurface=false}={}) {
+export function createTreeSurface(recipe,{sun,winter=null,shadowShader=null,interval='studyInterval',sprayMap=null,palette=['#294b37','#3f6a47','#648658'].map(c=>new T.Color(c).toArray()),inspection=false,mask=false,capture=false,needleSwap=null,octSurface=false}={}) {
   const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:!inspection&&!mask,alphaToCoverage:Boolean(sprayMap)});
   const sideCutoff=sprayMap&&recipe.spraySideCutoff!==undefined;
   if(inspection||mask)material.toneMapped=false;
@@ -23,7 +23,7 @@ export function createTreeSurface(recipe,{sun,shadowShader=null,interval='studyI
       uNeedleEnabled:needleSwap.enabled,uNeedleOrigin:needleSwap.origin});
     if(sprayMap){shader.uniforms.uTreeSprayMap={value:sprayMap};shader.uniforms.uTreePalette={value:palette.map(rgb=>new T.Vector3(...rgb))};shader.uniforms.uTreeCutoff={value:recipe.sprayCutoff??(recipe.leafProfile==="redwood"?.37:.3)};}
     if(sideCutoff)shader.uniforms.uTreeSideCutoff={value:recipe.spraySideCutoff};
-    Object.assign(shader.uniforms,{uVisibilityFeather:visibilityFeather,uTreePlayFocus:inspection||mask||capture?{value:new T.Vector4()}:treePlayFocus,uTreeRedBark:{value:+material.userData.treeRedBark},uTreeSun:sun,uTreeSunTint:treeLighting.sun,uTreeSkyTint:treeLighting.fill,uTreeGroundTint:treeLighting.ground,uTreeBands:{value:recipe.toonBands},uTreeRim:{value:recipe.rimStrength},
+    Object.assign(shader.uniforms,{uVisibilityFeather:visibilityFeather,uTreePlayFocus:inspection||mask||capture?{value:new T.Vector4()}:treePlayFocus,uTreeRedBark:{value:+material.userData.treeRedBark},uTreeSun:sun,uTreeWinter:winter??{value:0},uTreeSunTint:treeLighting.sun,uTreeSkyTint:treeLighting.fill,uTreeGroundTint:treeLighting.ground,uTreeBands:{value:recipe.toonBands},uTreeRim:{value:recipe.rimStrength},
       uTreeOcclusion:{value:recipe.canopyShade},uTreeTransmission:{value:recipe.transmission*Math.exp((.4-recipe.leafThickness)*1.4)}});
     shader.vertexShader=`attribute float leafKind,canopyAO;attribute vec2 ${interval};varying float vTreeLeaf,vTreeAO;varying vec2 vTreeInterval,vTreeUV;varying vec3 vTreeNormal,vTreeWorld,vTreeLocal;\n`+shader.vertexShader;
     if(needleSwap)shader.vertexShader='attribute float needleCard;uniform vec3 uNeedleOrigin;varying vec2 vNeedleCard;\n'+shader.vertexShader;
@@ -37,7 +37,7 @@ export function createTreeSurface(recipe,{sun,shadowShader=null,interval='studyI
       mat3 basis=mat3(treeWorld);
       vTreeNormal=normalize(cross(basis[1],basis[2])*normal.x+cross(basis[2],basis[0])*normal.y+cross(basis[0],basis[1])*normal.z);vTreeWorld=(treeWorld*vec4(position,1.)).xyz;
     `);
-    shader.fragmentShader=(sideCutoff?'uniform float uTreeSideCutoff;\n':'')+(sprayMap?'uniform sampler2D uTreeSprayMap;uniform vec3 uTreePalette[3];uniform float uTreeCutoff;\n':'')+VISIBILITY_FEATHER_GLSL+'uniform vec4 uTreePlayFocus;uniform vec3 uTreeSun,uTreeSunTint,uTreeSkyTint,uTreeGroundTint;uniform float uTreeBands,uTreeRim,uTreeOcclusion,uTreeTransmission;varying float vTreeLeaf,vTreeAO;varying vec2 vTreeInterval,vTreeUV;varying vec3 vTreeNormal,vTreeWorld,vTreeLocal;\n'+FOREST_FIELD_GLSL+TREE_WOOD_GLSL+shader.fragmentShader;
+    shader.fragmentShader=(sideCutoff?'uniform float uTreeSideCutoff;\n':'')+(sprayMap?'uniform sampler2D uTreeSprayMap;uniform vec3 uTreePalette[3];uniform float uTreeCutoff;\n':'')+VISIBILITY_FEATHER_GLSL+'uniform vec4 uTreePlayFocus;uniform float uTreeWinter;uniform vec3 uTreeSun,uTreeSunTint,uTreeSkyTint,uTreeGroundTint;uniform float uTreeBands,uTreeRim,uTreeOcclusion,uTreeTransmission;varying float vTreeLeaf,vTreeAO;varying vec2 vTreeInterval,vTreeUV;varying vec3 vTreeNormal,vTreeWorld,vTreeLocal;\n'+FOREST_FIELD_GLSL+TREE_WOOD_GLSL+shader.fragmentShader;
     if(octSurface)shader.fragmentShader='layout(location=1) out highp vec4 octSurfaceData;\n'+shader.fragmentShader;
     if(needleSwap)shader.fragmentShader='uniform sampler2D uNeedleMask;uniform float uNeedleMaskSize,uNeedleEnabled;varying vec2 vNeedleCard;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
@@ -71,6 +71,15 @@ export function createTreeSurface(recipe,{sun,shadowShader=null,interval='studyI
       // independent of which side the camera sees, as the previous foliage
       // shader did. Only opaque wood uses the face-corrected normal.
       vec3 N=normalize(vTreeNormal)*(vTreeLeaf>.5?1.:(gl_FrontFacing?1.:-1.)),V=normalize(cameraPosition-vTreeWorld),L=normalize(uTreeSun);
+      // Winter (winter.js, S2 D1): snow lies on top of sprays and boughs, with a wandering edge. A spray is one sheet seen
+      // from both sides, so its snow shows only from above its plane; from below, and deep in the crown, needles stay dark.
+      // Every LOD is drawn or baked from this surface, so cards, slices and impostors carry it after a rebake.
+      if(uTreeWinter>0.){
+        float load=N.y+sin(vTreeWorld.x*1.3+sin(vTreeWorld.z*.7))*sin(vTreeWorld.z*1.9+vTreeWorld.y*.4)*.16+sin(vTreeWorld.x*4.7+vTreeWorld.y*3.1)*sin(vTreeWorld.z*5.3-vTreeWorld.y*2.3)*.1;
+        // Cards and impostors average the gaps between sprays away, so their bake takes less snow to match near trees.
+        float above=(vTreeLeaf>.5?smoothstep(-.1,.2,dot(N,V)):1.)*${capture||octSurface?'.62':'1.'};
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.85,.88),uTreeWinter*smoothstep(.5,.85,load)*above*mix(1.,smoothstep(.15,.7,vTreeAO),.6));
+      }
       float diffuse=dot(N,L)*.5+.5,scaled=diffuse*(uTreeBands-1.);
       float bands=(floor(scaled)+smoothstep(.36,.64,fract(scaled)))/(uTreeBands-1.);
       float ao=mix(1.,vTreeAO,uTreeOcclusion),through=pow(max(0.,dot(-V,L)),5.);
@@ -97,7 +106,7 @@ export function createTreeSurface(recipe,{sun,shadowShader=null,interval='studyI
       #include <opaque_fragment>
     `);
   };
-  material.customProgramCacheKey=()=> `tree-surface-v9-${interval}-${Boolean(shadowShader)}-${Boolean(sprayMap)}-${Boolean(sideCutoff)}-${inspection}-${mask}-${capture}-${needleSwap?.detail??"none"}-${octSurface}`;
-  if(!mask)material.studioMaskMaterial=createTreeSurface(recipe,{sun,shadowShader,interval,sprayMap,palette,mask:true,capture,needleSwap});
+  material.customProgramCacheKey=()=> `tree-surface-v12-${interval}-${Boolean(shadowShader)}-${Boolean(sprayMap)}-${Boolean(sideCutoff)}-${inspection}-${mask}-${capture}-${needleSwap?.detail??"none"}-${octSurface}`;
+  if(!mask)material.studioMaskMaterial=createTreeSurface(recipe,{sun,winter,shadowShader,interval,sprayMap,palette,mask:true,capture,needleSwap});
   return material;
 }

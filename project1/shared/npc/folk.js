@@ -23,6 +23,12 @@ import {stepGround,stepWater} from '../activities/moves.js';
 import {DOWN} from '../activities/balance.js';
 import {createMind,perceive,moodOf,feel,remember,features,describe,lineFor,FEATURES} from './mind.js';
 import {createTagRules,athletics} from './tag.js';
+import * as manners from './etiquette.js';
+import {pass as gossip} from './gossip.js';
+import {createHideRules,hidingSpot,trunksOf} from './hide.js';
+import {outranked} from './claims.js';
+import {cutOff,lean,reason,unheeded} from './influence.js';
+export {hidingSpot};
 
 export {FEATURES};
 
@@ -37,13 +43,13 @@ const WET=['lake','shallows'];  // places in the water (phase 12)
 
 /** The verbs an agent may send. Arguments marked ? are optional. */
 export const VERBS=Object.freeze({
-  go_to:{args:{place:'home|garden|green|view|river|launch|player|<cat id>|<thing id>?',x:'number?',y:'number?',pace:'stroll|walk|run?'},about:'Walk to a named place, another cat, or a point.'},
+  go_to:{args:{place:'home|garden|green|view|river|launch|player|<cat id>|<thing id>?',x:'number?',y:'number?',pace:'stroll|walk|run|sprint?',wet:'boolean?'},about:'Walk to a named place, another cat, or a point; wet: true wades and swims across water on the way.'},
   do:{args:{activity:'<activity id from folk.json>'},about:'Plan and carry out an activity: walk to its place, then do it.'},
   fly:{args:{mode:'paraglider|parakite|paramotor?',site:'home|<flight launch id>?'},about:'Walk to a launch, fly the shared flight rules, land and walk home.'},
   use:{args:{thing:'<thing id>',action:'<action the thing affords>'},about:'Walk to a placed thing and use it.'},
   look_at:{args:{at:'<cat id|thing id|player>?',seconds:'number?'},about:'Turn the head toward someone or something, without changing the plan. No at: look ahead.'},
   face:{args:{at:'<cat id|thing id|player>?',seconds:'number?'},about:'Turn the body (while standing) and the head to someone or something, as in a conversation. No at: stop.'},
-  say:{args:{text:'string, 1-140 chars'},about:'Speak. Cats within 25 m receive a heard event.'},
+  say:{args:{text:'string, 1-240 chars'},about:'Speak. Cats within 25 m receive a heard event.'},
   follow:{args:{id:'<cat id>',seconds:'number?'},about:'Walk beside another cat for a while.'},
   wait:{args:{seconds:'number'},about:'Stand where you are.'},
   stop:{args:{},about:'Drop the plan and stand.'},
@@ -66,7 +72,7 @@ export function createFolkWorld({config,worldmap,placement,flight,walk,height,gr
   // `balance` (balance.js: {config, surfaceAt}) lets a cat slip and tumble on the same ground he does.
   // The water query the walker already carries, else the same one built from the map.
   const waterAt=height.waterAt??createWater(worldmap,height).waterAt;
-  return {config,worldmap,flight,walk,height,waterAt,ground,hitTest,gondola,balance,onEvent,homes,green,river,time:0,focus:null,player:null,cats:[],things:Object.create(null),decider:null};
+  return {config,worldmap,flight,walk,height,waterAt,ground,hitTest,gondola,balance,onEvent,homes,green,river,trunks:trunksOf(placement,config),masts:placement.instances.filter(i=>i.kind==='mooring_mast').map(i=>i.position_m.slice(0,2)),influences:{},hide:null,time:0,focus:null,player:null,cats:[],things:Object.create(null),decider:null};
 }
 
 /** The nearest dry bank point of the river to p, standing back from the water's edge. */
@@ -162,7 +168,8 @@ export function createFolk(world,models,{seed=1,aloft=false}={}){
     for(let k=0;k<12;k++){const p=at(k/12*Math.PI*2,90+60*random()),h=world.height(...p);if(Number.isFinite(h)&&h>viewZ){view=p;viewZ=h;}}
     const cat={id:f.id,name:model.name,bio:f.bio,model:model.asset,age:model.age??'adult',athleticsOverride:f.athletics??null,height_m:model.height_m,gaits:model.ground_speed_mps,traits:f.traits,skills:f.skills,pace:f.pace??1,flightPlan:f.flight??null,
       places:{home:spot,garden:openSpot(world,home,toGreen+Math.PI/2,14),view,river:riverBank(world,home),shallows:riverShallows(world,home),lake:lakeSwim(world,home),green:world.green,launch:null,
-        gondola:world.gondola?.stations[0].xy_m.slice()??null},
+        gondola:world.gondola?.stations[0].xy_m.slice()??null,
+        blimps:f.skills.includes('tinker')?mastSpot(world,home):null},
       needs:Object.fromEntries(NEEDS.map(k=>[k,.45+.4*random()])),
       body:{mode:'walk',state:{x:spot[0],y:spot[1],z,heading:toGreen+Math.PI,speed:0,grounded:true,jumpPhase:'grounded'},clip:'idle',clipSpeed:0,face:null},
       controller:'auto',decider:null,deciding:null,plan:[],step:null,activity:null,last:null,events:[],random,index,said:null,lines:f.lines??{},used:{},
@@ -180,6 +187,12 @@ export function createFolk(world,models,{seed=1,aloft=false}={}){
     cat.step={kind:'fly',mode,site,effects,activity:'fly',aloft:true};launch(world,cat,cat.step);
   }
   return world.cats;
+}
+
+/** Beside the generator blimp's mooring mast nearest home: where a tinkerer looks them over. */
+function mastSpot(world,home){
+  const mast=world.masts.slice().sort((a,b)=>dist(a,home)-dist(b,home))[0];
+  return mast?openSpot(world,mast,0,3):null;
 }
 
 function launchPlace(world,cat){
@@ -281,6 +294,7 @@ function allIds(world){return [...Object.keys(world.config.activities),...Object
 // The game of tag (tag.js): its rules reach in through these.
 const tagRules=createTagRules({emit:(...a)=>emit(...a),say:(...a)=>say(...a),begin:(...a)=>begin(...a),
   remember:(world,cat,id)=>remember(cat,id,id,world.time,{affinity:world.config.mind.bond.tag}),groundOf:world=>groundOf(world)});
+const hideRules=createHideRules({emit:(...a)=>emit(...a),say:(...a)=>say(...a),begin:(...a)=>begin(...a),remember:(...a)=>remember(...a)});
 export {athletics};
 export const tag=tagRules;
 
@@ -302,7 +316,7 @@ function available(world,cat,id){
   // Play with the player only when they are on foot and near enough to reach.
   // One game at a time, and never called from the water: a cat out of sight across the lake would be a partner never found.
   if(a.place==='player')return !!world.player&&cat.body.mode==='walk'&&cat.body.state.mode!=='swim'&&!world.waterAt?.(cat.body.state.x,cat.body.state.y)
-    &&!world.tag&&!world.cats.some(o=>o!==cat&&o.activity==='chase')&&!(cat.tuckered&&world.time<cat.tuckered.until)
+    &&!world.tag&&!world.hide&&!outranked(world,'tag')&&!world.cats.some(o=>o!==cat&&o.activity==='chase')&&!(cat.tuckered&&world.time<cat.tuckered.until)&&!(cat.tagSnubUntil>world.time)
     &&dist([cat.body.state.x,cat.body.state.y],[world.player.x,world.player.y])<=world.config.play.near_m;
   return !!(a.place==='here'||a.place==='friend'||cat.places[a.place]||a.place==='green');
 }
@@ -312,12 +326,23 @@ function score(world,cat,id){
     s+=gain>0?gain*(1-cat.needs[need])*(cat.traits[need]??1):gain*.5*(1-cat.needs[need]);
   if(cat.needs.energy<.2)s+=id==='nap'?1:-.3;
   const thing=id.startsWith('use:')?id.split(':')[1]:null;
-  const p=thing?world.things[thing].xy_m:a.place==='friend'||a.place==='here'?null:placePoint(world,cat,a.place);
+  const p=thing?world.things[thing].xy_m:a.place==='friend'||a.place==='here'?null:placePoint(world,cat,restAt(world,cat,a.place));
   if(p)s-=dist(p,[cat.body.state.x,cat.body.state.y])/2500*.2;
+  // What the story wishes of it (influence.js), weighed with the rest. A visit is wherever the friend it would pick is.
+  if(world.influences?.[cat.id])s+=lean(world,cat,a.place==='player'?null:p??(a.place==='friend'?leanedFriend(world,cat):null),id==='fly');
+  // A pilot with water between it and home flies back rather than stand at the shore.
+  if(id==='fly'&&crossingFor(world,cat))s+=world.config.flight.crossing.want;
   if(cat.last===id)s-=.25;
+  // B5: the hours it keeps (folk.json routines), by the journey's light.
+  const r=world.config.routines;if(world.hour&&r&&(r.cats[cat.id]?.[world.hour]??r.evening[world.hour])===id)s+=r.habit;
   // A curious cat tries what it has not tried yet.
   if(thing&&!cat.used[id])s+=cat.mind.temperament.curiosity*world.config.mind.novelty;
   return s+cat.random()*.08;
+}
+/** A cat the story wishes somewhere away from home (influence.js) sits and naps there, in the grass, not at its door. */
+function restAt(world,cat,place){
+  const w=place==='home'&&world.influences?.[cat.id];
+  return w&&dist(w.at,cat.places.home)>w.within_m?w.at:place;
 }
 /** Pick an activity and plan it. Exported for agents that want the brain's opinion. */
 export function suggest(world,cat){
@@ -325,12 +350,18 @@ export function suggest(world,cat){
     .map(id=>({activity:id,score:Math.round(score(world,cat,id)*1000)/1000})).sort((a,b)=>b.score-a.score);
 }
 
+/** Where a visit would take a cat with a wish on it: a friend already there, if there is one. */
+function leanedFriend(world,cat){
+  const at=world.influences[cat.id].at,c=world.cats.filter(c=>c!==cat&&c.body.mode==='walk'&&c.activity!=='fly')
+    .sort((a,b)=>dist(at,[a.body.state.x,a.body.state.y])-dist(at,[b.body.state.x,b.body.state.y]))[0];
+  return c?[c.body.state.x,c.body.state.y]:null;
+}
 function friendFor(world,cat){
   const others=world.cats.filter(c=>c!==cat&&c.body.mode==='walk'&&c.activity!=='fly');
   if(!others.length)return null;
   const here=[cat.body.state.x,cat.body.state.y];
   // Near, and liked: a cat goes back to the friends it has got on with.
-  return others.map(c=>({c,s:-dist(here,[c.body.state.x,c.body.state.y])/800+(cat.mind.known[c.id]?.affinity??0)*.5+cat.random()*.6})).sort((a,b)=>b.s-a.s)[0].c;
+  return others.map(c=>({c,s:-dist(here,[c.body.state.x,c.body.state.y])/800+(cat.mind.known[c.id]?.affinity??0)*.5+cat.random()*.6+lean(world,cat,[c.body.state.x,c.body.state.y])})).sort((a,b)=>b.s-a.s)[0].c;
 }
 
 function planFor(world,cat,id,options={}){
@@ -341,6 +372,8 @@ function planFor(world,cat,id,options={}){
   const a=world.config.activities[id],[lo,hi]=a.seconds,seconds=lo+(hi-lo)*cat.random();
   if(id==='fly'){
     const mode=options.mode??cat.flightPlan?.mode,site=options.site??cat.flightPlan?.site;
+    const over=!options.site&&crossingFor(world,cat);
+    if(over)return [{kind:'go',to:over.foot_xy_m,pace:'run',label:'launch'},{kind:'fly',mode,site,crossing:over,effects:a.effects,activity:id},{kind:'go',to:'home',pace:'walk'}];
     const launch=site&&site!==cat.flightPlan?.site?launchPlace(world,{...cat,flightPlan:{site}}):cat.places.launch;
     return [...liftTo(world,cat,launch),{kind:'go',to:launch,pace:'run',label:'launch'},{kind:'fly',mode,site,effects:a.effects,activity:id},{kind:'go',to:'home',pace:'walk'}];
   }
@@ -357,11 +390,18 @@ function planFor(world,cat,id,options={}){
   }
   const steps=[];
   // Only a walk into the lake or the shallows may enter water; anywhere else, water stays a wall.
-  if(a.place!=='here')steps.push({kind:'go',to:a.place==='green'?placePoint(world,cat,'green'):a.place,pace:a.place==='home'&&cat.needs.energy<.25?'stroll':'walk',...(WET.includes(a.place)?{wet:true}:{})});
+  if(a.place!=='here')steps.push({kind:'go',to:a.place==='green'?placePoint(world,cat,'green'):restAt(world,cat,a.place),pace:a.place==='home'&&cat.needs.energy<.25?'stroll':'walk',...(WET.includes(a.place)?{wet:true}:{})});
   steps.push({kind:'do',clip:a.clip,seconds,effects:a.effects,activity:id});
   // Nobody springs straight up from a nap.
   if(id==='nap')steps.push({kind:'do',clip:'stretch',seconds:world.config.activities.stretch.seconds[0],effects:world.config.activities.stretch.effects,activity:'stretch'});
   return steps;
+}
+
+/** The crown launch over the lake (folk.json flight.crossing), for a kite pilot at the tree village with water between it and
+ * home; null for anyone else. It stands at the foot of the redwood, as the player does, and glides over hands off. */
+function crossingFor(world,cat){
+  const c=world.config.flight.crossing,s=cat.body.state;
+  return c&&cat.flightPlan?.mode===c.mode&&cat.body.mode==='walk'&&dist([s.x,s.y],c.foot_xy_m)<c.within_m&&cutOff(world,cat,cat.places.home)?c:null;
 }
 
 /** Ride the gondola first when its top station is near `target` and the walk to its bottom is much shorter. */
@@ -373,7 +413,7 @@ function liftTo(world,cat,target){
 }
 
 function begin(world,cat,plan,activity,source){
-  cat.plan=plan;cat.step=null;cat.activity=activity;
+  cat.plan=plan;cat.step=null;cat.activity=activity;cat.told=source==='agent';
   emit(world,cat,'plan',{activity,source,steps:plan.map(s=>s.kind+(s.to?':'+(Array.isArray(s.to)?s.to.map(Math.round).join(','):s.to):s.clip?':'+s.clip:''))});
 }
 
@@ -381,7 +421,8 @@ function begin(world,cat,plan,activity,source){
  * doubles as labelled data for training a classifier to imitate (or improve on) the brain. */
 function commit(world,cat,activity,source,options,vector){
   const plan=planFor(world,cat,activity);if(!plan)return false;
-  emit(world,cat,'decision',{chosen:activity,source,options:options.slice(0,5),features:vector});
+  cat.mind.because=reason(world,cat);
+  emit(world,cat,'decision',{chosen:activity,source,options:options.slice(0,5),features:vector,...(cat.mind.because?{because:cat.mind.because}:{})});
   begin(world,cat,plan,activity,source);cat.last=activity;
   return true;
 }
@@ -445,6 +486,12 @@ export function stageFlightGuide(world,cat,pose,airborne=false){
   return true;
 }
 
+/** Put a cat on its feet at `pose` ({x, y, z, heading}), with nothing planned: its brain picks up from there. */
+export function stageOnFoot(world,cat,{x,y,z,heading}){
+  Object.assign(cat,{deciding:null,step:null,plan:[],activity:null,said:null});
+  cat.body={...cat.body,mode:'walk',state:{x,y,z:world.height(x,y)??z,heading,speed:0,grounded:true,jumpPhase:'grounded'},facing:heading};
+}
+
 /** Validate and run one agent command. Returns {ok, error?}; never throws on bad input. */
 export function command(world,cat,cmd){
   const fail=error=>{emit(world,cat,'command_refused',{verb:cmd?.verb,error});return {ok:false,error};};
@@ -452,14 +499,16 @@ export function command(world,cat,cmd){
   const free=['say','look_at','face'].includes(cmd.verb);
   if(cat.body.mode==='flight'&&!free)return fail('cannot change plans while flying; wait for the landed event');
   if(cat.body.mode==='gondola'&&!free)return fail('cannot change plans in a gondola cabin; wait for the rode_gondola event');
-  const pace=cmd.pace??'walk';if(!PACES.includes(pace))return fail('pace must be stroll, walk or run');
+  // sprint is the games' pace (play.sprint); a go_to may use it too, to lead someone at a player's speed.
+  const pace=cmd.pace??'walk';if(!PACES.includes(pace)&&!(pace==='sprint'&&cmd.verb==='go_to'))return fail('pace must be stroll, walk or run, or sprint for go_to');
   let plan;
   switch(cmd.verb){
     case 'go_to':{
       const to=Number.isFinite(cmd.x)&&Number.isFinite(cmd.y)?[cmd.x,cmd.y]:cmd.place;
       if(!Array.isArray(to)&&!placePoint(world,cat,to))return fail(`unknown place ${cmd.place}`);
-      if(Array.isArray(to)&&!Number.isFinite(world.height(...to)))return fail('that point is off the map');
-      plan=[{kind:'go',to,pace}];break;
+      // A swim may end in the water, where nobody stands.
+      if(Array.isArray(to)&&!Number.isFinite(world.height(...to))&&!(cmd.wet===true&&world.waterAt?.(...to)))return fail('that point is off the map');
+      plan=[{kind:'go',to,pace,...(cmd.wet===true?{wet:true}:{})}];break;
     }
     case 'do':
       if(typeof cmd.activity!=='string'||!Object.hasOwn(world.config.activities,cmd.activity))return fail(`unknown activity ${cmd.activity}`);
@@ -491,7 +540,7 @@ export function command(world,cat,cmd){
       cat.mind.attend={id:cmd.at,until:cat.mind.facing.until,told:true};
       return {ok:true};
     case 'say':
-      if(typeof cmd.text!=='string'||!cmd.text.trim()||cmd.text.length>140)return fail('text must be 1-140 characters');
+      if(typeof cmd.text!=='string'||!cmd.text.trim()||cmd.text.length>240)return fail('text must be 1-240 characters');
       say(world,cat,cmd.text.trim());return {ok:true};
     case 'follow':{
       const other=world.cats.find(c=>c.id===cmd.id&&c!==cat);if(!other)return fail(`no cat ${cmd.id}`);
@@ -499,7 +548,7 @@ export function command(world,cat,cmd){
     }
     case 'wait':
       if(!(cmd.seconds>0))return fail('seconds must be positive');
-      plan=[{kind:'do',clip:'idle',seconds:Math.min(600,cmd.seconds),effects:{}}];break;
+      plan=[{kind:'do',clip:cmd.talking===true?'chat':'idle',seconds:Math.min(600,cmd.seconds),effects:{}}];break;
     case 'stop':plan=[];break;
   }
   begin(world,cat,plan,cmd.verb==='do'?cmd.activity:cmd.verb==='stop'?null:cmd.verb,'agent');
@@ -590,6 +639,7 @@ function walkTo(world,cat,step,dt){
     const ox=s.x-o.body.state.x,oy=s.y-o.body.state.y,od=Math.hypot(ox,oy),push=(cfg.personal_m-od)/cfg.personal_m*2;
     if(od>1e-3&&push>0){ux+=(ox/od+Math.sin(angle)*.6)*push;uy+=(oy/od-Math.cos(angle)*.6)*push;}
   }
+  {const [px,py]=manners.aside(world,cat,step,angle);ux+=px;uy+=py;}  // and round him, if he is on the way
   const um=Math.hypot(ux,uy);if(um>1e-6){ux/=um;uy/=um;}
   // In the water, or on the way into it: the player's own wading and swimming (stepWater), never his run.
   const wet=!!step.wet||s.mode==='swim';
@@ -630,6 +680,11 @@ function headingInto(world,at,fallback){
 }
 
 function launch(world,cat,step){
+  if(step.crossing){
+    step.air={t:0,acc:0,launch:'crown',aborts:0,airborne:true};
+    cat.body={...cat.body,mode:'flight',state:launchFlight(world.flight,step.mode,step.crossing,world.ground,'calm')};
+    emit(world,cat,'launched',{mode:step.mode,site:step.crossing.id,launch:'crown'});return;
+  }
   const s=cat.body.state,fc=world.flight,site=fc.launches.find(l=>l.id===step.site);
   const heading=site?site.heading_deg*Math.PI/180:headingInto(world,[s.x,s.y],s.heading??0);
   // A named site starts as the player's Launch button does. Open meadow takes the real inflate-and-run
@@ -731,9 +786,10 @@ function fly(world,cat,step,dt){
   while(a.acc>=FLIGHT_STEP){
     a.acc-=FLIGHT_STEP;world.flightTime=(world.flightTime??0)+FLIGHT_STEP;
     // The pilot decides ten times a second, as a person would; the wing integrates at 120 Hz.
-    const s=cat.body.state;if(!a.input||a.t-a.decided>=.1){a.input=pilotInput(world,cat,s,a);a.decided=a.t;}
+    const s=cat.body.state;if(step.crossing)a.input={};  // a kite trims itself: the line is fitted to the terrain (intro.test.mjs flies it)
+    else if(!a.input||a.t-a.decided>=.1){a.input=pilotInput(world,cat,s,a);a.decided=a.t;}
     const input=a.input;
-    const next=stepFlight(s,input,FLIGHT_STEP,world.time,world.flight,world.worldmap.wind.direction_deg,world.ground,world.hitTest,world.ground,world.height);
+    const next=stepFlight(s,input,FLIGHT_STEP,step.crossing?a.t:world.time,world.flight,world.worldmap.wind.direction_deg,world.ground,world.hitTest,world.ground,world.height);
     if(s.launching&&next.launchAborted){
       a.aborts++;emit(world,cat,'launch_aborted',{why:next.figure});
       cat.body.state=launchFlight(world.flight,s.mode,{xy_m:[s.x,s.y],heading_deg:s.heading*180/Math.PI,clearance_m:45},world.ground,'soaring');
@@ -787,7 +843,11 @@ function perform(world,cat,step,dt){
     if(step.t>=step.nextLine){step.nextLine+=gap;const line=lineFor(cat,'chat',partner?.name??'');if(line)say(world,cat,line);}
   }
   if(step.t>=step.seconds){
-    if(step.clip==='chat'&&step.face)remember(cat,step.face,'cat',world.time,{meeting:true,affinity:world.config.mind.bond.chat});
+    if(step.clip==='chat'&&step.face){
+      remember(cat,step.face,'cat',world.time,{meeting:true,affinity:world.config.mind.bond.chat});
+      const other=world.cats.find(c=>c.id===step.face),told=other?gossip(world,cat,other):[];  // B7: what it knows of him
+      if(told.length)emit(world,cat,'gossiped',{to:other.id,kinds:told});
+    }
     if(step.kind==='use'){
       cat.used[step.activity]=(cat.used[step.activity]??0)+1;
       emit(world,cat,'used',{thing:step.thing,action:step.action});
@@ -836,23 +896,37 @@ function interruptible(cat){
 /** Temperament decides what a cat does about who it notices: a warm one waves, a shy one
  * backs off when crowded, a curious one comes over; a cold or busy one just looks. */
 function reflexes(world,cat){
-  const cfg=world.config.mind,m=cat.mind,t=m.temperament,now=world.time;
-  if(!interruptible(cat)||now-m.lastReflex<cfg.reflex_gap_s)return;
-  const player=m.seen.find(e=>e.kind==='player'),s=cat.body.state;
+  const cfg=world.config.mind,m=cat.mind,t=m.temperament,now=world.time,s=cat.body.state;
+  if(!interruptible(cat))return;
+  // Talking to him and he is too close: a polite step back, still turned to him.
+  const back=manners.room(world,cat);
+  if(back){react(world,cat,{kind:'go',to:back,pace:'walk',within:.25,patience:2},'make_room');return;}
+  if(now-m.lastReflex<cfg.reflex_gap_s)return;
+  // A greeting held back for a beat is still owed after it turns to go, while he is near.
+  const owed=m.owesGreeting&&world.player&&{kind:'player',id:'player',distance_m:Math.hypot(s.x-world.player.x,s.y-world.player.y)};
+  const player=m.seen.find(e=>e.kind==='player')??owed;
   if(player){
     const again=now-(m.greeted.player??-Infinity)>cfg.greet_again_s;
-    if(player.distance_m<cfg.shy_m&&t.boldness<cfg.shy_boldness){
+    // Not while it is turned to him to talk (`face`).
+    if(player.distance_m<cfg.shy_m&&t.boldness<cfg.shy_boldness&&!(m.facing?.id==='player'&&now<m.facing.until)){
       const away=Math.atan2(s.y-world.player.y,s.x-world.player.x);
       react(world,cat,{kind:'go',to:[s.x+Math.cos(away)*cfg.back_off_m,s.y+Math.sin(away)*cfg.back_off_m],pace:'walk',within:.8,patience:2},'back_off');
       bark(world,cat,'shy');return;
     }
-    if(player.distance_m<cfg.greet_m&&again){
-      m.greeted.player=now;remember(cat,'player','player',now,{meeting:true,affinity:cfg.bond.greet});
-      if(m.random()<t.warmth*.6+t.boldness*.4){react(world,cat,waveAt(world,'player'),'greet');bark(world,cat,'greet');}
+    // B6: a cat he has helped is glad to see him: it greets from further off, and waves more surely.
+    const fond=Math.max(0,m.known.player?.affinity??0);
+    if(player.distance_m<cfg.greet_m*(1+cfg.fond_reach*fond)&&again){
+      if(manners.finishing(world,cat)){m.owesGreeting=true;return;}  // busy: one more beat of what it is doing first
+      m.greeted.player=now;m.owesGreeting=false;remember(cat,'player','player',now,{meeting:true,affinity:cfg.bond.greet});
+      // Left mid-game without a word (tag.js leave): the first thing it says when they meet again.
+      // Back after a trip that took time: the game it played without him, told fondly.
+      if(m.playedOn){m.playedOn=false;const l=world.config.play.lines.played_on;react(world,cat,waveAt(world,'player'),'greet');say(world,cat,l[Math.floor(m.random()*l.length)]);return;}
+      if(m.ranOff){m.ranOff=false;const l=world.config.play.lines.ran_off;react(world,cat,waveAt(world,'player'),'greet');say(world,cat,l[Math.floor(m.random()*l.length)]);return;}
+      if(m.random()<t.warmth*.6+t.boldness*.4+fond){react(world,cat,waveAt(world,'player'),'greet');bark(world,cat,'greet');}
       return;
     }
     // Curiosity brings a cat over from further off, but only when nothing presses, and once per greeting.
-    if(player.distance_m<cfg.approach_m&&again&&cat.step?.kind==='go'&&cat.activity!=='fly'&&m.random()<t.curiosity*cfg.approach_chance){
+    if(player.distance_m<cfg.approach_m&&again&&manners.dawdling(world)&&cat.step?.kind==='go'&&cat.activity!=='fly'&&m.random()<t.curiosity*cfg.approach_chance){
       m.greeted.player=now;
       cat.plan.unshift(waveAt(world,'player'));
       react(world,cat,{kind:'go',to:'player',pace:'walk',within:cfg.greet_m*.5,patience:5},'approach');
@@ -883,6 +957,15 @@ function attention(world,cat){
   }else if(m.attend)m.attend=null;
 }
 
+/** Nearly run into: a start that cuts through whatever it is doing, unless it is down or in the air (etiquette.js).
+ * Every frame, not at the think rate: at the keyboard's 9 m/s he crosses rush_m between two thinks. */
+function startle(world,cat){
+  const s=cat.body.state,rush=!DOWN.has(s.balance?.phase)&&manners.rushed(world,cat);if(!rush)return;
+  const m=cat.mind,e=world.config.mind.etiquette;
+  m.startled=world.time;m.attend={id:'player',until:world.time+e.watch_s,told:true};emit(world,cat,'startled',{hop:rush.hop});
+  if(rush.hop)react(world,cat,{kind:'go',to:[s.x+rush.away[0]*e.hop_m,s.y+rush.away[1]*e.hop_m],pace:'run',within:.3,patience:1.5},'startle');
+}
+
 /** Four times a second or so: sense, remember, attend, react. */
 function think(world,cat){
   const m=cat.mind,was=new Set(m.seen.map(e=>e.id));
@@ -898,6 +981,11 @@ function think(world,cat){
   for(const id of was)if(!now.has(id)&&id==='player')emit(world,cat,'lost_sight',{id});
   m.affect*=Math.exp(-world.config.mind.affect_decay_per_min*world.config.mind.think_s/60);
   attention(world,cat);
+  // A wish from the story while it is out: it thinks again, when it can (influence.js).
+  if(world.influences?.[cat.id]&&interruptible(cat)&&cat.activity!=='fly'&&!(cat.told&&cat.step)&&!(cat.mind.facing?.id==='player'&&world.time<cat.mind.facing.until)){
+    const to=[...cat.plan].reverse().find(s=>s.kind==='go')?.to??cat.step.to;
+    if(unheeded(world,cat,to===undefined?null:placePoint(world,cat,to))){cat.plan=[];cat.step=null;cat.activity=null;emit(world,cat,'reconsidered',{because:reason(world,cat)});return;}
+  }
   reflexes(world,cat);
 }
 
@@ -918,15 +1006,49 @@ function facingOf(world,cat){
   return p?Math.atan2(p[1]-s.y,p[0]-s.x):s.heading??0;
 }
 
+/** A trip that passed `minutes` of village time (folk.json skip): not simulated, looked up. A game of tag is played
+ * out first (tag.js playOut). Then the clock moves on, and each cat takes one likely outcome of what it was doing,
+ * picked by weight with its own random: on foot where the outcome says, with the needs it gives. Its plan is empty,
+ * so its usual choices go on from there; nothing it does is interrupted mid-step, since nobody saw it happen. */
+export function skipAhead(world,minutes){
+  const k=world.config.skip,seconds=minutes*60;
+  tagRules.playOut(world,seconds);
+  world.hide=null;for(const cat of world.cats)cat.hiding=false;  // a game of hide-and-seek is long over too
+  world.time+=seconds;
+  for(const cat of world.cats){
+    const was=cat.activity??'none',row=k.after[was]??k.after.default;
+    let r=cat.random()*row.reduce((s,o)=>s+o.weight,0),i=0;
+    while(i<row.length-1&&(r-=row[i].weight)>0)i++;
+    const o=row[i],s=cat.body.state;
+    const at=o.where==='stay'?(cat.body.mode==='walk'?[s.x,s.y]:cat.places.home):cat.places[o.where]??cat.places.home;
+    stageOnFoot(world,cat,{x:at[0],y:at[1],z:s.z,heading:s.heading??0});
+    cat.tuckered=null;cat.mind.nextThink=world.time;
+    for(const n of NEEDS)cat.needs[n]=clamp(o.needs?.[n]??k.settle[n]);
+    emit(world,cat,'skipped',{minutes,was,outcome:i,where:o.where});
+  }
+}
+
+/** He walked off mid-talk: it stands and watches him go for watch_s, and a warm one waves. No following, no
+ * grudge (etiquette.js; called by story/courier.js). */
+export function seeOff(world,cat){
+  if(cat.controller!=='auto'||!world.player)return;
+  const e=world.config.mind.etiquette,until=world.time+e.watch_s,wave=manners.waves(world,cat)&&cat.body.mode==='walk';
+  cat.mind.facing={id:'player',until};cat.mind.attend={id:'player',until,told:true};
+  if(cat.body.mode==='walk')react(world,cat,wave?{...waveAt(world,'player'),seconds:e.watch_s}:{kind:'do',clip:'idle',seconds:e.watch_s,effects:{},face:'player'},wave?'see_off':'watch');
+  emit(world,cat,'seen_off',{wave});
+}
+
 /** Advance every cat by dt seconds. `focus` is the camera's [x, y], for the far-walk shortcut. */
 export function stepFolk(world,dt,focus=null){
   if(!(dt>0))return;
   dt=Math.min(dt,.1);world.time+=dt;world.focus=focus;
   tagRules.stepTag(world,dt);
+  hideRules.stepHide(world,dt);
   const decay=world.config.needs;
   for(const cat of world.cats){
     for(const k of NEEDS)cat.needs[k]=clamp(cat.needs[k]-decay[k].decay_per_min*dt/60*(.5+.5*(cat.traits[k]??1)));
     settle(world,cat);
+    if(world.player)startle(world,cat);
     if(world.time>=cat.mind.nextThink)think(world,cat);
     if(cat.deciding&&world.time>=cat.deciding.until){cat.deciding=null;emit(world,cat,'decider_failed',{error:'timed out'});decideByBrain(world,cat);}
     if(!cat.step&&!cat.plan.length&&cat.controller==='auto'&&!cat.deciding)decide(world,cat);

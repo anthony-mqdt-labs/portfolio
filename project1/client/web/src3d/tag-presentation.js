@@ -11,7 +11,12 @@
  * height}. World frame (x east, y north, z up).
  *
  * sound(kind, at, detail) voices it: kind is 'coming' | 'start' | 'joining' | 'join' | 'tag' (detail {move, tagger,
- * tagged, player: the player took part, violent}) | 'you_it' | 'them_it' | 'taunt' | 'quit' | 'end'; `at` {x, y, z}. */
+ * tagged, player: the player took part, violent}) | 'you_it' | 'them_it' | 'taunt' | 'quit' | 'end', and on leaving
+ * 'time_out' | 'handed' | 'bye' | 'far' | 'waved_off'; `at` {x, y, z}.
+ *
+ * left(result, player) shows him leaving (tag.js leave's result, with the cat's name and where it is, `at`), by how it
+ * went: a banner when a cat was in it with him (stopped short, handed it, said bye), a toast when nobody was close,
+ * a cat was only on its way, or he travelled off. A game he has left is not shown at all (main.js tagView). */
 import * as T from '../vendor/three.module.min.js';
 
 export const TAG_COLORS={it:'#ffb35c',free:'#9fe6ff',tired:'#c9c2e8',dust:'#cdb48a'};
@@ -113,7 +118,7 @@ export function createTagPresentation({scene,parent,camera=null,sound=()=>{}}){
         ui?.banner(`${name(entry.cat)} is all tuckered out!`,`flops down for a nap${view?.cats.length?` · ${view.cats.length} still playing`:''}`,TAG_COLORS.tired,'tired');
         sound('quit',at(entry.cat));break;
       case 'end':
-        ui?.banner('Game over',`${entry.tags} tag${entry.tags===1?'':'s'}${WHY[entry.why]?` · ${WHY[entry.why]}`:''}`,TAG_COLORS.free);
+        if(entry.why!=='called away')ui?.banner('Game over',`${entry.tags} tag${entry.tags===1?'':'s'}${WHY[entry.why]?` · ${WHY[entry.why]}`:''}`,TAG_COLORS.free);
         ui?.flash(TAG_COLORS.free);sound('end',player);break;
     }
   }
@@ -182,7 +187,19 @@ export function createTagPresentation({scene,parent,camera=null,sound=()=>{}}){
       }
     }
   }
-  return {update,get active(){return active;},marker,
+  /** He left the game (tag.js leave): said by how it went. */
+  function left(r,player){
+    const name=r.name??'The cat',on=r.playing?`${r.playing} still playing`:r.seekName?`${name} goes to find ${r.seekName}`:`${name} sits down`,at=r.at??player;
+    if(r.situation==='chased'){ui?.banner('Time out!',`${name} stops short · ${on}`,TAG_COLORS.tired);ui?.flash(TAG_COLORS.tired);sound('time_out',at);}
+    else if(r.situation==='it'){ui?.banner(`You hand it to ${name}`,r.playing?on:'',TAG_COLORS.it);ui?.flash(TAG_COLORS.it);sound('handed',at);}
+    else if(r.situation==='near'){ui?.banner('You left the game',`${name} waves bye · ${on}`,TAG_COLORS.free);sound('bye',at);}
+    else if(r.situation==='far'){ui?.toast('You left the game');sound('far',at);}
+    else if(r.situation==='coming'){ui?.toast(`You waved ${name} off`);sound('waved_off',at);}
+    else ui?.toast('You left the game of tag');
+  }
+  /** The story called him out of the game (shared/npc/claims.js): one quiet word. */
+  function called(){ui?.toast('Tag can wait');}
+  return {update,left,called,get active(){return active;},marker,
     /** The strongest dust puff now, {x, y, z, w} in the world frame, for the grass to be pressed aside by; or null. */
     gust:()=>puff,
     dispose(){scene.remove(marker);for(const b of bursts)scene.remove(b.mesh);ui?.dispose();}};

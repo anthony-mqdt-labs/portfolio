@@ -121,7 +121,7 @@ export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,hab
       voice.level.gain.setTargetAtTime(g?Math.min(v.cap,g.w*v.gain):0,t,g?.06:.18);
     }
   }
-  let nextFrog=0,nextDuck=0,stroke=0,lastState=null,under=0;
+  let frozen=false,nextFrog=0,nextDuck=0,stroke=0,lastState=null,under=0;
   return {
     /** `listener` in world metres {x, y, z}; `swimmer` the player's state on foot or swimming; `depth` the eye's
      * depth under the surface (0 when above). */
@@ -144,9 +144,9 @@ export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,hab
       const dragonLevel=near&&nd<DRAGON_M&&depth<=0?.03*(1-nd/DRAGON_M):0;
       if(near)at(dragon.panner,near.shore_m[0]+Math.sin(t*.7)*3,near.shore_m[1]+Math.cos(t*.5)*2,near.shore_m[2]+1,t);
       dragon.level.gain.setTargetAtTime(dragonLevel,t,.3);dragonDepth.gain.setTargetAtTime(dragonLevel*.8,t,.3);
-      if(near&&nd<FROG_M&&t>=nextFrog){nextFrog=t+2+Math.random()*5;const r=near.frog_roosts_m?.[Math.floor(Math.random()*(near.frog_roosts_m.length||1))];if(r)croak(...r);}
+      if(!frozen&&near&&nd<FROG_M&&t>=nextFrog){nextFrog=t+2+Math.random()*5;const r=near.frog_roosts_m?.[Math.floor(Math.random()*(near.frog_roosts_m.length||1))];if(r)croak(...r);}
       let raft=null,rd=Infinity;for(const r of rafts){const d=Math.hypot(r.centre_m[0]-x,r.centre_m[1]-y);if(d<rd){rd=d;raft=r;}}
-      if(raft&&rd<DUCK_M&&t>=nextDuck){nextDuck=t+3+Math.random()*6;quack(raft.centre_m[0]+(Math.random()-.5)*12,raft.centre_m[1]+(Math.random()-.5)*12,raft.centre_m[2]);}
+      if(!frozen&&raft&&rd<DUCK_M&&t>=nextDuck){nextDuck=t+3+Math.random()*6;quack(raft.centre_m[0]+(Math.random()-.5)*12,raft.centre_m[1]+(Math.random()-.5)*12,raft.centre_m[2]);}
       // The swimmer.
       const s=swimmer,was=lastState;lastState=s?{mode:s.mode,under:!!s.under,vz:s.vz??0}:null;
       if(!s)return;
@@ -164,6 +164,8 @@ export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,hab
       }else stroke=0;
       under=depth;
     },
+    /** The winter world: the falls, the lake's lap and the shore's summer life fall silent; the river runs on. */
+    setFrozen(on){if(on===frozen)return;frozen=on;for(const v of [falls,lap,dragon])if(v)on?v.panner.disconnect():v.panner.connect(bus);},
     get depth(){return under;},
   };
 }

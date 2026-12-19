@@ -82,9 +82,9 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
   const config=await fetchData('shared/npc/folk.json');
   const models=await fetchData(config.models);
   const bytes=await Promise.all(models.models.map(m=>fetchData(`shared/geometry/${m.cinematic?.asset??m.asset}`,false)));
-  const events=[];
+  const events=[],hear={on:null};  // hear.on: one listener, set by api.listen (main.js)
   const world=createFolkWorld({config,worldmap,placement,flight:flightConfig,walk:walkConfig,height,ground,hitTest,gondola,balance,
-    onEvent:e=>{events.push(e);if(events.length>256)events.shift();}});
+    onEvent:e=>{events.push(e);if(events.length>256)events.shift();hear.on?.(e);}});
   const cats=createFolk(world,models,{seed:Math.floor(Math.random()*1e9),aloft:true});
   const byModel=Object.fromEntries(models.models.map(m=>[m.id,m]));
   const group=new T.Group();group.name='cat_folk';scene.add(group);
@@ -104,6 +104,13 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
 .folk-label.game::after{content:'';position:absolute;left:50%;bottom:-9px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fff}
 .folk-label.game.pinned::after{display:none}
 .folk-label.game.tired{animation:none;font-size:16px;border-color:#efeaff}
+/* Someone talking to the player: the words are the point, so they are large, upright and on paper. */
+.folk-label.talk{font:700 13px/1.3 "Avenir Next","Gill Sans",system-ui,sans-serif;color:#26291f;background:#f4f1e4;border:1.5px solid #26291f;
+  border-radius:14px;padding:9px 15px 11px;max-width:min(380px,80vw);width:max-content;text-align:left;box-shadow:0 5px 18px #0005;animation:none;z-index:8}
+.folk-label.talk .arrow:empty{display:none}
+.folk-label.talk .said{font:500 18px/1.35 "Avenir Next","Gill Sans",system-ui,sans-serif;color:#26291f;margin-top:1px}
+.folk-label.talk::after{content:'';position:absolute;left:50%;bottom:-9px;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:#f4f1e4}
+.folk-label.talk.pinned::after{display:none}
 @keyframes folk-tag-pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.18)}}
 .folk-label .arrow{font-size:18px;margin-right:6px;vertical-align:-2px}`;
     document.head.appendChild(style);
@@ -209,13 +216,16 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
       // The cat playing tag (or on its way to) is always labelled, held at the screen's edge with an arrow when it is
       // out of view, and says who is it: the other player must never be lost.
       // In a game: who is it, who is running, who is on the way; and a cat that has just tuckered out.
-      const session=world.tag,inGame=session?.cats.includes(cat.id);
+      // A game he has left (tag.js leave) is the cats' own: no loud labels for it.
+      const session=world.tag?.out?null:world.tag,inGame=session?.cats.includes(cat.id);
       const itNow=session?.it;  // flips when the move has played out (the rules' it)
       const tag=inGame?(itNow===cat.id?'it':'running'):cat.activity==='chase'&&cat.step?.to==='player'?'coming':
         cat.tuckered&&world.time<cat.tuckered.until&&cat.activity==='rest'?'tired':null;
       // Only the one to watch is held at the screen's edge: the cat that is it, or the nearest one when he is.
-      const watch=tag==='it'||tag==='coming'&&!session||tag==='running'&&itNow==='player'&&nearestRunner(session)===cat.id;
-      if(visibleFlight&&(tag||distance<LABEL_M||cat.said&&distance<LABEL_M*2)){
+      const talking=api.speaker===cat.id&&!!cat.said;
+      const watch=talking||tag==='it'||tag==='coming'&&!session||tag==='running'&&itNow==='player'&&nearestRunner(session)===cat.id;
+      // Hiding (hide.js): no label to give it away through the tree, unless it is saying something.
+      if(visibleFlight&&!(cat.hiding&&!cat.said)&&(tag||distance<LABEL_M||cat.said&&distance<LABEL_M*2)){
         // The anchor over the head is eased in the world (a running cat's stride and bob smoothed away), then projected
         // exactly, so a turning camera never leaves the label behind its cat.
         const top=label.top??=p.object.position.clone();
@@ -229,15 +239,15 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
           v.x/=k;v.y/=k;el.hidden=false;
         }else el.hidden=v.z>1;
         const hot=tag==='it'||tag==='coming',colour=hot?'#ffb35c':tag==='tired'?'#c9c2e8':'#9fe6ff';
-        el.classList.toggle('game',!!tag);el.classList.toggle('pinned',pinned);el.classList.toggle('tired',tag==='tired');
-        el.style.background=tag?colour:'';el.style.setProperty('--tag-glow',hot?'#ff8a1f99':tag==='tired'?'#8a7fd066':'#3fc7ff99');
+        el.classList.toggle('talk',talking);el.classList.toggle('game',!!tag&&!talking);el.classList.toggle('pinned',pinned);el.classList.toggle('tired',tag==='tired');
+        el.style.background=tag&&!talking?colour:'';el.style.setProperty('--tag-glow',hot?'#ff8a1f99':tag==='tired'?'#8a7fd066':'#3fc7ff99');
         label.arrow.textContent=pinned?(Math.abs(v.x)/.9>Math.abs(v.y)/.86?(v.x>0?'▶':'◀'):(v.y>0?'▲':'▼')):'';
         const metres=Math.round(Math.hypot(s.x-(world.player?.x??s.x),s.y-(world.player?.y??s.y)));
         const doing=tag==='it'?(world.time<(session.count?.until??0)?'it! counting…':'it! run'):tag==='coming'?(session?'coming to join':'coming to play tag'):
           tag==='tired'?(cat.step?.clip==='sit'?'tuckered out · puff… puff…':'tuckered out · zzz'):itNow==='player'?'tag them':'running';
-        const name=tag?`${cat.name} · ${doing}${tag==='tired'?'':` · ${metres} m`}`:`${cat.name}${cat.activity&&!cat.said?` · ${cat.activity}`:''}`;
+        const name=talking?cat.name:tag?`${cat.name} · ${doing}${tag==='tired'?'':` · ${metres} m`}`:`${cat.name}${cat.activity&&!cat.said&&world.config.activities[cat.activity]?` · ${cat.activity}`:''}`;
         if(label.name.textContent!==name)label.name.textContent=name;
-        const said=cat.said?`“${cat.said.text}”`:'';if(label.said.textContent!==said)label.said.textContent=said;
+        const said=cat.said?talking?cat.said.text:`“${cat.said.text}”`:'';if(label.said.textContent!==said)label.said.textContent=said;
         label.said.hidden=!said;
         const w=canvas.parentElement.clientWidth,h=canvas.parentElement.clientHeight;
         label.sx=(v.x*.5+.5)*w;label.sy=(-v.y*.5+.5)*h;
@@ -268,7 +278,7 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
   }
 
   const find=id=>{const cat=cats.find(c=>c.id===id);if(!cat)throw new Error(`No cat ${id}; try ${cats.map(c=>c.id).join(', ')}`);return cat;};
-  const api={world,cats,events,verbs:VERBS,get moveInfo(){return moveInfo;},tag:tagRules,tumbleMode:new URLSearchParams(globalThis.location?.search??'').get('tumble')==='s0'?'s0':'s1',
+  const api={world,cats,events,verbs:VERBS,listen(f){hear.on=f;},get moveInfo(){return moveInfo;},tag:tagRules,tumbleMode:new URLSearchParams(globalThis.location?.search??'').get('tumble')==='s0'?'s0':'s1',
     list:()=>cats.map(c=>({id:c.id,name:c.name,doing:c.activity,mode:c.body.mode,controller:c.controller})),
     observe:id=>observe(world,find(id)),command:(id,cmd)=>command(world,find(id),cmd),
     setController:(id,controller)=>setController(world,find(id),controller),suggest:id=>suggest(world,find(id)),
@@ -277,6 +287,8 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
     /** Interactive items, the game's side: place one, change its state, listen with world.onThingChanged. */
     addThing:thing=>addThing(world,thing),setThing:(id,patch)=>setThing(world,id,patch,'player'),
     say:text=>playerSay(world,text),see,drive:null,
+    /** The cat in conversation with the player (neighbours.js), whose words get the speech bubble. */
+    speaker:null,
     /** Move the camera to look at a cat (debug and screenshots). */
     focus(id){const p=puppets.get(id).object.position;camera.position.set(p.x+4,p.y+2.2,p.z+4);camera.lookAt(p.x,p.y+.8,p.z);return p.toArray();}};
   return {group,update,api,dispose(){for(const p of puppets.values())p.dispose();for(const r of rigs)r.dispose();guideRig?.dispose();for(const l of labels.values())l.el.remove();scene.remove(group);}};

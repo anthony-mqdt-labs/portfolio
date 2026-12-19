@@ -1,0 +1,22 @@
+{
+ "version": 1,
+ "about": "The courier intro (S2): hollis has three parcels for three neighbours, in any order, any time or never. A spot is where the cat stands to hand over or receive, checked as ground that holds two cats. walk_m and walk_s are the route from hollis's spot over the real terrain, water and collision at the player's walking pace, measured 2026-12-07; shared/tests/intro.test.mjs measures them again. ume's leg is under the two minutes the plan asked for: she lives that close. All four spots are south of the lake; the opening at the tree village is across the water, with no dry way round.",
+ "giver": {"cat": "hollis", "spot_xy_m": [-476.5, -312.5], "where": "outside his home"},
+ "very_late_s": 1200,
+ "influences": {"about": "What the story wishes of its cats, put to their own minds (shared/npc/influence.js): hollis near his door while he has parcels to hand out, each neighbour at their spot while theirs is on its way. pull is added to the score of what they would do within within_m of it. because: the reason each has for wanting to, by the need it feels most. Thoughts, never spoken.",
+  "within_m": 60, "pull": 0.8,
+  "because": {
+   "hollis": {"default": "Those three parcels have sat in the hall long enough. Somebody is bound to come by.", "energy": "The knees want the chair today, not the river.", "social": "If I stay put, somebody always stops."},
+   "tobu": {"default": "They bite best just here.", "energy": "This side of the bank is dry. A good place to sit.", "social": "Whoever comes along the river comes past me."},
+   "juno": {"default": "The tension line on this blimp will not check itself.", "fun": "One more quarter turn and the trim is perfect.", "energy": "Easier to watch the gauge than climb the ridge."},
+   "ume": {"default": "The thyme wants cutting before the cold.", "energy": "A slow day with the herbs will do me good.", "social": "Everyone who has news comes through the garden."}}},
+ "parcels": [
+  {"item": "parcel_tobu", "to": "tobu", "spot_xy_m": [-1302, -70.25], "where": "the river bank where he fishes", "walk_m": 909, "walk_s": 260},
+  {"item": "parcel_juno", "to": "juno", "spot_xy_m": [-1019, -354], "where": "the mooring mast of the generator blimp nearest her home", "walk_m": 551, "walk_s": 157},
+  {"item": "parcel_ume", "to": "ume", "spot_xy_m": [-278.5, -610.5], "where": "her herb beds", "walk_m": 371, "walk_s": 106}
+ ],
+ "festival": {"news_from": "ume", "place": "shared/play/festival.json"},
+ "lead": {"by": "pip", "from": "tree-village", "where": "west along the north shore, across the river below tobu's bank, then east over the meadows", "walk_m": 1702, "swim_m": 100,
+  "path_xy_m": [[-660, 480], [-828, 380], [-872, 380], [-1036, 324], [-1128, 272], [-1248, 172], [-1300, 118], [-1238, 33], [-968, -144], [-796, -208], [-500, -288], [-476.5, -312.5]],
+  "swim_legs": [7]}
+}

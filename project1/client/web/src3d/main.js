@@ -50,6 +50,10 @@ import { createNavigation } from './navigation.js';
 import {createSalvageLayer} from './salvage.js';
 import { createCharacter } from './character.js';
 import { createFolkLayer } from './folk.js';
+import { createNeighbours } from './neighbours.js';
+import { createToyEffects } from './toy-effects.js';
+import { createRunLog, watchPage } from './run-log.js';
+import { createTalkScene } from './talk-scene.js';
 import { createTagPresentation } from './tag-presentation.js';
 import { act, place } from './tag-moves.js';
 import { createOrganoid } from './organoid-material.js';
@@ -75,8 +79,17 @@ import { createFreerideRig } from './freeride-rig.js';
 import { createWalkHeight, walkSpawn } from '../../../shared/activities/walk.js';
 import { createWaterContacts, pawSource, meshSource } from './water-contact.js';
 import { createWaterRipples } from './water-ripples.js';
-import { setController, stageFlightGuide, command } from '../../../shared/npc/folk.js';
+import { setController, stageFlightGuide, stageOnFoot, command, skipAhead } from '../../../shared/npc/folk.js';
+import { wagonDiscs } from '../../../shared/play/contact.js';
+import { metGiver } from '../../../shared/story/director.js';
+import { savedPlace } from '../../../shared/story/save.js';
+import { KEY as SAVE_KEY } from './save.js';
 import {createLoadingScreen,warmScene,finishGpu,nextPaint} from './loading.js';
+import {buildFrozenFalls} from './frozen-falls.js';
+import {createWinter,loadWinter,markSnowCaps,winterLight,GROUND_BOUNCE} from './winter.js';
+import {buildIce} from './ice.js';
+import {createSkates} from './skates.js';
+import {buildFestival} from './festival-decor.js';
 import {createFogSim} from './fog-sim.js';
 import {planRopeLights,buildRopeLights} from './rope-lights.js';
 import {nextHour} from './journey-hours.js';
@@ -92,6 +105,8 @@ async function fetchData(path, json = true) {
 }
 
 export async function main() {
+  // The runtime log, kept in this browser (run-log.js): a week of structured events, exported from the save panel.
+  const runLog=createRunLog();watchPage(runLog);
   const loading=createLoadingScreen();
   // Let the journal paint before any synchronous geometry/renderer work.
   await nextPaint();await nextPaint();
@@ -140,7 +155,7 @@ export async function main() {
     renderTargetLabel.textContent=renderTargetLabel.value;
     camera.aspect = width / Math.max(1, height);
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(pixelRatio*qualityScale);
+    renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
   }
   window.addEventListener('resize', resize); resize();
@@ -376,9 +391,12 @@ export async function main() {
   const flightRig=createFlightRig(assets,flightConfig),rig=flightRig.group;
   scene.add(rig);
   const rideRig=new T.Group();rideRig.name='player_ride';rideRig.rotation.order='YXZ';rideRig.visible=false;
-  const rideMeshes=Object.fromEntries(Object.entries(rideConfig.modes).map(([name,m])=>{const merged=mergePrimitives(assets[m.asset].primitives,'opaque');const mesh=new T.Mesh(merged.geometry,merged.material);mesh.castShadow=true;mesh.visible=false;rideRig.add(mesh);return [name,mesh];}));
+  // Ronin's wagon (shared/play/wagon.json) rides by the ride rules as mode 'wagon'. It has no model file: the wagon drawn
+  // behind him (wagon-model.js, neighbours.js) goes with him into the ride, so its ride mesh is empty.
+  const wagonRules=await fetchData('shared/play/wagon.json');rideConfig.modes.wagon=wagonRules.mode;
+  const rideMeshes=Object.fromEntries(Object.entries(rideConfig.modes).map(([name,m])=>{if(m.asset==='procedural'){const g=new T.Group();g.visible=false;rideRig.add(g);return [name,g];}const merged=mergePrimitives(assets[m.asset].primitives,'opaque');const mesh=new T.Mesh(merged.geometry,merged.material);mesh.castShadow=true;mesh.visible=false;if(m.length_scale){merged.geometry.computeBoundingBox();const size=merged.geometry.boundingBox.getSize(new T.Vector3());mesh.scale[size.x>size.z?'x':'z']=m.length_scale;}rideRig.add(mesh);return [name,mesh];}));
   scene.add(rideRig);
-  const rideHeight=createRideHeight((x,y)=>ground.height(x,y)??0,trail);
+  const rideHeight=createRideHeight((x,y)=>ground.height(x,y)??0,trail,(x,y)=>walkHeight.iceAt(x,y));
   const stairData=await fetchData('shared/geometry/arboreal/village_stairs.json');checkVersion(stairData,1,'village stairs');
   const hitTest=buildWorldCollision(placement,assets,treePlan,branchData,stairData,freerideConfig);
   const character=createCharacter(assets[characterConfig.asset],characterConfig);scene.add(character.object);
@@ -388,7 +406,13 @@ export async function main() {
   const paraSignals=createParaSignals({height:(x,y)=>walkHeight.floorHeight(x,y),hitTest,gondola:gondolaLine,clock:()=>folk?.api.world.time??0});
   const paraPass=createParaPass(renderer,camera);
   const paraStreaks=createParaStreaks();scene.add(paraStreaks.mesh);
-  const walkHeight=createWalkHeight(worldmap,(x,y)=>{const z=ground.height(x,y),deck=deckFloor(gondolaLine,x,y);return deck===null||!Number.isFinite(z)?z:Math.max(z,deck);});
+  // The frozen lake (skate.json): the winter switch below turns `ice.on`, and the walk rules take its surface as floor.
+  const skateRules=await fetchData('shared/activities/skate.json');checkVersion(skateRules,1,'skating rules');
+  const ice={on:false,bodies:skateRules.frozen_bodies};
+  const festivalRules=await fetchData('shared/play/festival.json');checkVersion(festivalRules,1,'festival');
+  // Skis and short skis feel the winter's snow everywhere (ride.js); the world's own surfaceAt keeps its trails.
+  const rideSurfaceAt=createSurfaceSampler(rideConfig,snowAt,trail,()=>ice.on);
+  const walkHeight=createWalkHeight(worldmap,(x,y)=>{const z=ground.height(x,y),deck=deckFloor(gondolaLine,x,y);return deck===null||!Number.isFinite(z)?z:Math.max(z,deck);},ice);
   // Match the existing presentation lift of the rendered tread. Its authored
   // profile remains the shared physical floor; this offset only clears pixels.
   const characterHeight=(x,y)=>{const z=walkHeight.floorHeight(x,y),t=walkHeight.trailAt(x,y);return z===null?null:t?.beyond===0?Math.max(z,t.z+TRAIL_SURFACE_LIFT):z;};
@@ -407,7 +431,9 @@ export async function main() {
     if(coverAmount(grassCover,x,y)>=.5)return 'grass';
     return forestSoil.sample(x,y)>.48?'litter':'bare';
   };
-  const balanceSurface=(x,y)=>({snow:'snow',trail:'grass',grass:'grass',litter:'grass'})[groundSurface(x,y)]??'granite';
+  // In the winter world open ground is snow underfoot (the human, 2026-12-06). Trails are trodden and keep their footing:
+  // on loose snow the marked trail past the falls threw the walker off it (dev puppet, t6_cascade-east). Ice is the walk rules' own.
+  const balanceSurface=(x,y)=>ice.on&&surfaceAt(x,y)!=='trail'?'snow':({snow:'snow',trail:'grass',grass:'grass',litter:'grass'})[groundSurface(x,y)]??'granite';
   // Freeride traction (shared/activities/freeride.js) reads the same ground, plus 'waterside':
   // soft banks within 6 m of a river or lake, sampled once per 2 m cell.
   const watersideCells=new Map();
@@ -439,7 +465,9 @@ export async function main() {
   }):null;
   // The cat playing tag with him, for the camera's two-shot: set once the folk are up (below).
   let tagPartner=()=>null;
-  const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{tagPartner:()=>tagPartner(),freeride:{config:freerideConfig,rig:freerideRig,world:{height:rideHeight,traction:freeTraction,grind,hitTest,balance:balanceConfig,flight:flightConfig}},cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>document.getElementById('haptics').checked});
+  // The neighbours (neighbours.js), set once the rest of play is up: what E does beside a cat or a parcel.
+  let neighbours=null,talkScene=null,toyEffects=null,folkUp=null;
+  const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt:rideSurfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{tagPartner:()=>tagPartner(),wagon:wagonRules,solids:s=>playerSolids(s),onRideCrash:e=>neighbours?.courier.spill(e.at,e.v),claimInteract:()=>neighbours?.press()??false,freeride:{config:freerideConfig,rig:freerideRig,world:{height:rideHeight,traction:freeTraction,grind,hitTest,balance:balanceConfig,flight:flightConfig}},cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},skate:skateRules.skate,skateRig:createSkates(character),firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>document.getElementById('haptics').checked});
   const yardPlayer=()=>{
     const s=navigation.state;
     return navigation.mode==='walk'&&(!s?.mode||s.mode==='ground')?s:null;
@@ -463,17 +491,25 @@ export async function main() {
   // breeze slows them again, because both come from the shared field through
   // `sampleEnvironment`.
   const generators=buildGenerators({placement,assets,placements,config:generatorsConfig,air:(x,y,z)=>navigation.sampleEnvironment(x,y,z)});
+  /** What he cannot walk through that moves: cats on foot beside him (but for a tag being acted out), and his wagon parked. */
+  function playerSolids(s){
+    const out=[],w=neighbours?.courier.wagon;if(!folkUp)return out;
+    if(!folkUp.api.world.tag?.move)for(const c of folkUp.api.world.cats){const b=c.body.state;if(c.body.mode==='walk'&&Math.abs(b.x-s.x)<2&&Math.abs(b.y-s.y)<2&&Math.abs(b.z-s.z)<1.2)out.push({x:b.x,y:b.y,r:.28});}
+    if(w&&!w.towing)out.push(...wagonDiscs(w));
+    return out;
+  }
   const folk=await createFolkLayer({fetchData,worldmap,placement,flightConfig,walkConfig:characterConfig.walk,height:walkHeight,ground:(x,y)=>ground.height(x,y),hitTest,gondola:gondolaLine,balance:{config:balanceConfig,surfaceAt:balanceSurface},assets,scene,camera,canvas});
   // The game of tag (shared/npc/tag.js): the session and its cats, the cats on their way, and who the camera watches
   // (the cat that is it, else the nearest one); null when there is no game and none coming.
   const tagView=()=>{
-    const w=folk.api.world,t=w.tag,p=navigation.state;if(!p)return null;
+    // A game he has left (tag.js leave) goes on as the cats' own, unshown.
+    const w=folk.api.world,t=w.tag?.out?null:w.tag,p=navigation.state;if(!p)return null;
     // Where it is drawn: in a tag move, where the move has it (up on someone's head, rolling on).
     const view=c=>{const m=t?.move&&act(t.move,c.id,folk.api.moveInfo,walkHeight),s=c.body.state;
       return {id:c.id,name:c.name,x:m?m.x:s.x,y:m?m.y:s.y,z:m?m.z:s.z,height:c.height_m??1.4};};
     const near=list=>list.slice().sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y));
     const coming=near(w.cats.filter(c=>c.body.mode==='walk'&&c.activity==='chase'&&c.step?.kind==='go'&&c.step.to==='player').map(view));
-    const ended=w.tagLast&&w.time-w.tagLast.ended<1?w.tagLast:null;
+    const ended=w.tagLast&&!w.tagLast.out&&w.time-w.tagLast.ended<1?w.tagLast:null;
     if(!t)return coming.length||ended?{session:null,ended,it:null,cats:[],coming,partner:coming[0]??null,left:null,tags:0,count:null}:null;
     const cats=t.cats.map(id=>view(w.cats.find(c=>c.id===id)));
     // Who is it changes when the move has played out, as the rules flip it (the user's call, 2026-12-05).
@@ -484,6 +520,7 @@ export async function main() {
   // village, and every frame its sight tests ran a ray kilometres long through every trunk and dwelling there.
   const TAG_SHOT_M=60;
   tagPartner=()=>{const c=tagView()?.partner,s=navigation.state;return c&&s&&Math.hypot(c.x-s.x,c.y-s.y)<=TAG_SHOT_M?c:null;};
+  folkUp=folk;
   // Cabins run on the folk world's clock, so the cats ride in the cabins drawn.
   const gondola=createGondolaLayer({line:gondolaLine,scene,navigation,clock:()=>folk.api.world.time,panel:document.getElementById('gondola-panel')});
   const [organoidConfig,organoidMaterial,organoidMesh,organoidLow,organoidHigh,organoidCues,organoidVoice]=await Promise.all([
@@ -547,16 +584,19 @@ export async function main() {
     anchors:{'tumble-hill':tumbleHill.fall_line_xy_m,gondola:gondolaLine.stations.map(s=>s.xy_m)}});
   const visitors=createVisitorWatch({ecology,character,navigation,camera,focusEl:document.getElementById('focus'),coverAt:forestFloor.coverAt,coverEl:document.getElementById('cover')});
   character.onCue=name=>{soundscape.cue(name);if(['swish','swish_heavy','spin','impact'].includes(name)&&navigation.mode==='walk'){
-    const s=navigation.state,from=[s.x,s.y],heading=s.heading??0;play.swing(from,heading);
+    const s=navigation.state,from=[s.x,s.y],heading=s.heading??0,hits=play.swing(from,heading);let plant=false;
     // Grass, fern and petal clippings along the blade's arc: decoration only, the plants are untouched.
     if(name!=='impact'){const ahead=[s.x+Math.cos(heading),s.y+Math.sin(heading)];
-      play.clippings(from,heading,{grass:coverAmount(grassCover,...ahead),fern:forestFloor.coverAt(ahead[0],ahead[1],s.z)},name!=='swish');}}};
+      plant=play.clippings(from,heading,{grass:coverAmount(grassCover,...ahead),fern:forestFloor.coverAt(ahead[0],ahead[1],s.z)},name!=='swish')>0;}
+    neighbours?.whacked({kinds:hits.map(id=>play.props.find(p=>p.live.id===id)?.live.kind),plant});}};
   const foleyEvents=createFoleyEvents(name=>soundscape.cue(name));
   // Tag, voiced: the cat's own call (the accepted Meow Cat #2 recording, varied per moment), his breath, and a soft signal.
   // The spotlight's second opening, to the cat playing tag.
   let tagSight=null;const tagSightAt=new T.Vector3();
   // Tag voices: every one is the accepted Meow Cat #2 recording, sliced, bent and warbled (audio.js meow), and Ronin's
   // own effort cues. The scuffles are played for comedy. Not yet reviewed by ear: docs/design/CHARACTER-AUDIO.md.
+  // Etiquette (shared/npc/etiquette.js): run straight at a cat and it gives the startled call as it hops back.
+  folk.api.listen(e=>{if(e.event==='tag_left'&&e.how==='called')tagShow.called();if(e.event==='startled'){const c=folk.api.world.cats.find(c=>c.id===e.cat);if(c)soundscape.meow(c.body.state,e.hop?true:{rate:1.15,length:.25,gain:.5});}});
   const tagShow=createTagPresentation({scene,camera,parent:canvas.parentElement,sound(kind,at,detail){
     const m=(o)=>soundscape.meow(at,o),chirp=(o={})=>m({offset:0,length:.18,rate:1.45,gain:.55,...o});
     if(kind==='coming')m({rate:1.04,gain:.6});
@@ -568,6 +608,12 @@ export async function main() {
     else if(kind==='them_it'){soundscape.cue('tag_free');}
     else if(kind==='quit')m({rate:.78,gain:.5,bend:[.82,.74,.6]});  // a long, deflating sigh
     else if(kind==='end')m({rate:.9,gain:.6});
+    // Leaving the game, by how it went (tag.js leave).
+    else if(kind==='time_out')m({rate:.86,gain:.6,bend:[1.05,.78]});  // a huff as it stops short
+    else if(kind==='handed'){soundscape.cue('tag_free');chirp({delay:.2});}
+    else if(kind==='bye'){chirp({rate:1.3});chirp({delay:.18,rate:1.55,gain:.4});}
+    else if(kind==='far')m({rate:1.05,gain:.45});  // a call from where it is, faint with distance
+    else if(kind==='waved_off')m({rate:.8,gain:.5,bend:[.92,.72]});
     else if(kind==='tag'){
       const {move,player,victim}=detail,ronin=detail.tagged==='player';
       if(move==='tap'){chirp({rate:1.3,length:.28});if(ronin)soundscape.cue('grunt1');}
@@ -586,12 +632,39 @@ export async function main() {
       }
     }
   }});
+  // Leaving tag (tag.js leave: N, the D-pad's down, or fast travel): the rules say who minds and how; the presentation
+  // says it to him, and Ronin waves, or throws a paw up at the one chasing him (the insect shoo's raise, held).
+  let leaveGesture=null,padLeave=false,padToy=false;
+  function leaveTag(how){
+    const w=folk.api.world,left=folk.api.tag.leave(w,how);if(!left)return false;
+    const c=w.cats.find(c=>c.id===left.cat),s=navigation.state;
+    tagShow.left({...left,name:c?.name,seekName:w.cats.find(o=>o.id===left.seek)?.name,at:c&&{x:c.body.state.x,y:c.body.state.y,z:c.body.state.z}},s);
+    if(how==='quit'){
+      const halt=['chased','it'].includes(left.situation);leaveGesture={kind:halt?'up':'wave',t:0};
+      if(halt&&s){s.vx=0;s.vy=0;s.speed=0;}
+    }
+    return true;
+  }
+  const canLeave=()=>navigation.mode==='walk'&&!navigation.suspended&&!talkScene?.cinematic;
+  window.addEventListener('keydown',e=>{if(e.code==='KeyN'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&canLeave())leaveTag('quit');});
+  function stepLeave(dt){
+    const pads=navigator.getGamepads?.()??[],down=[...pads].some(p=>p?.connected&&p.buttons[13]?.pressed),toy=[...pads].some(p=>p?.connected&&p.buttons[14]?.pressed);
+    if(down&&!padLeave&&canLeave())leaveTag('quit');padLeave=down;
+    if(toy&&!padToy)neighbours?.useToy();padToy=toy;  // A7: D-pad left uses the toy in his hands
+    if(!leaveGesture)return;
+    const g=leaveGesture,span=g.kind==='up'?1.2:1.7;g.t+=dt;
+    if(g.t>=span){leaveGesture=null;character.gesture.shoo=0;character.gesture.wave=0;return;}
+    // In over a quarter second, out over the last third; the wave's flick (character.js) swings three times a second.
+    const w=Math.min(1,g.t/.25,(span-g.t)/.35);
+    character.gesture.shoo=Math.max(character.gesture.shoo,w);character.gesture.wave=g.kind==='wave'?.42+1.885*g.t:0;
+  }
   // A tag move with the player in it: he is held still while it is acted out (tag-moves.js), then left where it ends.
   let tagHold=null;
   // Interpret existing physical/stamped facts; never infer a material from color.
   // Unclassified bare ground uses a restrained earth/grit texture, not a new world tag.
   function footstepSurface(s){
     if(s.mode==='branch')return 'wood';
+    if(ice.on)return walkHeight.iceAt(s.x,s.y)!=null?'stone':'snow';
     return ({snow:'snow',stone:'stone',trail:'gravel',grass:'grass',litter:'grass'})[groundSurface(s.x,s.y)]??'gravel';
   }
   let foleySpeed=0;
@@ -724,7 +797,8 @@ export async function main() {
   const layered=lakeMesh&&lakeLevel!=null?createReflections(renderer,{level:lakeLevel,lake:lakeMesh,sky,clouds:cloudPass.volumes,opaque:cloudPass.opaque,movers}):null;
   if(layered){scene.add(layered.snapshot.marker);layered.setProbes(probeData&&!probeData.stale.length?probeData:null);}
   const renderMirror=()=>{
-    const mode=underwater.active?'off':reflectionSelect.value;
+    // Frozen, the lake reflects nothing: its passes are skipped (winter.js, ice.js).
+    const mode=underwater.active||ice.on?'off':reflectionSelect.value;
     mirror?.update(scene,camera,mode==='mirror');layered?.update(scene,camera,mode==='layered');
   };
   document.getElementById('save-view').addEventListener('click',()=>{
@@ -877,17 +951,19 @@ export async function main() {
   }
   const underwater=createUnderwater({scene,camera,waterAt:walkHeight.waterAt,sky,overlayAfter:renderer.domElement});
   // What the tree pictures are baked under (redwood-rendering lightKey): the tree colours and the sun's direction.
-  function treeLight(p){setTreeLighting({...p,sun:p.color,ground:'#7a8452'});style.sun.value.fromArray(p.direction).normalize();}
+  function treeLight(p){setTreeLighting({...p,sun:p.color,ground:GROUND_BOUNCE[winter?.on?'winter':'summer']});style.sun.value.fromArray(p.direction).normalize();}
   // The next hour's tree pictures, baked ahead (forest.bakeAhead) so the map opens on them without a stall.
   let aheadFor=null;
-  const underNextLight=fn=>{treeLight(lightPresets[nextHour(timeOfDay)]);try{return fn();}finally{treeLight(lightPresets[lightName]);}};
+  const underNextLight=fn=>{const next=nextHour(timeOfDay);treeLight(winterLight(lightPresets[next],next,winter?.on));try{return fn();}finally{treeLight(winterLight(lightPresets[lightName],lightName,winter?.on));}};
   function setLight(name) {
-    const p = lightPresets[name];lightName=name;
+    const p = winterLight(lightPresets[name],name,winter?.on);lightName=name;
+    folk.api.world.hour=name;  // the hours cats keep (folk.json routines)
     // The light preset also says which phase of the day it depicts, and the
     // core's own diurnal table turns that into the valley's breeze. The client
     // names the phase; it never decides what the wind does with it.
     navigation.setTimeOfDay(p.windPhase);
-    treeLight(p); style.warmth.value = p.warmth;
+    // The ground's bounce follows the season (winter.js): snow lights the trees from below.
+    treeLight(p);hemisphere.groundColor.set(GROUND_BOUNCE[winter?.on?'winter':'summer']);style.warmth.value = p.warmth;
     // Each time of day carries its own clouds (worldmap atmosphere.times).
     cloudPass.setSky(p.sky??name);layered?.setTime(p.probes??name,p.probeGain??1);
     style.skySun.value.fromArray(p.skySun??p.direction).normalize();style.twilight.value.fromArray(p.twilight??[0,0,0,0]);
@@ -902,7 +978,29 @@ export async function main() {
     updateShadow(true);
   }
   document.getElementById('light').addEventListener('change', e => setLight(e.target.value));
-  document.getElementById('rope-palette')?.addEventListener('change',e=>{ropeLights?.setPalette?.(e.target.value);setAir(lightPresets[lightName]);});
+  // The winter world (winter.js, S2 D1): grass lies under the snow; scenery takes a snow cap.
+  // The festival (S2 D3) is drawn in winter only; its posts take snow like the rest.
+  const [festX,festY]=festivalRules.spot_xy_m,festivalTrees=placement.instances
+    .filter(i=>i.kind==='forest_tree'&&Math.hypot(i.position_m[0]-festX,i.position_m[1]-festY)<festivalRules.trees.reach_m)
+    .map(i=>({branches:hitTest.branchesNear(i.position_m,60).filter(b=>Math.hypot(b.trunkBox.trunk.x-i.position_m[0],b.trunkBox.trunk.y-i.position_m[1])<.1)}));
+  const festival=buildFestival(festivalRules,(x,y)=>ground.height(x,y),festivalTrees);scene.add(festival.group);festival.voice(soundscape);
+  festival.plan.solids.forEach(hitTest.add);  // solid only while the festival stands (its setVisible)
+  markSnowCaps([placements.group,geology?.group,riverGranite.group,gorgeGranite.group,ecology.rocks.group,...festival.snowy]);
+  // Summer life that winter puts away: insects, frogs, ducks on the frozen lake, petals, bank sedge,
+  // and the forest floor, ferns too (fresh green fronds stood out of the snow: the human, 2026-12-06). River fish and rocks stay.
+  const summerLife=[...forestFloor.group.children,...ecology.group.children.filter(c=>c.visible&&c!==ecology.rocks.group&&!/river_fish|fish_tail/.test(c.name))];
+  // The lake freezes with it (ice.js draws the sheet; `ice.on` makes it floor); the water hides by material,
+  // since its near grid sets its own visibility every frame.
+  const iceSheet=buildIce(lakeMesh);if(iceSheet)water.add(iceSheet);
+  const lakeWater=[lakeMesh,water.getObjectByName('lake_near')].filter(Boolean).map(m=>m.material);
+  const frozenFalls=falls?buildFrozenFalls(falls):null;
+  const winter=createWinter({style,hidden:[meadow.group,closeMeadow.mesh,cornLilies.mesh,...summerLife],initial:loadWinter(location.search).on,log:runLog,onChange:(on,source)=>{
+    ice.on=on;if(iceSheet)iceSheet.visible=on;festival.setVisible(on);frozenFalls?.set(on);soundscape.setFrozen(on);for(const m of lakeWater)m.visible=!on;
+    // A full rebake: the relit tree impostors keep their baked albedo across light changes otherwise.
+    if(source!=='load'){setLight(lightName);forest.rebuildImpostors();}
+  }});
+  const updateMeadows=focus=>{if(winter.on)return;meadow.update(camera,focus);closeMeadow.update(camera,focus);cornLilies.update(camera,focus);};
+  document.getElementById('rope-palette')?.addEventListener('change',e=>{ropeLights?.setPalette?.(e.target.value);setAir(winterLight(lightPresets[lightName],lightName,winter.on));});
   renderTarget.addEventListener('input',resize);
   const home = placement.instances.find(i => i.kind === 'homestead');
   const [hx,hy,hz] = home.position_m;
@@ -938,25 +1036,29 @@ export async function main() {
   const [startX,startY]=walkSpawn(openingX,openingY,characterConfig.walk,walkHeight,hitTest,0)
     ??clearSpot(...placeById['tree-village'].arrive_xy_m);
   // Start in front of Ronin so the chase frame can see his face and the village beyond him.
-  const OPENING_ARRIVAL={x:startX,y:startY,heading:openingHeading,yaw:openingHeading+Math.PI/2,pitch:-.072};
+  let OPENING_ARRIVAL={x:startX,y:startY,heading:openingHeading,yaw:openingHeading+Math.PI/2,pitch:-.072};
+  // A saved game goes on where he last stood (story/save.js), seen from behind, if that is away from the opening and
+  // the ground there still holds him.
+  const left=savedPlace((()=>{try{return localStorage.getItem(SAVE_KEY);}catch{return null;}})()),resumeAt=left&&Math.hypot(left.x-startX,left.y-startY)>60?walkSpawn(left.x,left.y,characterConfig.walk,walkHeight,hitTest,0):null;
+  if(resumeAt)OPENING_ARRIVAL={x:resumeAt[0],y:resumeAt[1],heading:left.heading,yaw:left.heading-Math.PI/2,pitch:-.24};
   // Juno waits on open ground a few metres ahead of him on load, in the first view, so the parakite lessons are
   // easy to find ("Make sure Juno is well placed on-load"). She is a pilot who started in the air; she lands
   // here, then her own brain takes her on after a wait. The tour's first-visit offer stages her beside him again.
-  {
-    const juno=folk.api.world.cats.find(c=>c.id==='juno');
-    if(juno){
-      const world=folk.api.world;
-      for(const [d,side] of [[9,.5],[9,-.5],[12,.4],[12,-.4],[7,.8],[7,-.8],[15,.3],[15,-.3]]){
-        const a=OPENING_ARRIVAL.heading+Math.PI+side,x=OPENING_ARRIVAL.x+Math.cos(a)*d,y=OPENING_ARRIVAL.y+Math.sin(a)*d;
-        const z=walkSpawn(x,y,characterConfig.walk,walkHeight,hitTest,0);
-        if(!z)continue;
-        setController(world,juno,'agent');
-        stageFlightGuide(world,juno,{x,y,z:z[2],heading:Math.atan2(OPENING_ARRIVAL.y-y,OPENING_ARRIVAL.x-x)});
-        setController(world,juno,'auto');command(world,juno,{verb:'wait',seconds:600});
-        break;
-      }
+  /** Stand a cat on the first open spot of `spots` ([distance m, angle off straight ahead]) in the opening view,
+   * facing the player, waiting there on its own brain. */
+  function stageAtOpening(id,spots,stage){
+    const world=folk.api.world,cat=world.cats.find(c=>c.id===id);
+    if(!cat)return;
+    for(const [d,side] of spots){
+      const a=OPENING_ARRIVAL.heading+Math.PI+side,x=OPENING_ARRIVAL.x+Math.cos(a)*d,y=OPENING_ARRIVAL.y+Math.sin(a)*d;
+      const z=walkSpawn(x,y,characterConfig.walk,walkHeight,hitTest,0);
+      if(!z)continue;
+      stage(world,cat,{x,y,z:z[2],heading:Math.atan2(OPENING_ARRIVAL.y-y,OPENING_ARRIVAL.x-x)});
+      setController(world,cat,'auto');command(world,cat,{verb:'wait',seconds:600});
+      return;
     }
   }
+  stageAtOpening('juno',[[9,.5],[9,-.5],[12,.4],[12,-.4],[7,.8],[7,-.8],[15,.3],[15,-.3]],(world,cat,pose)=>{setController(world,cat,'agent');stageFlightGuide(world,cat,pose);});
   const openingPath=openingShot.waypoints.map(toScene),openingTarget=toScene(openingShot.target);
   function placeView(place){
     // Framed by hand in the game on 2026-11-19 (Fly camera; target 60 m along its look).
@@ -1020,16 +1122,19 @@ export async function main() {
   let timeOfDay='golden';
   // The open map already shows the next hour's light (player-ui.js syncLight): travelling into it must not rebuild the
   // tree pictures and redraw the distant tree shadows a second time, at the first frame of the pan.
-  function passTime(){timeOfDay=nextHour(timeOfDay);if(lightName!==timeOfDay)setLight(timeOfDay);document.getElementById('light').value=timeOfDay;return timeOfDay;}
+  // The village lives the hour too (folk.json skip): any game of tag ended long ago, and every cat has moved on.
+  function passTime(){timeOfDay=nextHour(timeOfDay);if(lightName!==timeOfDay)setLight(timeOfDay);document.getElementById('light').value=timeOfDay;
+    skipAhead(folk.api.world,folk.api.world.config.skip.journey_hour_min);return timeOfDay;}
   // On foot at a place, facing as it says. The walk-in shot starts at the place, not wherever the
   // camera was: across a mountain the glide cuts through rock.
   // pan: the map's pan down follows (player-ui travel). It starts from the map's eye and keeps the forest the map
   // chose (panHolding), so a choice for the ground view here would be thrown away. Shadows are set once, at the end.
   function arriveAt(place,{passesTime=true,pan=false}={}){
     if(organoid.active)return;
-    // Tag ends when he travels somewhere else and the clock moves on; a hop within the game's reach keeps it going.
+    // Gone across the valley with no time passing: any game of tag he was in plays on without him. A hop within
+    // the game's reach (play.near_m) keeps him in it; a trip that passes time ends it long ago (passTime).
     const was=navigation.state,[ax,ay]=place.arrive_xy_m;
-    if(passesTime&&(!was||Math.hypot(ax-was.x,ay-was.y)>folk.api.world.config.play.near_m))folk.api.tag.leave(folk.api.world);
+    if(!passesTime&&(!was||Math.hypot(ax-was.x,ay-was.y)>folk.api.world.config.play.near_m))leaveTag('travel');
     if(navigation.mode!=='orbit')setActivity('orbit',{shadow:false});
     const [x,y]=clearSpot(...place.arrive_xy_m),[dx,dy]=bearing(place.facing_deg),bx=x-dx*24,by=y-dy*24;
     camera.position.set(bx,ground.height(bx,by)+12,-by);camera.lookAt(x,ground.height(x,y)+1,-y);camera.updateMatrixWorld();setActivity('walk',{shadow:false});
@@ -1068,7 +1173,11 @@ export async function main() {
   const canStartParamotor=()=>paramotorRefusal()===null;
   // The wing still needs room to spread; if the ground refuses it, say what the game said.
   function startParamotor(){if(!canStartParamotor())return paramotorRefusal();setActivity('paramotor');return navigation.mode==='paramotor'?null:(navigation.message||'No room to spread the wing here');}
-  const parakiteTour=createParakiteTour({panel:document.getElementById('parakite-tour'),camera,canvas,navigation,practice:parakitePractice,
+  // How juno's lesson ended, for the story director (shared/story/director.js): 'landed' by hollis, or 'declined'.
+  let lessonEnd='idle';
+  /** What scene-shots.js needs of the world, for every scene. */
+  const filming={sun:()=>[style.sun.value.x,-style.sun.value.z],cover:(x,y,z)=>winter.on?0:forestFloor.coverAt(x,y,z),playerHeight:1.25*characterConfig.scale};
+  const parakiteTour=createParakiteTour({...filming,panel:document.getElementById('parakite-tour'),camera,canvas,navigation,practice:parakitePractice,onFinish:({complete})=>{lessonEnd=complete?'landed':'declined';},askForParcel:()=>!!neighbours&&!metGiver(neighbours.courier.story),
     world:folk.api.world,soundscape,isAvailable:()=>document.body.dataset.uiMode==='player'&&!organoid.active,
     onFootMode:pose=>{
       const spawn=walkSpawn(pose.x,pose.y,characterConfig.walk,walkHeight,hitTest);
@@ -1076,7 +1185,22 @@ export async function main() {
       if(spawn)navigation.placeOnFoot(spawn[0],spawn[1],pose.heading);else navigation.select('walk');
       navigation.cancelShot();syncFlightUI('walk','here',navigation.weather);
     }});
-  const playerUI=createPlayerUI({places:places.places,arriveAt,startParakite,navigation,ground,snowAt,
+  toyEffects=createToyEffects({scene,ground:(x,y)=>ground.height(x,y),butterfly:ecology.butterfly});
+  neighbours=await createNeighbours({fetchData,folk,placement,scene,playerRoot:character.object,sky:()=>lightName==='day'?['morning']:[],
+    // Juno's lesson has its own E and its own scenes; so has the Organoid.
+    available:()=>!navigation.suspended&&!organoid.active&&(parakiteTour.phase==='idle'||parakiteTour.phase==='offering'&&document.querySelector('[data-tour-talk]').hidden),
+    onWinter:()=>winter.set(true,{source:'story'}),onNotice:text=>playerUI.notice(text),log:runLog,
+    // A7: a toy used. Its sound comes from his hands; the seeds and butterflies are drawn where they fall.
+    // The wagon: E on a slope gets him in (shared/play/wagon.js canRide); the ride rules take it from there.
+    onRide:()=>{navigation.select('wagon','here');document.body.dataset.flying='false';},
+    onToy:e=>{const s=navigation.state;if(s){soundscape.toy(e.sound,{x:s.x,y:s.y,z:s.z});toyEffects?.show({...e,hand:[s.x,s.y,s.z]});}leaveGesture={kind:'up',t:0};}});  // a paw up as he uses it
+  window.addEventListener('keydown',e=>{if(e.code==='KeyU'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))neighbours.useToy();});
+  // Pip plays near the opening until someone has brought the player to hollis; it leads one who skips the lesson there.
+  talkScene=createTalkScene({camera,canvas,navigation,world:folk.api.world,courier:neighbours.courier,press:()=>neighbours.press(),soundscape,meow:at=>soundscape.meow(at),...filming,figure:id=>folk.group.getObjectByName(`folk_${id}`)});
+  if(!metGiver(neighbours.courier.story))stageAtOpening('pip',[[20,1.1],[20,-1.1],[24,.9],[24,-.9],[16,1.4],[16,-1.4]],stageOnFoot);
+  // A saved game already in winter; `?winter=` still decides for a page that asks.
+  if(neighbours.courier.winter&&!winter.on&&!new URLSearchParams(location.search).has('winter'))winter.set(true,{source:'story'});
+  const playerUI=createPlayerUI({savedGame:neighbours.panel,places:places.places,arriveAt,startParakite,navigation,ground,snowAt,
     learnParakite:()=>parakiteTour.offer({force:true}),
     flightStatsDock:()=>parakitePractice.statsDock??parakiteTour.statsDock,
     trees:placement.instances.filter(i=>i.asset.startsWith('redwood/')).map(i=>i.position_m),worldmap,course:speedflying.courses[0],
@@ -1131,7 +1255,7 @@ export async function main() {
     // A tumble's dust puff stirs the grass where it rolls (tag-presentation.js gust()), in the oldest foothold's slot.
     const puff=tagShow.gust();if(puff)slots[3].set(puff.x,puff.z,-puff.y,puff.w*1.2);
   };
-  const meadowFocus=meadowViewFocus(camera,ground,undefined,player());meadow.update(camera,meadowFocus);closeMeadow.update(camera,meadowFocus);cornLilies.update(camera,meadowFocus);
+  const meadowFocus=meadowViewFocus(camera,ground,undefined,player());updateMeadows(meadowFocus);
 
   let frame = 0, contextLost = false, stopped = false, lastFrame = 0, lastStamp = 0;
   let presenting=false,presentedOnce=false,openingFrame=null,audioPrepared=false;
@@ -1175,7 +1299,7 @@ export async function main() {
   // Read-only inspection hook used for repeatable visual/performance checks.
   const visibilityToggle=document.getElementById('visibility-spotlight'),adaptiveToggle=document.getElementById('adaptive');
   const playerVisibility=createPlayerVisibility(camera,renderer,[placements.group,forest.group,geology?.group,riverGranite.group,gorgeGranite.group,gondola.group].filter(Boolean),[placements.group,gondola.group]);
-  window.tumbler = { fogSim, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
+  window.tumbler = { neighbours, talkScene, folkLayer:folk, winter, festival, fogSim, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
     get mode(){return reflectionSelect.value;},set mode(v){if(['off','mirror','layered'].includes(v))reflectionSelect.value=v;},layered,movers,probes:probeData,keep:mirrorKeep,get stats(){return reflectionSelect.value==='layered'?layered?.stats:mirror?.stats;},get target(){return mirror?.target;},get scale(){return mirror?.scale;},set scale(v){if(mirror)mirror.scale=v;},get reach(){return mirror?.reach;},set reach(v){if(mirror)mirror.reach=v;}},falls,organoid,tutor,parakiteTour,playerUI,setUiMode,arriveAt,places,startParakite,startParamotor,passTime,mountainMapStats,play,toTumbleHill,setTumbleMode, folk:folk.api,gondola,airCues,riverGranite,gorgeGranite,walkHeight,meadowAir,meadowWind,generators,startup,begin:beginGame,flightRig, distantTreeShadows, scene, camera, renderer, controls, navigation, character, firstPerson, paraSignals, paraPass, paraStreaks, soundscape, salvage, ride: { config: rideConfig, snowAt, surfaceAt, height: rideHeight, hitTest, worldmap, setActivity }, freeride: { config: freerideConfig, rig: freerideRig, grind, traction: freeTraction }, forest, treeShadows, cloudPass, actorShadows, ground, terrain, geology, speedflying, transition, forestFloor, forestSoil, ecology, closeMeadow, cornLilies, meadow, metrics, views, setView, setLight, provenance: {files:verifiedFiles}, stats: { terrain:terrain.stats,forest: forest.stats, meadow: meadow.stats, placements: placements.stats } };
   async function prepareFirstView(){
     presenting=false;startup.ready=false;startup.rendered=false;startup.playing=false;
@@ -1192,7 +1316,7 @@ export async function main() {
     const warmOptions={
       prepare(){
         terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);updateShadow();
-        meadowViewFocus(camera,ground,meadowFocus,player());meadow.update(camera,meadowFocus);closeMeadow.update(camera,meadowFocus);cornLilies.update(camera,meadowFocus);
+        meadowViewFocus(camera,ground,meadowFocus,player());updateMeadows(meadowFocus);
         airCues.update(camera,0);ecology.update(camera,elapsed);sky.position.copy(camera.position);
         const wind=navigation.sampleEnvironment(camera.position.x,-camera.position.z,camera.position.y);
         style.wind.value.set(wind.wx/Math.max(1,flightConfig.wind.speed_mps),-wind.wy/Math.max(1,flightConfig.wind.speed_mps));
@@ -1268,7 +1392,7 @@ export async function main() {
       loading.meter(.98,'Drawing the meadow…');
       // He is already standing at OPENING_ARRIVAL in walk mode; the camera opens on the tour's first
       // point and, once the player enters, flies it round to him until they take over.
-      navigation.introShot(openingPath,openingTarget,openingShot.seconds,openingShot.fov);
+      if(!resumeAt)navigation.introShot(openingPath,openingTarget,openingShot.seconds,openingShot.fov);
       const time=await nextPaint();
       if(contextLost||stopped)return;
       drawFrame(time,0);
@@ -1315,7 +1439,7 @@ export async function main() {
     loading.reveal();
     navigation.suspend(false);
     canvas.focus({preventScroll:true});
-    parakiteTour.offer();
+    if(!resumeAt||!metGiver(neighbours.courier.story))parakiteTour.offer();
     status.textContent='Walk the meadow.';
     presenting=true;presentedOnce=true;
     startup.ready=true;startup.playing=true;if(auto)startup.autoStarted=true;
@@ -1327,7 +1451,7 @@ export async function main() {
     const ordered = [...samples].sort((a,b) => a-b);
     const percentile = p => ordered[Math.floor((ordered.length - 1) * p)] ?? 0;
     stamp.textContent = [
-      `Render cap ${WEB_FPS} FPS · scale ${(pixelRatio*qualityScale).toFixed(2)}× · canopy budget 30 Hz`,
+      `Render cap ${WEB_FPS} FPS · scale ${pixelRatio.toFixed(2)}× · canopy budget 30 Hz`,
       `${renderer.info.render.calls} draws · ${renderer.info.render.triangles.toLocaleString()} triangles`,
       `Frame interval p50 ${percentile(.5).toFixed(1)} ms · p95 ${percentile(.95).toFixed(1)} ms`,
       `CPU submit ${metrics.cpuMs.toFixed(1)} ms · ${canvas.width} × ${canvas.height}`,
@@ -1364,7 +1488,7 @@ export async function main() {
     const tagPose=tagMove?act(tagMove,'player',folk.api.moveInfo,walkHeight):null;
     // Awake throughout: a move acted over his seated idle reads as a heap on the ground.
     if(tagPose){if(!tagHold)navigation.suspend(true);tagHold=tagMove;character.wake();character.pose(tagPose.bones);}
-    if(!organoid.active&&!parakiteTour.cinematic)navigation.update(Math.min(delta,50)/1000);
+    if(!organoid.active&&!parakiteTour.cinematic&&!talkScene?.cinematic)navigation.update(Math.min(delta,50)/1000);
     if(tagPose){
       const s=navigation.state;s.x=tagPose.x;s.y=tagPose.y;s.vx=0;s.vy=0;s.speed=0;
       place(character.object,tagPose,folk.api.moveInfo.player.hip_m*characterConfig.scale);
@@ -1390,18 +1514,24 @@ export async function main() {
     guidedShadowLead=navigation.view==='chase'&&guide&&pilot&&!pilot.grounded&&
       Math.hypot(guide.x-pilot.x,guide.y-pilot.y)<85?guide:null;
     folk.update(Math.min(delta,50)/1000,onFoot,!!guide);
+    neighbours?.update(Math.min(delta,50)/1000,navigation.mode,navigation.state,{flying:!!flightConfig.modes[navigation.mode]&&navigation.state?.grounded===false,onHead:ecology.visits.bee.v.state==='perch',
+      lesson:['idle','offering'].includes(parakiteTour.phase)?lessonEnd:'active',hold:parakiteTour.cinematic?'scene':parakiteTour.phase!=='idle'?'lead':null});
+    talkScene?.update(Math.min(delta,50)/1000);
+    toyEffects?.update(Math.min(delta,50)/1000,performance.now()/1000);
     const game=navigation.mode==='walk'?tagView():null,watch=game?.partner;
     tagSight=watch?tagSightAt.set(watch.x,watch.z+.8,-watch.y):null;
     tagShow.update(Math.min(delta,50)/1000,game,game&&{x:navigation.state.x,y:navigation.state.y,z:navigation.state.z,height:1.1*characterConfig.scale});
+    // The chevron is drawn through everything: off while a neighbour's scene or the map is up, like the tag HUD (scene.html).
+    if(talkScene?.cinematic||document.body.dataset.menu)tagShow.marker.visible=false;
     const quake=navigation.mode==='walk'?character.shake??0:0;
     cameraShake.set((Math.random()-.5)*quake,(Math.random()-.5)*quake,(Math.random()-.5)*quake);camera.position.add(cameraShake);
-    if(!organoid.active&&!parakiteTour.cinematic&&navigation.mode!=='orbit'&&navigation.view==='chase')navigation.constrainCamera();
+    if(!organoid.active&&!parakiteTour.cinematic&&!talkScene?.cinematic&&navigation.mode!=='orbit'&&navigation.view==='chase')navigation.constrainCamera();
     tutor.update(Math.min(delta,150)/1000,onFoot);
     organoid.update(Math.min(delta,150)/1000,onFoot);
     playerVisibility.update(character.object.position.clone().add(new T.Vector3(0,1.1*characterConfig.scale,0)),spotlight&&!organoid.active&&navigation.mode!=='orbit'&&navigation.mode!=='fly'&&navigation.view==='chase',characterConfig.scale,treePlay,tagSight);
     underwater.update(Math.min(delta,50)/1000,{...lightPresets[lightName],name:lightName},canvas.height);soundscape.setUnderwater(underwater.depth);airCues.update(camera,Math.min(delta,50)/1000);meadowAir.update(Math.min(delta,50)/1000);
     generators.update(Math.min(delta,50)/1000);
-    terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);updateShadow(false,true);meadowViewFocus(camera,ground,meadowFocus,player());pressMeadow(player(),Math.min(delta,50)/1000);meadow.update(camera,meadowFocus);closeMeadow.update(camera,meadowFocus);cornLilies.update(camera,meadowFocus);visitors.update(Math.min(delta,50)/1000);play.update(Math.min(delta,50)/1000,camera,[...(onFoot?[onFoot]:[]),...folk.api.world.cats.filter(c=>c.body.mode==='walk').map(c=>({...c.body.state,radius:.25}))]);waterContacts.begin(Math.min(delta,50)/1000);ecology.update(camera,elapsed,waterContacts);
+    terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);updateShadow(false,true);meadowViewFocus(camera,ground,meadowFocus,player());pressMeadow(player(),Math.min(delta,50)/1000);updateMeadows(meadowFocus);visitors.update(Math.min(delta,50)/1000);stepLeave(Math.min(delta,50)/1000);play.update(Math.min(delta,50)/1000,camera,[...(onFoot?[onFoot]:[]),...folk.api.world.cats.filter(c=>c.body.mode==='walk').map(c=>({...c.body.state,radius:.25}))]);waterContacts.begin(Math.min(delta,50)/1000);ecology.update(camera,elapsed,waterContacts);festival.update(Math.min(delta,50)/1000,camera,canvas.height);
     if(navigation.mode!=='orbit'&&navigation.mode!=='fly'&&character.object.visible)pawContacts.report(waterContacts,characterConfig.scale);
     for(const wing of wingContacts)wing.report(waterContacts);
     waterContacts.end();waterRipples.update(Math.min(delta,50)/1000,camera,waterContacts.contacts);soundscape.update(camera,navigation,(kind,maxM,limit)=>ecology.nearby(kind,camera,maxM,limit),paraSignals.sample);updateFoley(Math.min(delta,50)/1000);
@@ -1463,11 +1593,11 @@ export async function main() {
     }
     const localWind=air??navigation.sampleEnvironment(camera.position.x,-camera.position.z,camera.position.y);
     style.wind.value.set(localWind.wx/Math.max(1,flightConfig.wind.speed_mps),-localWind.wy/Math.max(1,flightConfig.wind.speed_mps));
-    // Slow, bounded render-scale adaptation. Preserve the user's chosen ceiling.
-    // The opening shot is held out: its frames are not steady play, and a resize
-    // mid-move is a visible hitch, so the gate also restarts the sample window.
+    // Slow, bounded adaptation of the forest's detail. The picture keeps its full resolution: halving the pixels
+    // gained about one frame a second (docs/reviews/s2-playtest-2026-12-18), so the user stopped it.
+    // The opening shot is held out: its frames are not steady play, so the gate also restarts the sample window.
     const next=qualityGate.decide(time,samples,adaptiveToggle.checked,navigation.shotActive||organoid.active);
-    if(next!==null&&Math.abs(next-qualityScale)>.001){qualityScale=next;adoptedForest.setQuality(qualityScale);samples.length=0;renderer.setPixelRatio(pixelRatio*qualityScale);renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);}
+    if(next!==null&&Math.abs(next-qualityScale)>.001){qualityScale=next;adoptedForest.setQuality(qualityScale);samples.length=0;}
     updateAir(Math.min(delta,50)/1000);ropeLights?.update(style.time.value,style.wind.value);
     sky.position.copy(camera.position);
     const start = performance.now();
@@ -1502,7 +1632,7 @@ export async function main() {
     try { contextLost=false;cloudPass.lighting.update(true);cloudPass.shadows.update(true);forest.rebuildImpostors();distantTreeShadows.update(style.sun.value,true);ecology.rebuildImpostors();updateShadow(true);await prepareFirstView(); }
     catch(error){stopped=true;loading.fail(error);console.error(error);}
   });
-  window.addEventListener('pagehide', e => { if (!e.persisted) { stopped = true; cancelAnimationFrame(frame); riverGranite.dispose();gorgeGranite.dispose();geology?.dispose();terrain.dispose();distantTreeShadows.dispose();forest.dispose();treeShadows.dispose();ecology.dispose();airCues.dispose();forestLitterTexture.dispose();litterBitmap.close();forestFloor.dispose();forestSoil.dispose();meadowAir.dispose();meadowWind.dispose();meadow.dispose();cornLilies.dispose();tutor.dispose();parakiteTour.dispose();organoid.dispose();soundscape.dispose();navigation.dispose();firstPerson.dispose();flightRig.dispose();character.dispose();folk.dispose();gondola.dispose();actorShadows.dispose();cloudPass.dispose();mirror?.dispose();layered?.dispose();paraPass.dispose();controls.dispose(); renderer.dispose(); } });
+  window.addEventListener('pagehide', e => { if (!e.persisted) { stopped = true; cancelAnimationFrame(frame); riverGranite.dispose();gorgeGranite.dispose();geology?.dispose();terrain.dispose();distantTreeShadows.dispose();forest.dispose();treeShadows.dispose();ecology.dispose();airCues.dispose();forestLitterTexture.dispose();litterBitmap.close();forestFloor.dispose();forestSoil.dispose();meadowAir.dispose();meadowWind.dispose();meadow.dispose();cornLilies.dispose();tutor.dispose();parakiteTour.dispose();talkScene?.dispose();organoid.dispose();soundscape.dispose();navigation.dispose();firstPerson.dispose();flightRig.dispose();character.dispose();folk.dispose();gondola.dispose();actorShadows.dispose();cloudPass.dispose();mirror?.dispose();layered?.dispose();paraPass.dispose();controls.dispose(); renderer.dispose(); } });
   await prepareFirstView();
   if(requestedOrganoid){
     toTumbleHill();

@@ -112,7 +112,7 @@ export function buildForestFloor(declaration,field,ground,snowAt,bareAt=()=>fals
     float floorFade=(1.-smoothstep(uFloorRange.x,uFloorRange.y,distance(cameraPosition.xz,vTreeWorld.xz)))*(1.-smoothstep(9.,23.,abs(cameraPosition.y-vTreeWorld.y)));
     if(fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))*52.9829189)>floorFade)discard;`);
   };material.customProgramCacheKey=()=>`forest-floor-v7-${type}`;
-  const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;mesh.count=0;group.add(mesh);return {mesh,type,layer,range,pitch,capacity};
+  const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;mesh.count=0;mesh.name=`forest_floor_${type}`;group.add(mesh);return {mesh,type,layer,range,pitch,capacity};
  });
  const dummy=new T.Object3D(),color=new T.Color();let lastX=Infinity,lastY=Infinity;
  const ferns={at:new Float32Array(3400*4),count:0};

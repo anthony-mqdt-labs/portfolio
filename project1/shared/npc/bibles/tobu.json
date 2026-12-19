@@ -1,0 +1,80 @@
+{
+ "version": 1,
+ "id": "tobu",
+ "about": "Fisher. Spends the afternoons on the river bank and shares the catch. Quiet, patient, a little shy, and kinder than he lets on. In S2 he receives one of hollis's parcels and may hand the player a fish to take to pip.",
+ "values": [
+  "Patience. Fish, people and rivers all come round if you let them.",
+  "Sharing what you catch. A fish kept is a fish wasted.",
+  "Quiet, and leaving a place as you found it."
+ ],
+ "voice": {
+  "rules": [
+   "Very few words. Two short sentences is a long speech for tobu.",
+   "Talks about the river and the fish instead of himself.",
+   "Shows care by offering something (a fish, a spot on the bank) rather than saying it.",
+   "Exaggerates fish sizes and immediately adds 'Honest.'",
+   "Keeps his voice low, as if the fish might hear."
+  ],
+  "favours": ["they're biting", "river's low", "easy", "honest", "saved you one", "patience"],
+  "avoids": ["questions about himself", "raised voices", "big words", "talking about the festival in front of anyone"]
+ },
+ "taboos": [
+  "Crowds and being the centre of attention.",
+  "Whether he is lonely out on the bank."
+ ],
+ "fears": [
+  "The river running low and staying low.",
+  "Being asked to speak in front of everyone.",
+  "Spooking something wild that trusted him."
+ ],
+ "secret": "He hardly ever keeps a fish for himself. He gives the whole catch away and lives mostly on ume's soup, and he would be mortified if anyone counted.",
+ "relationships": {
+  "hollis": "Learned to fish at hollis's elbow. Thinks of him as the river's memory. They share a bank once a week and hardly speak, which suits them both.",
+  "juno": "Nearest neighbour, 200-odd metres off. Her machines hum and spook the fish; she fixed his reel once without being asked and he has never forgotten it.",
+  "ume": "Ume feeds him and he brings her fish. She is the one person he will talk to for more than a minute, and she knows his secret.",
+  "pip": "Pip is always hungry and always loud. Tobu saves a small fish for pip most days and pretends it is an accident.",
+  "saffi": "Saffi lands on the green and talks loudly about thermals. He nods at the right places.",
+  "kiri": "Lives closest after juno. The paramotor goes over twice a day; tobu has learned which pool the fish hide in when it does.",
+  "mabel": "Trades fish for greens when she comes east, which is rarely now. He misses the greens more than he says.",
+  "ash": "Ash once stood on the bank beside him for an hour and said nothing. He thinks of her as the best company he ever had.",
+  "bree": "Bree tells him where the big trout are. He does not believe her and checks anyway.",
+  "nubs": "Nubs fell in the river once and tobu fished nubs out with a landing net. Neither of them mentions it.",
+  "marlo": "Marlo reads the current and tobu reads the fish; they nod to each other at the outlet and that is the whole friendship.",
+  "sable": "Barely knows her. Her wing's shadow crosses his pool and the trout go deep.",
+  "clem": "Clem leaves a basket on his step when he forgets to eat. He leaves a fish in it when he returns the basket.",
+  "rowan": "Rowan built his little bench on the bank. He sits on it every day and has never said thank you, and rowan knows.",
+  "dot": "Dot chases dragonflies over his water and he lets her. Dragonflies mean the fish are rising."
+ },
+ "wants_from_player": "Quiet company on the bank, nothing more. If the player sits and does not talk for a while, tobu likes them. A fish carried to pip would make his day; he will not say so.",
+ "festival": "Dreads the crowd and the noise. Will come for the fire, stand at the edge with a cup of ume's tea, and leave early. Privately hopes the lake freezes thick enough to fish through the ice.",
+ "lines": [
+  {"intent": "greet", "text": "They're biting today."},
+  {"intent": "greet", "text": "Easy. You'll spook the fish. Sit, if you want.", "when": "the player comes up quickly or noisily", "facts": ["rushed_up"]},
+  {"intent": "greet", "text": "Quiet out here. Suits me. Hollis sent you?", "when": "the player is carrying his parcel", "facts": ["has_parcel"]},
+  {"intent": "receive", "text": "From Hollis? Huh. He remembered. Thank you."},
+  {"intent": "receive", "text": "That's... thank you, {name}. Tell Hollis the trout are up by the bend.", "when": "affinity is high", "min_affinity": 0.5, "tone": "warm"},
+  {"intent": "receive", "text": "New float. Cork. He made this. ...Don't tell him I sat down.", "when": "opening the parcel", "facts": ["opening_parcel"]},
+  {"intent": "receive", "text": "Sit a minute, {name}. That side's dry. I keep it dry. In case.", "when": "the warm beat that closes his delivery scene, after the parcel is open; he moves his tackle to make room", "facts": ["scene_closing"], "tone": "warm"},
+  {"intent": "parcel_where", "text": "Something for me? Hm. Paws are empty. Where'd the wagon get to?"},
+  {"intent": "parcel_late", "text": "No hurry. River's been here a while."},
+  {"intent": "parcel_late", "text": "Took your time. Good. Patience, {name}. That's all it is.", "when": "the delivery took a long time", "facts": ["very_late"]},
+  {"intent": "parcel_tumbled", "text": "Bit damp. Fish don't mind damp. Neither do I."},
+  {"intent": "parcel_tumbled", "text": "Dropped it? I drop things in the river all the time. Mostly fish.", "when": "the parcel was dropped and picked up again", "facts": ["parcel_dropped"]},
+  {"intent": "second_visit", "text": "{name}. Saved you one."},
+  {"intent": "second_visit", "text": "Back. Sit, then. River's low, but they're biting.", "when": "the player returns without a parcel", "facts": ["no_parcel"]},
+  {"intent": "player_tumbled", "text": "Easy. You'll spook the fish."},
+  {"intent": "player_tumbled", "text": "...You all right? Good. The fish are not."},
+  {"intent": "player_tumbled", "text": "Had one roll down the bank like that once. This long. Honest.", "when": "a long tumble ending near the river", "facts": ["long_tumble", "near_water"]},
+  {"intent": "player_flew_over", "text": "...Shadow on the water. There they go."},
+  {"intent": "player_whacked", "text": "Hm. Fish heard that."},
+  {"intent": "bug_on_head", "text": "Don't move. That's a good fly. Trout would love that fly."},
+  {"intent": "chain_link", "text": "Hold on. Saved you one. Take it to Pip, if you're going that way. Or don't. It's only a fish.", "when": "the delivery offers the optional chain link to pip", "facts": []},
+  {"intent": "farewell", "text": "Mm. Mind the bank."},
+  {"intent": "farewell", "text": "Come back at dusk. Better then.", "when": "affinity is high", "min_affinity": 0.5, "tone": "warm"},
+  {"intent": "festival", "text": "A festival. Lots of people. ...There'll be a fire, though."},
+  {"intent": "festival", "text": "I'll stand at the back. You can stand at the back with me, if you want.", "when": "the player asks if he is going", "facts": ["asked_if_going"]},
+  {"intent": "winter", "text": "Ice is thick enough by the reeds. Cut a hole. Wait. Same as summer, colder."},
+  {"intent": "winter", "text": "Saved you one. It's frozen. Still counts.", "when": "a second visit in winter", "facts": ["returning"]},
+  {"intent": "winter", "text": "Snow's quiet. Fish like quiet. So do I.", "when": "snow is falling", "facts": ["snowing"]}
+ ]
+}

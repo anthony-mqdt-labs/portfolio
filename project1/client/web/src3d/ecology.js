@@ -300,5 +300,6 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
     }
     return found.sort((p,q)=>p.d-q.d).slice(0,limit);
   }
-  return {group,update,nearby,visits,setPlayer(p){player=p;},rocks,dispose(){rocks.dispose();},rebuildImpostors(){bankForest.rebuildImpostors();},stats:{habitats:habitats.habitats.length,plantings:habitats.plantings.length}};
+  // butterfly: the meadow's own butterfly mesh, for toy-effects.js to fly a few more of the same (A7's seeds).
+  return {group,update,nearby,visits,butterfly:meadowMeshes.find(m=>m.species.kind==='butterfly')?.mesh??null,setPlayer(p){player=p;},rocks,dispose(){rocks.dispose();},rebuildImpostors(){bankForest.rebuildImpostors();},stats:{habitats:habitats.habitats.length,plantings:habitats.plantings.length}};
 }

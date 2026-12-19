@@ -5,7 +5,7 @@
 import {launchFlight,canopySegment,canopyTouches} from './flight.js';
 import {createTrailSampler} from './ride.js';
 import {knockDirection} from './collision.js';
-import {createWater} from './water.js';
+import {createWater,insideRing} from './water.js';
 // The optional chain, release, apex, buffer and lift fields default to the
 // original single fixed-height jump under constant gravity.
 const jumpDefaults={gravity_mps2:10.8,takeoff_mps:4.8,hop_mps:3.8,takeoff_s:.12,landing_s:.18,air_control_mps2:2.4,max_ground_grade:1,
@@ -18,18 +18,28 @@ const landingTime=(s,j)=>j.landing_s*Math.min(2.8,Math.max(1,1+((s.landingSpeed?
 /** Exclude submerged ground using the core's named water footprints and bank
  * envelope. Height decides the shoreline inside that envelope, as for carving.
  */
-export function createWalkHeight(worldmap,height){
+export function createWalkHeight(worldmap,height,ice=null){
   const trailAt=createTrailSampler({...worldmap,tracks:worldmap.tracks??[]});
   // The published 8 m grid cannot hold every narrow tread. The declared
   // profile remains a physical surface for any activity, including landing.
-  const floorHeight=(x,y)=>{const z=height(x,y);if(!Number.isFinite(z))return null;const t=trailAt(x,y);return t?.beyond===0?Math.max(z,t.z):z;};
+  const ground=(x,y)=>{const z=height(x,y);if(!Number.isFinite(z))return null;const t=trailAt(x,y);return t?.beyond===0?Math.max(z,t.z):z;};
   /** The water at a point, or null: its surface, the depth over the floor, and
    * the river's flow direction (unit, along its polyline; lakes are still). */
-  const water=createWater(worldmap,floorHeight);
+  const water=createWater(worldmap,ground);
+  // Ice (skate.json, `ice = {on, bodies}`): while on, all water inside a frozen lake's shoreline
+  // (the river running through it too) is no water at all and its surface is the floor, so nothing
+  // walking, falling or landing can pass through it.
+  const rings=(worldmap.water?.bodies??[]).filter(b=>ice?.bodies.includes(b.id)&&b.outline_xy_m).map(b=>{
+    const xs=b.outline_xy_m.map(p=>p[0]),ys=b.outline_xy_m.map(p=>p[1]);
+    return {ring:b.outline_xy_m,box:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+  });
+  const frozen=(x,y)=>!!ice?.on&&rings.some(({ring,box})=>x>=box[0]&&y>=box[1]&&x<=box[2]&&y<=box[3]&&insideRing(ring,x,y));
+  const iceAt=(x,y)=>{if(!frozen(x,y))return null;const w=water.waterAt(x,y);return w?w.surface_z:null;};
+  const floorHeight=(x,y)=>{const z=ground(x,y),i=z===null?null:iceAt(x,y);return i===null?z:Math.max(z,i);};
   // Today's three fields only: swim and parity tests deepEqual this shape.
-  const waterAt=(x,y)=>{const w=water.waterAt(x,y);return w&&{surface_z:w.surface_z,depth:w.depth,flow:w.flow};};
+  const waterAt=(x,y)=>{const w=water.waterAt(x,y);return w&&!frozen(x,y)?{surface_z:w.surface_z,depth:w.depth,flow:w.flow}:null;};
   const walkHeight=(x,y)=>{const z=floorHeight(x,y);return !Number.isFinite(z)||waterAt(x,y)?null:z;};
-  return Object.assign(walkHeight,{floorHeight,trailAt,waterAt});
+  return Object.assign(walkHeight,{floorHeight,trailAt,waterAt,iceAt});
 }
 
 /** A finite dry height, walkable local slope and room for the standing body.

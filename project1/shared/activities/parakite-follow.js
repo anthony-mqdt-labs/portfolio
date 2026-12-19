@@ -2,24 +2,32 @@ import {launchFlight,stepFlight} from './flight.js';
 
 const STEP=1/120;
 const LEAD_STEPS=108;
-const MAX_GUIDE_STEPS=90*120;
+const MAX_GUIDE_STEPS=130*120;
 export const parakiteTourLessons=['stall','tuck-left','spiral','abort','loop','clearance'];
 
-// Lower North Bench, then two opposing turns across the forested shoulder.
-// Full axes and neutral beats keep the same line flyable with keys or a stick.
+// From the Lower North Bench over the tree village and the lake, down in two opposing spirals above
+// the water, then low across it to the meadow by hollis's home: the first flight is the crossing.
+// Full axes and neutral beats keep the same line flyable with keys or a stick. The times are fitted to
+// the terrain and the wing; shared/tests/intro.test.mjs flies it and says when either has moved.
 const route=[
   {until:8.5,input:{brake:-1},cue:'Follow Juno into the dive. Hold W or stick forward.'},
   {until:8.7,input:{},cue:'Centre for a beat.'},
   {until:14.05,input:{brake:1},cue:'Pull up for the loop. Hold S or stick back.'},
   {until:16,input:{},cue:'Centre and let the wing settle.'},
-  {until:31,input:{turn:-1},cue:'Follow the descending spiral. Hold A or stick left.'},
-  {until:31.85,input:{},cue:'Centre for the turn across the shoulder.'},
-  {until:41.9,input:{turn:1},cue:'Follow the forest edge. Hold D or stick right.'},
-  {until:44.1,input:{},cue:'Centre. Look for Juno’s wing over the trees.'},
-  {until:52,input:{turn:-1},cue:'Bank left with Juno. Follow the gap toward the landing.'},
-  {until:52.7,input:{brake:1},cue:'Straighten and pull S or stick back briefly to round out.'},
-  {until:Infinity,input:{},cue:'Centre and glide to the landing.'},
+  {until:45.53,input:{brake:-1},cue:'Run out over the lake with Juno. Hold W or stick forward.'},
+  {until:46.43,input:{},cue:'Centre for the spiral.'},
+  {until:54.1,input:{turn:-1},cue:'Follow the descending spiral. Hold A or stick left.'},
+  {until:55,input:{},cue:'Centre for a beat.'},
+  {until:65.67,input:{turn:1},cue:'Spiral the other way. Hold D or stick right.'},
+  {until:66.06,input:{},cue:'Centre for a beat.'},
+  {until:68.39,input:{turn:-1},cue:'Bank left with Juno toward the far shore. Hold A or stick left.'},
+  {until:69.75,input:{brake:1},cue:'Level out above the water. Pull S or stick back briefly.'},
+  {until:75.42,input:{},cue:'Centre and glide low across the lake.'},
+  {until:75.62,input:{brake:1},cue:'Centre and glide low across the lake.'},
+  {until:Infinity,input:{},cue:'Centre and glide to the meadow on the far shore.'},
 ];
+// Where a rewind may return to: after the loop, before the spirals, level above the water.
+const CHECKPOINTS=[16,46,75].map(t=>t*120);
 const leg=time=>route.find(segment=>time<segment.until);
 export const followInput=time=>leg(time).input;
 export const followCue=time=>leg(time).cue;
@@ -60,7 +68,7 @@ export function createParakiteFollow({config,wind,height,hitTest,walkHeight=heig
       elapsed-=STEP;
       guide=guideAt(guide.followStep+1);
       const t=guide.followStep-LEAD_STEPS;
-      if(t===16*120||t===43*120)candidate=guideStates[t];
+      if(CHECKPOINTS.includes(t))candidate=guideStates[t];
     }
     if(stopped(guide))elapsed=0;
     const distance=Math.hypot(guide.x-player.x,guide.y-player.y,guide.z-player.z);

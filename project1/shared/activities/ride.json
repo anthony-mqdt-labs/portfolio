@@ -17,7 +17,10 @@
     "ski": {
       "label": "Skiing",
       "asset": "sports/skis.glb",
-      "feet_m": [0.12, 0.09],
+      "feet_m": [
+        0.12,
+        0.09
+      ],
       "mass_kg": 80.0,
       "cda_m2": 0.55,
       "tuck_cda_fraction": 0.45,
@@ -51,6 +54,48 @@
           "drive_g": 0.1
         }
       }
+    },
+    "skiblades": {
+      "label": "Short skis",
+      "asset": "sports/skis.glb",
+      "feet_m": [
+        0.12,
+        0.09
+      ],
+      "mass_kg": 80.0,
+      "cda_m2": 0.6,
+      "tuck_cda_fraction": 0.45,
+      "power_w": 0.0,
+      "pole_mps2": 1.2,
+      "pole_fade_mps": 4.0,
+      "pivot_rps": 2.6,
+      "max_lean_deg": 55.0,
+      "hop_mps": 2.8,
+      "crash_landing_mps": 9.0,
+      "body_height_m": 1.0,
+      "body_radius_m": 0.35,
+      "brake_grip_rps": 3.0,
+      "surfaces": {
+        "snow": {
+          "rolling": 0.05,
+          "brake_g": 0.35,
+          "grip_rps": 10.0,
+          "drive_g": 0.2
+        },
+        "trail": {
+          "rolling": 0.6,
+          "brake_g": 0.3,
+          "grip_rps": 12.0,
+          "drive_g": 0.1
+        },
+        "ground": {
+          "rolling": 0.6,
+          "brake_g": 0.3,
+          "grip_rps": 12.0,
+          "drive_g": 0.1
+        }
+      },
+      "length_scale": 0.5
     }
   },
   "starts": [

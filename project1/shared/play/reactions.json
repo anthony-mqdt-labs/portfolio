@@ -10,6 +10,11 @@
   "bump": {
    "about": "His body runs, tumbles or rolls into it faster than min_mps.",
    "min_mps": 1.5
+  },
+  "use": {
+   "about": "He uses a toy he carries (A7; shared/play/toys.js): the interact key with nothing else to do. folk lists how the cats nearby answer: look (stop and turn to him), come (walk over), pounce (dash in beside him, or at where the seeds fell), sniff (walk to where the seeds fell), chase (run to where it lands); each within within_m, only cats at least as curious or mischievous as it says; a cat takes the first answer in the list it fits, so the choosiest come first. A cat answers the same toy once a again_s; the toy can be used once a rearm_s.",
+   "again_s": 30,
+   "rearm_s": 3
   }
  },
  "kinds": {
@@ -261,6 +266,34 @@
      },
      "respawn_s": 25
     }
+   }
+  }
+ },
+ "toys": {
+  "bell": {
+   "label": "tobu's bell on a string",
+   "radius_m": 0.05,
+   "height_m": 0.3,
+   "reactions": {
+    "use": {"anim": "ring", "sound": "bell", "folk": [{"how": "pounce", "within_m": 15, "mischief": 0.6}, {"how": "come", "within_m": 25, "curiosity": 0.7}, {"how": "look", "within_m": 25}]}
+   }
+  },
+  "seeds": {
+   "label": "ume's seeds",
+   "radius_m": 0.08,
+   "height_m": 0.12,
+   "reactions": {
+    "use": {"anim": "scatter", "sound": "scatter", "particles": {"kind": "seeds", "count": 24, "colour": "#d8c27a"}, "swarm": {"kind": "butterflies", "count": 7, "seconds": 20, "colours": ["#f2c14e", "#e9e4d4", "#9fc5e8"]}, "scatter_m": 3,
+     "folk": [{"how": "pounce", "within_m": 15, "mischief": 0.6}, {"how": "sniff", "within_m": 20}]}
+   }
+  },
+  "propeller": {
+   "label": "juno's wind-up propeller",
+   "radius_m": 0.12,
+   "height_m": 0.1,
+   "reactions": {
+    "use": {"anim": "throw", "sound": "whirr", "throw": {"forward_mps": 7, "up_mps": 5, "spin_dps": 1440},
+     "folk": [{"how": "chase", "within_m": 30, "mischief": 0.5}, {"how": "look", "within_m": 30}]}
    }
   }
  }

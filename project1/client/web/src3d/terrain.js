@@ -23,6 +23,7 @@
  * blending, no seam, nothing to look wrong.
  */
 
+import { RIVER_BANK_M } from '../../../shared/activities/water.js';
 import { style, toonMaterial, waterMaterial, surfaceSpeeds } from "./style.js";
 
 import { BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, LinearFilter, Mesh, Group, RGFormat, ShapeUtils, Vector2 } from "../vendor/three.module.min.js";
@@ -337,7 +338,7 @@ function bendInside(line, i, t, declared) {
 
 // The river is drawn this much wider than declared on each bank (the wet channel runs 5 to 10 m past the map's
 // half width), so its edge tucks under the terrain and the depth fade, not a drawn line, ends it.
-const RIVER_BANK_OVERLAP_M = 24;
+// The walker's water reaches as far (shared/activities/water.js), so what is drawn wet is wet.
 // The slowest the river is drawn to run (m/s). Meadow reaches of Sierra rivers (the Merced in Yosemite Valley) run
 // about 0.5 to 1.5 m/s at summer flow; the map's near-level reaches computed 0.3, which read as a still canal.
 const RIVER_MIN_SPEED = .9;
@@ -466,7 +467,7 @@ export function buildWaterBodies(worldmap, grid = null, { bedGrid = grid, riverS
     const rowAt = (i, t) => {
       const [ax, ay, az] = line[i], [bx, by, bz] = line[i + 1];
       const x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = az + (bz - az) * t;
-      const declared = halves[i] + (halves[i + 1] - halves[i]) * t, half = declared + RIVER_BANK_OVERLAP_M;
+      const declared = halves[i] + (halves[i + 1] - halves[i]) * t, half = declared + RIVER_BANK_M;
       const [px, py] = line[Math.max(0, t === 0 ? i - 1 : i)], [qx, qy] = line[Math.min(line.length - 1, t === 1 ? i + 2 : i + 1)];
       const length = Math.hypot(qx - px, qy - py);
       const nx = -(qy - py) / length, ny = (qx - px) / length;
@@ -515,7 +516,7 @@ export function buildWaterBodies(worldmap, grid = null, { bedGrid = grid, riverS
       meshes.push(nearMesh("river_near", material, (cx, cy) => {
         const out = { positions: [], current: [], channel: [], wave: [], indices: [] }, COLUMNS = 13;
         for (let i = 0; i + 1 < line.length; i += 1) {
-          if (toSegment(cx, cy, line[i], line[i + 1]) > 110 + Math.max(halves[i], halves[i + 1]) + RIVER_BANK_OVERLAP_M) continue;
+          if (toSegment(cx, cy, line[i], line[i + 1]) > 110 + Math.max(halves[i], halves[i + 1]) + RIVER_BANK_M) continue;
           const steps = Math.max(1, Math.ceil(Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]) / 2)), first = out.positions.length / 3;
           const rows = [];
           for (let k = 0; k <= steps; k += 1) { const r = rowAt(i, k / steps); rows.push(r.wet); pushRow(r, COLUMNS, out); }

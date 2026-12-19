@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "units": "SI; metres, seconds",
+  "model": "In the winter world the bodies listed here freeze. walk.js createWalkHeight then takes their surface as the floor and no longer calls them water, and ride.js createRideHeight takes it from there for skis and the unicycle, so nothing can fall through. Short skis that run onto the ice become skates. On the ice the footing is the 'ice' surface (balance.json), which tips over from pace and hard turns; with skates on (state.skates, B in the client; they come off at the shore) moves.js walks with the `skate` tuning laid over the player's walk rules: a slow push, a long glide, momentum through turns.",
+  "frozen_bodies": ["lake"],
+  "skate": {"walk_mps": 4, "run_mps": 10, "accel_mps2": 4, "decel_mps2": 0.5}
+}

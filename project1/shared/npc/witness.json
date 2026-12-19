@@ -1,0 +1,14 @@
+{
+ "version": 1,
+ "player_name": "Ronin",
+ "visit_gap_s": 180,
+ "look_s": 3,
+ "events": {
+  "tumble": {"intent": "player_tumbled", "see_m": 45, "hear_m": 10, "again_s": 25, "weight": 0.6},
+  "whack": {"intent": "player_whacked", "see_m": 30, "hear_m": 18, "again_s": 40, "weight": 0.4},
+  "bug_on_head": {"intent": "bug_on_head", "see_m": 12, "hear_m": 0, "again_s": 90, "weight": 0.3},
+  "fly_over": {"intent": "player_flew_over", "see_m": 90, "hear_m": 0, "again_s": 120, "weight": 0.4},
+  "roll": {"see_m": 45, "hear_m": 6, "again_s": 25, "weight": 0.2},
+  "somersault": {"see_m": 45, "hear_m": 0, "again_s": 25, "weight": 0.3}
+ }
+}

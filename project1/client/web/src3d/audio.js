@@ -9,7 +9,9 @@ import {createWaterVoices} from './water-audio.js';
 /** `water` ({worldmap, rafts}) voices the river, falls, lake and the swimmer (water-audio.js); without it only the
  * old water noise at the nearest habitat plays. */
 export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=null,dialogueBytes=null,water=null){
-  let context=null,birds=null,beeVoices=[],waterNoise=null,waterVoices=null,muffle=null,submerged=0,lastUpdate=null,motor=null,wind=null,vario=null,cues=null,characterBus=null,paraVoice=null,windWaterBus=null,windWaterEnabled=true,enabled=true,ambienceStarted=false;
+  // Voices other modules own (the festival fire): built on the audio context when it starts, heard through `muffle`.
+  const voices=[];
+  let frozen=false,context=null,birds=null,beeVoices=[],waterNoise=null,waterVoices=null,muffle=null,submerged=0,lastUpdate=null,motor=null,wind=null,vario=null,cues=null,characterBus=null,paraVoice=null,windWaterBus=null,windWaterEnabled=true,enabled=true,ambienceStarted=false;
   let dialogueBuffer=null, dialogueSource=null, dialogueActive=false, chargeBuffer=null, chargeReady=null;
   function stopDialogue(){
     if(!dialogueSource)return;
@@ -56,6 +58,7 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
         installCues(null);
       });
     }else installCues(null);
+    for(const make of voices)make(context,muffle);
     birds=createBirds(context,createTreeIndex(trees),{out:muffle});beeVoices=Array.from({length:3},()=>createBeeVoice(context));
     windWaterBus=context.createGain();windWaterBus.gain.value=0;windWaterBus.connect(muffle);
     function noise(frequency,gain,spatial=false){const source=context.createBufferSource();source.buffer=buffer;source.loop=true;
@@ -66,6 +69,7 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
     const tone=context.createOscillator(),toneLevel=context.createGain();tone.type='sine';tone.frequency.value=700;toneLevel.gain.value=0;tone.connect(toneLevel).connect(context.destination);tone.start();vario={tone,level:toneLevel};
     wind=noise(550,.055);waterNoise=noise(1400,.3,true);paraVoice=createParaVoice(context,context.destination,windWaterBus);
     if(water)waterVoices=createWaterVoices(context,{bus:windWaterBus,foley:characterBus,river:waterNoise,buffer},{worldmap:water.worldmap,habitats:habitats.habitats,rafts:water.rafts??[],riverSurface:water.riverSurface,contacts:water.contacts});
+    waterVoices?.setFrozen(frozen);
     const oscillator=context.createOscillator();oscillator.type='sawtooth';oscillator.frequency.value=85;const level=context.createGain();level.gain.value=0;const filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=350;oscillator.connect(filter).connect(level).connect(context.destination);oscillator.start();motor={oscillator,level};
   }
   // Open the audio device and build its graph while the journal is still loading.
@@ -120,6 +124,31 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
     source.start(at,offset,length);
     return true;
   }
+  /** A7's toys, synthesized (no recording), placed at `at` ({x, y, z}, sim coordinates): 'bell' a small brass ring
+   * (inharmonic partials, long decay), 'scatter' a dry patter of seeds (filtered noise), 'whirr' a wind-up propeller
+   * spinning down (a buzzing saw falling in pitch). */
+  function toy(kind,at){
+    if(!enabled||context?.state!=='running')return false;
+    const t=context.currentTime,out=context.createGain(),panner=context.createPanner(),parts=[];
+    panner.panningModel='HRTF';panner.refDistance=6;panner.positionX.value=at.x;panner.positionY.value=at.z+1;panner.positionZ.value=-at.y;
+    out.connect(panner).connect(context.destination);
+    const tone=(type,hz,level,from,to,end)=>{const o=context.createOscillator(),g=context.createGain();o.type=type;o.frequency.setValueAtTime(hz,t);
+      g.gain.setValueAtTime(0,t+from);g.gain.linearRampToValueAtTime(level,t+from+.005);g.gain.exponentialRampToValueAtTime(.0001,t+to);o.connect(g).connect(out);o.start(t+from);o.stop(t+end);parts.push(o,g);return o;};
+    if(kind==='bell'){
+      // Two strikes, the second softer: a bell shaken on its string.
+      for(const [from,k] of [[0,1],[.18,.6]])for(const [m,l,d] of [[1,.22,1.6],[2.76,.12,1],[5.4,.06,.6],[8.9,.03,.35]])tone('sine',1320*m,l*k,from,from+d,from+d+.05);
+    }else if(kind==='scatter'){
+      const n=Math.floor(context.sampleRate*.5),buf=context.createBuffer(1,n,context.sampleRate),d=buf.getChannelData(0);
+      for(let i=0;i<n;i++){const grain=(i%Math.floor(context.sampleRate*.018))<60?1:0;d[i]=(Math.random()*2-1)*(.15+grain*.85)*(1-i/n);}
+      const src=context.createBufferSource(),band=context.createBiquadFilter(),g=context.createGain();src.buffer=buf;band.type='bandpass';band.frequency.value=3200;band.Q.value=1.2;g.gain.value=.5;
+      src.connect(band).connect(g).connect(out);src.start(t);parts.push(src,band,g);
+    }else if(kind==='whirr'){
+      const o=tone('sawtooth',180,.09,0,1.4,1.45),lfo=context.createOscillator(),depth=context.createGain();o.frequency.exponentialRampToValueAtTime(70,t+1.4);
+      lfo.frequency.setValueAtTime(38,t);lfo.frequency.linearRampToValueAtTime(14,t+1.4);depth.gain.value=40;lfo.connect(depth).connect(o.frequency);lfo.start(t);lfo.stop(t+1.45);parts.push(lfo,depth);
+    }else return false;
+    setTimeout(()=>{for(const p of parts)p.disconnect();out.disconnect();panner.disconnect();},2500);
+    return true;
+  }
   function update(camera,navigation,nearby,presentation=null){
     if(!enabled||!context||!birds||!camera||!navigation)return;
     const listener=context.listener,t=context.currentTime,position=camera.position;
@@ -172,7 +201,9 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
     submerged=Math.max(0,depth??0);if(!muffle)return;
     muffle.frequency.setTargetAtTime(submerged>0?Math.max(260,520-submerged*12):20000,context.currentTime,.08);
   }
-  return {prepare,toggle,unlock,update,meow,setWindWaterEnabled,setUnderwater,playDialogue,stopDialogue,setDialogueActive,get windWaterEnabled(){return windWaterEnabled;},cue:name=>{if(enabled&&context?.state==='running')cues?.(name);},get paraTargets(){return paraVoice?.targets;},dispose(){paraVoice?.dispose();context?.close();}};
+  /** The winter world: the falls and the lake's lapping are ice, so they make no sound. */
+  function setFrozen(on){frozen=on;waterVoices?.setFrozen(on);}
+  return {setFrozen,addVoice(make){voices.push(make);if(context&&context.state!=='closed')make(context,muffle);},prepare,toggle,unlock,update,meow,toy,setWindWaterEnabled,setUnderwater,playDialogue,stopDialogue,setDialogueActive,get windWaterEnabled(){return windWaterEnabled;},cue:name=>{if(enabled&&context?.state==='running')cues?.(name);},get paraTargets(){return paraVoice?.targets;},dispose(){paraVoice?.dispose();context?.close();}};
 }
 /** One bumblebee: a soft low buzz (saw plus an octave-down triangle, low-passed) that wanders in pitch and pulses
  * lazily, with a breath of wing air, placed in space by an HRTF panner. Silent until its gain is raised. */

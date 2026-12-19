@@ -116,12 +116,13 @@ function sweptBox(box,from,to,radius){
 
 export function createCollisionIndex(shapes,cellM=64){
   const cells=new Map();
-  for(const shape of shapes)for(let y=Math.floor(shape.min[1]/cellM);y<=Math.floor(shape.max[1]/cellM);y++)for(let x=Math.floor(shape.min[0]/cellM);x<=Math.floor(shape.max[0]/cellM);x++){
+  const insert=shape=>{for(let y=Math.floor(shape.min[1]/cellM);y<=Math.floor(shape.max[1]/cellM);y++)for(let x=Math.floor(shape.min[0]/cellM);x<=Math.floor(shape.max[0]/cellM);x++){
     const key=`${x},${y}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(shape);
-  }
+  }};
+  shapes.forEach(insert);
   const gather=(from,to,radius)=>{
     const candidates=new Set();
-    for(let y=Math.floor((Math.min(from[1],to[1])-radius)/cellM);y<=Math.floor((Math.max(from[1],to[1])+radius)/cellM);y++)for(let x=Math.floor((Math.min(from[0],to[0])-radius)/cellM);x<=Math.floor((Math.max(from[0],to[0])+radius)/cellM);x++)for(const b of cells.get(`${x},${y}`)??[])candidates.add(b);
+    for(let y=Math.floor((Math.min(from[1],to[1])-radius)/cellM);y<=Math.floor((Math.max(from[1],to[1])+radius)/cellM);y++)for(let x=Math.floor((Math.min(from[0],to[0])-radius)/cellM);x<=Math.floor((Math.max(from[0],to[0])+radius)/cellM);x++)for(const b of cells.get(`${x},${y}`)??[])if(!b.off)candidates.add(b);
     return candidates;
   };
   const reaches=(shape,from,to,radius)=>[0,1,2].every(a=>Math.max(from[a],to[a])+radius>=shape.min[a]&&Math.min(from[a],to[a])-radius<=shape.max[a]);
@@ -142,6 +143,8 @@ export function createCollisionIndex(shapes,cellM=64){
     return best;
   };
   /** Solids whose surface is within `radius` of `point` (an untyped box: its extent grown by `radius`). */
+  // (A solid that comes and goes, like the winter festival, is added once and switched by its `off` flag.)
+  hit.add=insert;
   hit.near=(point,radius)=>[...gather(point,point,radius)].filter(shape=>!shape.soft&&reaches(shape,point,point,radius)&&(
     shape.type==='trunk'?inTrunk(shape.trunk,point[2],radius)&&surfaceGap(shape,point)<=radius:
     shape.type==='mesh'?meshNearest(shape,point,radius)!==null:true));

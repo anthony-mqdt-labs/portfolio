@@ -12,19 +12,24 @@ import {wallMove,stepWall} from './wall.js';
 import {createBalance,stepBalance,senseGround,DOWN} from './balance.js';
 
 /** Walking spent against a balance budget (balance.js), when the world gives one:
- * `world.balance = {config, surfaceAt(x, y) → 'grass'|'granite'|'snow'}`. On the ground
+ * `world.balance = {config, surfaceAt(x, y) → 'grass'|'granite'|'snow'}`; on ice the surface is 'ice'. On the ground
  * the budget scales the legs' response; once he is down, the balance's velocity moves
  * him through the same swept collision as walking, with his legs out of it. In the air
  * (a jump, a fall) the budget waits. `input.tuck` asks for a roll. Without
  * `world.balance` this is stepWalk, field for field. */
 export function stepGround(state,input,dt,config,world,height=world.height){
+  // On ice (`world.iceAt`, skate.json) the footing is 'ice'; with `state.skates` on (B, by the client) he skates
+  // on `world.skate`'s tuning. Off the ice the skates come off.
+  const ice=!state.deck&&world.iceAt?.(state.x,state.y)!=null;
+  if(!ice&&state.skates)state={...state,skates:false};
+  if(ice&&state.skates&&world.skate)config={...config,...world.skate};
   const bal=world.balance;
   if(!bal)return stepWalk(state,input,dt,config,height,world.hitTest);
   const before=state.balance??createBalance();
   const onFeet=(state.grounded??true)&&['grounded',undefined].includes(state.jumpPhase);
   if(!onFeet&&!DOWN.has(before.phase))return {...stepWalk(state,input,dt,config,height,world.hitTest),balance:before};
   // On a deck the boards are level and timber, whatever the slope below them.
-  const ground=state.deck?{...senseGround(()=>state.z,state.x,state.y),surface:'granite'}:{...senseGround(height,state.x,state.y),surface:bal.surfaceAt(state.x,state.y)};
+  const ground=state.deck?{...senseGround(()=>state.z,state.x,state.y),surface:'granite'}:{...senseGround(height,state.x,state.y),surface:ice?'ice':bal.surfaceAt(state.x,state.y)};
   const b=stepBalance(before,ground,{vx:state.vx??0,vy:state.vy??0},input,dt,bal.config);
   if(DOWN.has(b.phase)){
     // No traction: the legs neither push nor brake, so the balance's velocity carries

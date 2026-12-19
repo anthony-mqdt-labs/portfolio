@@ -13,27 +13,32 @@
  *     lake with `outline_xy_m`: inside the shoreline ring;
  *     river with `polyline_xyz_m`: falling polyline with `half_widths_m`;
  *     oval lake and level river: footprint plus `bank_m` envelope.
+ *  3. past a falling river's half width, if nothing above claims the point: as
+ *     far as its sheet is drawn (RIVER_BANK_M), until the first ground that
+ *     stands over the surface. The channel runs wider than the map declares.
  * In every shape the floor must also lie below the surface (+5 cm), so the
  * terrain decides the exact shoreline inside the declared footprint.
  */
 const RIVER_MPS=.6;  // a river's current until the map declares `current_mps`
+export const RIVER_BANK_M=24;  // a river stays wet this far past its declared half width, to its first bank; its sheet is drawn as far (terrain.js)
 const AWASH_M=.05;   // floor this far above the surface still counts as wet
 
 /** The nearest segment of a falling centreline that covers the point within
- * its interpolated half width: the surface there and the downhill direction. */
-function nearestOnLine(line,halfWidths,halfWidth,x,y){
+ * its interpolated half width, or lies up to `past` metres beyond it: the surface there, the downhill
+ * direction, the nearest point of the line and the half width. Runs whose water lies under `floor` are skipped. */
+function nearestOnLine(line,halfWidths,halfWidth,x,y,past=0,floor=-Infinity){
   let nearest=null;
   for(const c of lineChunks(line,halfWidths,halfWidth)){
-    if(x<c.x0||x>c.x1||y<c.y0||y>c.y1)continue;
+    if(x<c.x0-past||x>c.x1+past||y<c.y0-past||y>c.y1+past||floor>=c.top)continue;
     for(let i=c.from;i<c.to;i++){
       const a=line[i-1],b=line[i],dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
       if(!length)continue;
       const t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(length*length)));
       const distance=Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t);
       const half=halfWidths?halfWidths[i-1]+(halfWidths[i]-halfWidths[i-1])*t:halfWidth;
-      if(distance>half||distance>=(nearest?.distance??Infinity))continue;
+      if(distance>half+past||distance>=(nearest?.distance??Infinity))continue;
       const sign=b[2]>a[2]?-1:1;  // the polyline may be listed uphill
-      nearest={distance,surface:a[2]+(b[2]-a[2])*t,flow:[dx/length*sign,dy/length*sign]};
+      nearest={distance,half,at:[a[0]+dx*t,a[1]+dy*t],surface:a[2]+(b[2]-a[2])*t,flow:[dx/length*sign,dy/length*sign]};
     }
   }
   return nearest;
@@ -47,18 +52,18 @@ function lineChunks(line,halfWidths,halfWidth){
   const cached=chunkCache.get(line);if(cached&&cached.halfWidths===halfWidths&&cached.halfWidth===halfWidth)return cached.chunks;
   const chunks=[];
   for(let from=1;from<line.length;from+=CHUNK){
-    const to=Math.min(line.length,from+CHUNK);let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,reach=0;
-    for(let i=from-1;i<to;i++){const [px,py]=line[i];x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);
+    const to=Math.min(line.length,from+CHUNK);let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,reach=0,top=-Infinity;
+    for(let i=from-1;i<to;i++){const [px,py]=line[i];x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);top=Math.max(top,line[i][2]+AWASH_M);
       reach=Math.max(reach,halfWidths?halfWidths[i]:halfWidth);}
     if(!Number.isFinite(reach))reach=Infinity;
-    chunks.push({from,to,x0:x0-reach,x1:x1+reach,y0:y0-reach,y1:y1+reach});
+    chunks.push({from,to,x0:x0-reach,x1:x1+reach,y0:y0-reach,y1:y1+reach,top});
   }
   chunkCache.set(line,{halfWidths,halfWidth,chunks});return chunks;
 }
 
 const ringBoxes=new WeakMap();
 /** Even-odd ring test; the ring's last point is not repeated. */
-function insideRing(ring,x,y){
+export function insideRing(ring,x,y){
   let box=ringBoxes.get(ring);
   if(!box){box=[Infinity,-Infinity,Infinity,-Infinity];for(const [px,py] of ring){box[0]=Math.min(box[0],px);box[1]=Math.max(box[1],px);box[2]=Math.min(box[2],py);box[3]=Math.max(box[3],py);}ringBoxes.set(ring,box);}
   if(x<box[0]||x>box[1]||y<box[2]||y>box[3])return false;
@@ -102,7 +107,20 @@ export function createWater(worldmap,floorHeight){
         if(Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t)<=Math.max(b.width_start_m,b.width_end_m)/2+b.bank_m)return water(b.surface_z_m,[dx/Math.hypot(dx,dy),dy/Math.hypot(dx,dy)],b.current_mps??RIVER_MPS,b.id);
       }
     }
-    return null;
+    return shelf(x,y,z,wet,water);
+  };
+  // Shape 3: the strip between a river's declared edge and its bank.
+  const rivers=[...reaches.map(r=>({id:r.id,line:r.polyline_xyz_m,halves:r.half_widths_m,half:r.half_width_m,mps:r.current_mps})),
+    ...bodies.filter(b=>b.kind==='river'&&b.polyline_xyz_m).map(b=>({id:b.id,line:b.polyline_xyz_m,halves:b.half_widths_m,half:Math.max(b.width_start_m??0,b.width_end_m??0)/2,mps:b.current_mps}))];
+  // A river's own end is not a bank; where two lines meet (block and reach) it is not an end.
+  const tips=rivers.flatMap(r=>[r.line[0],r.line.at(-1)]).filter((p,i,all)=>!all.some((q,k)=>k!==i&&Math.hypot(p[0]-q[0],p[1]-q[1])<1));
+  const shelf=(x,y,z,wet,water)=>{
+    let best=null;for(const r of rivers){const hit=nearestOnLine(r.line,r.halves,r.half,x,y,RIVER_BANK_M,z);if(hit&&!(hit.distance>=best?.distance))best={...hit,r};}
+    if(!best||best.distance<=best.half||!wet(best.surface))return null;
+    const [cx,cy]=best.at;if(tips.some(p=>p[0]===cx&&p[1]===cy))return null;
+    const ux=(x-cx)/best.distance,uy=(y-cy)/best.distance;
+    for(let d=best.half;d<best.distance;d+=2){const z=floorHeight(cx+ux*d,cy+uy*d);if(!(z<best.surface))return null;}
+    return water(best.surface,best.flow,best.r.mps??RIVER_MPS,best.r.id);
   };
   return {waterAt};
 }

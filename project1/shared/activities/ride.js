@@ -36,17 +36,20 @@ export function startRide(config,start,height){
     grounded:true,airtime:0,crashed:null,surface:null,distance:0,topSpeed:0,startZ:height(x,y)};
 }
 
-/** Surface under a point: 'snow' where the stamp is deep enough, 'trail' on a graded tread, else 'ground'. */
-export function createSurfaceSampler(config,snowAt,trail){
-  return (x,y)=>snowAt(x,y)>=config.snow_min_depth_m?'snow':trail(x,y)?.beyond===0?'trail':'ground';
+/** Surface under a point: 'snow' where the stamp is deep enough, 'trail' on a graded tread, else 'ground'.
+ * `winter()` true (the winter world, S2 D1): snow lies on everything, trails included. */
+export function createSurfaceSampler(config,snowAt,trail,winter=null){
+  return (x,y)=>winter?.()||snowAt(x,y)>=config.snow_min_depth_m?'snow':trail(x,y)?.beyond===0?'trail':'ground';
 }
 
 /** The riding surface: each graded track's bench, flat at its profile height to `bench_m` from the
  * centreline and joining the terrain over `shoulder_m` (the same rule `shared/terrain/trails.py`
  * cuts into the 8 m height grid, evaluated here at full resolution, so where switchback legs pass
- * closer than the grid can hold, the wheel or ski still runs on the graded bench). */
-export function createRideHeight(terrain,trail){
-  return (x,y)=>{const t=trail(x,y),g=terrain(x,y);if(!t)return g;const k=clamp((t.d-t.bench)/t.shoulder,0,1);return t.z+(g-t.z)*k*k*(3-2*k);};
+ * closer than the grid can hold, the wheel or ski still runs on the graded bench).
+ * `iceAt` (walk.js createWalkHeight): a frozen lake's surface where there is one, floor for riders as for walkers. */
+export function createRideHeight(terrain,trail,iceAt=()=>null){
+  const land=(x,y)=>{const t=trail(x,y),g=terrain(x,y);if(!t)return g;const k=clamp((t.d-t.bench)/t.shoulder,0,1);return t.z+(g-t.z)*k*k*(3-2*k);};
+  return (x,y)=>{const z=land(x,y),i=iceAt(x,y);return i===null?z:Math.max(z,i);};
 }
 
 /** Bilinear snow depth in metres from `snow_cover.json`'s run-length depth grid; the decoded grid rides along. */

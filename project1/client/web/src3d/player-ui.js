@@ -9,6 +9,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { HOUR_LABELS as TIME_LABELS } from './journey-hours.js';
 
+const CARDS_KEY='tumbler.controls-seen.v1';
 const TRAVEL_PLACES=['tumble-hill','tree-village','lake-shore'];
 // A paraglider seen from the front: the canopy's arc, its lines, the pilot hanging below.
 const PARAGLIDER='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 10C5 4 19 4 21.5 10C16 7.6 8 7.6 2.5 10Z" fill="currentColor"/><path d="M4.2 9.6 12 17.2M19.8 9.6 12 17.2M12 8.2v9" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/></svg>';
@@ -22,7 +23,7 @@ const CONTROLS={
     ['Dodge at a run',['Shift + Ctrl'],['LB + R3']],['Bound out of a slide',['Space'],['A']],
     ['Draw the katana',['F'],['Y']],['Slash',['Q','Click'],['B']],['Charge, held',['R'],['RT']],
     ['Wall run: jump along a wall at speed',['Space'],['A']],['Wall jump, on a wall',['Space'],['A']],
-    ['Climb by moving into a trunk',['WASD'],['L stick']],['Launch from a giant redwood crown',['1','2','3'],['D-pad','X']],['First person',['V'],['L3']],['Build or service equipment nearby',['I'],['RB']],['Board the gondola, on a station deck',['G'],['RB']],['Map',['Esc','M'],['Menu']]]},
+    ['Climb by moving into a trunk',['WASD'],['L stick']],['Launch from a giant redwood crown',['1','2','3'],['D-pad','X']],['Talk, take, give or pick up, beside a neighbour or a parcel',['E'],['X']],['Leave a game of tag',['N'],['D-pad down']],['Use a toy a neighbour gave you, one after another',['U'],['D-pad left']],['Ride the wagon down a slope, facing downhill',['E'],['X']],['First person',['V'],['L3']],['Build or service equipment nearby',['I'],['RB']],['Board the gondola, on a station deck',['G'],['RB']],['Map',['Esc','M'],['Menu']]]},
   stair:{title:'On a tree village stair',rows:[
     ['Climb or go down the stair',['WASD'],['L stick']],['Step off at a gallery, at a gap in the rail',['WASD'],['L stick']],
     ['Hop along the stair',['Space'],['A']],['Vault the handrail, or jump off where it is open: push out and jump',['Space'],['A']],['Slide down the handrail, held',['Shift'],['LB']],
@@ -64,7 +65,7 @@ function legend(rows,{caption}={}){
     el('div',{className:'control-head'},el('span',{textContent:''}),el('span',{textContent:'Keyboard'}),el('span',{textContent:'Controller'})),...rows.map(controlRow));
 }
 
-export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,course,launch,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,flightStatsDock}){
+export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,course,launch,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,flightStatsDock,savedGame}){
   // The map offers three places to fast-travel to and two speed-wing launches (spots). The rest of the valley is
   // still drawn, and the dev menu still reaches every place.
   const places=TRAVEL_PLACES.map(id=>allPlaces.find(p=>p.id===id)).filter(Boolean);
@@ -228,7 +229,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   function renderControls(){
     controlsSheet.replaceChildren(el('h2',{className:'controls-title',textContent:'Controls'}),
       el('div',{className:'controls-grid'},...['walk','stair','parakite'].map(m=>el('div',{className:'controls-group'},el('h3',{textContent:CONTROLS[m].title}),legend(CONTROLS[m].rows)))),
-      legend(MENU_CONTROLS.controls,{caption:'This page'}));
+      legend(MENU_CONTROLS.controls,{caption:'This page'}),...(savedGame?[savedGame()]:[]));
   }
   function show(name){sheetName=name;sheet.hidden=name!=='map';controlsSheet.hidden=name!=='controls';menu.classList.toggle('scene',sceneShown());syncLight();if(name==='controls')renderControls();else{renderSide();hold();layout();}}
   function openMenu(){
@@ -253,11 +254,14 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   window.addEventListener('resize',()=>{if(open){hold();layout();}});
 
   // ---- the key card while playing
-  // The card shows in full when an activity starts, then folds to where the map and all controls are,
+  // The card shows in full the first time an activity starts (once a browser), then folds to where the map and all controls are,
   // so it is there when needed and out of the view the rest of the time.
   // Folded, it keeps the view switch (the card's own View / First person row) and the map; controller
   // buttons show only while a controller is connected.
   let cardKey='',cardPad=false,foldTimer=0;
+  // Only the first time: it covers a third of the screen, and he changes how he moves just as the wagon spills.
+  const met=new Set((()=>{try{return JSON.parse(localStorage.getItem(CARDS_KEY))??[];}catch{return [];}})());
+  const meetCard=k=>{if(met.has(k))return false;met.add(k);try{localStorage.setItem(CARDS_KEY,JSON.stringify([...met]));}catch{}return true;};
   const padConnected=()=>[...(navigator.getGamepads?.()??[])].some(p=>p?.connected);
   const foldedPair=(label,keys,buttons,pad)=>[el('span',{textContent:label}),el('span',{className:'control-keys'},...keys.map(k=>glyph(k,'key'))),pad?el('span',{className:'control-pad'},...buttons.map(b=>glyph(b,'pad'))):null];
   const folded=(k,pad)=>{const view=CONTROLS[k].rows.find(([action])=>action==='View'||action==='First person');
@@ -268,6 +272,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
     // A controller connecting or leaving redraws the folded card in place.
     if(k===cardKey){if(pad!==cardPad){cardPad=pad;if(k&&card.classList.contains('folded'))fold(k);}return;}
     cardKey=k;cardPad=pad;card.hidden=!k;clearTimeout(foldTimer);if(!k)return;
+    if(!meetCard(k)){fold(k);return;}
     card.classList.remove('folded');card.replaceChildren(el('h3',{textContent:CONTROLS[k].title}),legend(CONTROLS[k].rows));
     foldTimer=setTimeout(()=>{if(cardKey===k)fold(k);},12000);}
 
@@ -361,5 +366,5 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   const mapPose=camera=>{camera.fov=62;camera.updateProjectionMatrix();camera.position.set((x0+x1)/2,groundRef+(y1-y0)/2/Math.tan(31*Math.PI/180),-(y0+y1)/2);camera.quaternion.copy(DOWN);camera.updateMatrixWorld();};
   // The paper map is drawn once (about 250 ms): at load, rather than on the first open.
   const prepare=()=>{if(!drawn)frame.prepend(draw());};
-  return {open:openMenu,close,arrived,hold,mapPose,prepare,get isOpen(){return open;},select:id=>select(spots.find(p=>p.id===id)??allPlaces.find(p=>p.id===id)??selected)};
+  return {open:openMenu,close,arrived,hold,notice,mapPose,prepare,get isOpen(){return open;},select:id=>select(spots.find(p=>p.id===id)??allPlaces.find(p=>p.id===id)??selected)};
 }

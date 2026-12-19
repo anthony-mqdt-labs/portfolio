@@ -4,10 +4,10 @@
  "axes": "X east, Y north, Z up",
  "sources": {
   "shared/world/worldmap.json": "3f1d645d5b97b6ca377babacd5a344dfc7ac6836aee34226cbd7b448b6cb9645",
-  "shared/world/out/world.json": "81f13f142cf57620af82fa4cebfaeeb133db867271fceceb1effc176df92d9b8",
-  "shared/world/out/heightmap.png": "1708cc788c3d5c72f4f5a24951706b2d56747c402c34bbb01b921be4bf5b9582",
+  "shared/world/out/world.json": "dbd4f7a31828146764ba4c7120f342a21a2f0bf4769b8de64a70aedd23b5e3fe",
+  "shared/world/out/heightmap.png": "57a6508d84ab40778d55d107512a9033585339cd4637daa26945a7344a45c24e",
   "shared/ecology/habitats.json": "b725e9458bfac2d04cc5abd279953960642bae2f4d2635014856a1675f619d4d",
-  "shared/geometry/granite/geology.json": "0352204bbb0980a600f62523ce94b2de8d1fe6dce159fd4083ca9f801f420afd"
+  "shared/geometry/granite/geology.json": "eae2e06d955e824f8c25d43fe1cf1a5242b903c82a0fb28ae9a4371083a37cf3"
  },
  "plantings": [
   {
@@ -43909,6 +43909,116 @@
    ],
    "yaw_deg": 314.41,
    "scale": 0.852
+  },
+  {
+   "asset": "waterside/crowfoot.glb",
+   "position_m": [
+    -1566.848,
+    -103.925,
+    28.829
+   ],
+   "yaw_deg": 88.76,
+   "scale": 1.097
+  },
+  {
+   "asset": "waterside/crowfoot.glb",
+   "position_m": [
+    -1560.536,
+    -90.058,
+    29.258
+   ],
+   "yaw_deg": 88.76,
+   "scale": 1.196
+  },
+  {
+   "asset": "waterside/crowfoot.glb",
+   "position_m": [
+    -1311.771,
+    8.77,
+    28.327
+   ],
+   "yaw_deg": 67.51,
+   "scale": 1.561
+  },
+  {
+   "asset": "waterside/crowfoot.glb",
+   "position_m": [
+    1107.211,
+    -223.238,
+    23.01
+   ],
+   "yaw_deg": -95.91,
+   "scale": 1.338
+  },
+  {
+   "asset": "waterside/crowfoot.glb",
+   "position_m": [
+    1227.701,
+    -454.916,
+    21.733
+   ],
+   "yaw_deg": 1.23,
+   "scale": 1.203
+  },
+  {
+   "asset": "waterside/crowfoot.glb",
+   "position_m": [
+    1290.919,
+    -419.895,
+    22.632
+   ],
+   "yaw_deg": 54.84,
+   "scale": 1.014
+  },
+  {
+   "asset": "waterside/crowfoot.glb",
+   "position_m": [
+    1537.34,
+    -169.124,
+    20.579
+   ],
+   "yaw_deg": -17.06,
+   "scale": 1.066
+  },
+  {
+   "asset": "waterside/crowfoot.glb",
+   "position_m": [
+    1550.166,
+    -195.14,
+    21.103
+   ],
+   "yaw_deg": -45.29,
+   "scale": 1.138
+  },
+  {
+   "asset": "waterside/crowfoot.glb",
+   "position_m": [
+    1558.595,
+    -206.495,
+    20.856
+   ],
+   "yaw_deg": -45.29,
+   "scale": 1.331
+  },
+  {
+   "asset": "waterside/crowfoot.glb",
+   "position_m": [
+    1595.182,
+    -243.393,
+    21.263
+   ],
+   "yaw_deg": -73.69,
+   "scale": 1.426
+  },
+  {
+   "asset": "waterside/crowfoot.glb",
+   "position_m": [
+    1752.867,
+    -567.108,
+    19.611
+   ],
+   "yaw_deg": 26.02,
+   "scale": 1.22
   }
  ],
  "deep_schools": [
@@ -43916,13 +44026,13 @@
    "id": "deep_00",
    "body": "lake",
    "centre_m": [
-    -708.416,
-    -65.623,
+    -358.071,
+    264.625,
     30.0
    ],
    "along": [
-    -0.870887,
-    -0.491484
+    0.440264,
+    -0.897869
    ],
    "radii_m": [
     45.0,
@@ -43930,24 +44040,24 @@
    ],
    "depth_range_m": [
     2.5,
-    12.663
+    14.0
    ],
    "current_mps": 0.0,
    "fish_count": 5,
-   "fish_scale": 1.784,
-   "seed": 756676
+   "fish_scale": 1.84,
+   "seed": 357374
   },
   {
    "id": "deep_01",
    "body": "lake",
    "centre_m": [
-    -356.581,
-    89.209,
+    -411.685,
+    -23.567,
     30.0
    ],
    "along": [
-    -0.168167,
-    -0.985759
+    0.983425,
+    0.181315
    ],
    "radii_m": [
     45.0,
@@ -43958,21 +44068,21 @@
     14.0
    ],
    "current_mps": 0.0,
-   "fish_count": 6,
-   "fish_scale": 1.642,
-   "seed": 104288
+   "fish_count": 7,
+   "fish_scale": 2.071,
+   "seed": 942305
   },
   {
    "id": "deep_02",
    "body": "lake",
    "centre_m": [
-    -833.253,
-    19.13,
+    -256.933,
+    -22.785,
     30.0
    ],
    "along": [
-    -0.602719,
-    0.797953
+    0.327328,
+    -0.944911
    ],
    "radii_m": [
     45.0,
@@ -43980,74 +44090,24 @@
    ],
    "depth_range_m": [
     2.5,
-    14.0
+    9.342
    ],
    "current_mps": 0.0,
-   "fish_count": 5,
-   "fish_scale": 1.954,
-   "seed": 734417
+   "fish_count": 7,
+   "fish_scale": 1.517,
+   "seed": 592285
   },
   {
    "id": "deep_03",
    "body": "lake",
    "centre_m": [
-    556.487,
-    148.488,
+    -575.627,
+    -18.425,
     30.0
    ],
    "along": [
-    -0.843976,
-    0.536382
-   ],
-   "radii_m": [
-    45.0,
-    25.0
-   ],
-   "depth_range_m": [
-    2.5,
-    9.267
-   ],
-   "current_mps": 0.0,
-   "fish_count": 8,
-   "fish_scale": 2.051,
-   "seed": 87758
-  },
-  {
-   "id": "deep_04",
-   "body": "lake",
-   "centre_m": [
-    -102.596,
-    56.768,
-    30.0
-   ],
-   "along": [
-    0.853277,
-    -0.521459
-   ],
-   "radii_m": [
-    45.0,
-    25.0
-   ],
-   "depth_range_m": [
-    2.5,
-    12.146
-   ],
-   "current_mps": 0.0,
-   "fish_count": 6,
-   "fish_scale": 1.622,
-   "seed": 791334
-  },
-  {
-   "id": "deep_05",
-   "body": "lake",
-   "centre_m": [
-    -435.243,
-    293.956,
-    30.0
-   ],
-   "along": [
-    0.348288,
-    0.937388
+    -0.740625,
+    0.671919
    ],
    "radii_m": [
     45.0,
@@ -44058,61 +44118,111 @@
     14.0
    ],
    "current_mps": 0.0,
-   "fish_count": 6,
-   "fish_scale": 1.631,
-   "seed": 420433
+   "fish_count": 8,
+   "fish_scale": 1.855,
+   "seed": 341098
+  },
+  {
+   "id": "deep_04",
+   "body": "lake",
+   "centre_m": [
+    21.682,
+    278.112,
+    30.0
+   ],
+   "along": [
+    -0.538526,
+    -0.842609
+   ],
+   "radii_m": [
+    45.0,
+    25.0
+   ],
+   "depth_range_m": [
+    2.5,
+    8.103
+   ],
+   "current_mps": 0.0,
+   "fish_count": 7,
+   "fish_scale": 1.645,
+   "seed": 389955
+  },
+  {
+   "id": "deep_05",
+   "body": "lake",
+   "centre_m": [
+    548.95,
+    200.19,
+    30.0
+   ],
+   "along": [
+    -0.018771,
+    0.999824
+   ],
+   "radii_m": [
+    45.0,
+    25.0
+   ],
+   "depth_range_m": [
+    2.5,
+    11.813
+   ],
+   "current_mps": 0.0,
+   "fish_count": 7,
+   "fish_scale": 2.055,
+   "seed": 356258
   }
  ],
  "rafts": [
   {
    "centre_m": [
-    -483.014,
-    503.25,
-    30.0
-   ],
-   "radius_m": 22.0,
-   "count": 5,
-   "seed": 489337
-  },
-  {
-   "centre_m": [
-    -1004.488,
-    -47.503,
+    84.741,
+    211.915,
     30.0
    ],
    "radius_m": 22.0,
    "count": 6,
-   "seed": 134805
+   "seed": 155619
   },
   {
    "centre_m": [
-    -217.224,
-    419.03,
+    622.117,
+    58.394,
     30.0
    ],
    "radius_m": 22.0,
    "count": 4,
-   "seed": 819684
+   "seed": 566875
   },
   {
    "centre_m": [
-    682.465,
-    138.541,
+    -1173.887,
+    170.149,
     30.0
    ],
    "radius_m": 22.0,
    "count": 3,
-   "seed": 196992
+   "seed": 700452
   },
   {
    "centre_m": [
-    -1107.247,
-    227.772,
+    -217.531,
+    435.81,
     30.0
    ],
    "radius_m": 22.0,
-   "count": 4,
-   "seed": 218555
+   "count": 5,
+   "seed": 772918
+  },
+  {
+   "centre_m": [
+    -780.604,
+    -182.768,
+    30.0
+   ],
+   "radius_m": 22.0,
+   "count": 3,
+   "seed": 615725
   }
  ]
 }

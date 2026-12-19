@@ -85,7 +85,7 @@ export function describe(world,cat){
   const m=cat.mind,mood=moodOf(cat),lowest=NEEDS.reduce((a,b)=>cat.needs[b]<cat.needs[a]?b:a);
   const seen=m.seen.slice(0,5).map(e=>`${e.name} ${Math.round(e.distance_m)} m ${side(e.bearing_deg)}${e.doing?` (${e.doing})`:''}`);
   const heard=cat.events.filter(e=>e.event==='heard').slice(-2).map(e=>`${e.from} said "${e.text}"`);
-  return [`You are ${cat.name}. ${cat.bio}`,`You feel ${mood.label}; you most need ${lowest}.`,cat.activity?`You are busy with: ${cat.activity}.`:'You are not doing anything.',
+  return [`You are ${cat.name}. ${cat.bio}`,`You feel ${mood.label}; you most need ${lowest}.`,cat.activity?`You are busy with: ${cat.activity}.`:'You are not doing anything.',...(m.because?[`On your mind: ${m.because}`]:[]),
     seen.length?`You can see ${seen.join(', ')}.`:'Nobody is in sight.',...(heard.length?[`You heard: ${heard.join('; ')}.`]:[])].join(' ');
 }
 

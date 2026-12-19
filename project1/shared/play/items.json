@@ -1,0 +1,29 @@
+{
+ "version": 1,
+ "about": "Things the player can carry, read by shared/play/items.js. Only what a thing is and how it falls: who a parcel is for, and what is inside, belong to the story. Adding a carried thing is a row here. A toy (A7) is given by `from` after his delivery, and `toy` names its row in reactions.json.",
+ "loose": {
+  "about": "How a dropped thing moves: it leaves the hands carry_m above the feet with the player's velocity, falls, slides against friction, and stops below rest_mps or after max_s. Several dropped together spread fan_deg apart. One that travelled at least rolled_m tumbled along with the player.",
+  "carry_m": 0.9,
+  "gravity_mps2": 9.8,
+  "friction": 0.5,
+  "rest_mps": 0.15,
+  "max_s": 8,
+  "fan_deg": 25,
+  "rolled_m": 4
+ },
+ "rest": {
+  "about": "Where a dropped thing may lie: ground no steeper than max_grade (below what any walking surface in balance.json holds), found by walking from the player towards where it landed in cells of cell_m. The search stops after patience_cells without getting closer, or max_cells in all.",
+  "max_grade": 0.4,
+  "cell_m": 1,
+  "patience_cells": 60,
+  "max_cells": 2000
+ },
+ "items": {
+  "parcel_tobu": {"kind": "parcel", "label": "Tobu's parcel", "radius_m": 0.16},
+  "parcel_juno": {"kind": "parcel", "label": "Juno's parcel", "radius_m": 0.18},
+  "parcel_ume": {"kind": "parcel", "label": "Ume's parcel", "radius_m": 0.15},
+  "toy_bell": {"kind": "toy", "toy": "bell", "from": "tobu", "label": "Tobu's bell", "gift": "a bell on a string", "radius_m": 0.05},
+  "toy_seeds": {"kind": "toy", "toy": "seeds", "from": "ume", "label": "Ume's seeds", "gift": "a bag of seeds", "radius_m": 0.08},
+  "toy_propeller": {"kind": "toy", "toy": "propeller", "from": "juno", "label": "Juno's propeller", "gift": "a wind-up propeller", "radius_m": 0.12}
+ }
+}

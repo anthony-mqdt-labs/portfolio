@@ -19,10 +19,11 @@ export const DOWN=new Set(['trip','tumble','slide','recover','roll']);
 
 export function createBalance(){return {phase:'steady',budget:1,t:0,vx:0,vy:0,spin:0,auto:false,tuckHeld:false,load:0};}
 
-/** How hard the ground is working the body: 1 is all it can sustain. */
-export function balanceLoad(config,surface,grade,speed){
+/** How hard the ground is working the body: 1 is all it can sustain. `sideways` is the body's
+ * acceleration across its motion (m/s²), which only a surface with a turn_weight feels. */
+export function balanceLoad(config,surface,grade,speed,sideways=0){
   const b=config.budget,k=surfaceRules(config,surface);
-  return b.speed_weight*speed/b.speed_ref_mps+b.slope_weight*grade/k.hold_grade;
+  return b.speed_weight*speed/(k.speed_ref_mps??b.speed_ref_mps)+b.slope_weight*grade/k.hold_grade+(k.turn_weight??0)*sideways/config.gravity_mps2;
 }
 
 function surfaceRules(config,surface){
@@ -39,7 +40,14 @@ export function stepBalance(state,ground,body,input,dt,config){
   if(!(dt>0)||!Number.isFinite(dt))return {...state};
   const s={...createBalance(),...state},n=Math.ceil(dt/config.step_s-1e-9),h=dt/n;
   const tuckEdge=!!input.tuck&&!s.tuckHeld;s.tuckHeld=!!input.tuck;
-  if(!DOWN.has(s.phase)){s.vx=body.vx??0;s.vy=body.vy??0;}
+  // Turning: the part of the change since last step that is across the motion, from the velocity the
+  // state last carried (the body's, on its feet). Only a surface with a turn_weight reads it.
+  let sideways=0;
+  if(!DOWN.has(s.phase)){
+    const bx=body.vx??0,by=body.vy??0,v=Math.hypot(bx,by);
+    if(v>.5)sideways=Math.abs((bx-s.vx)*by-(by-s.vy)*bx)/v/dt;
+    s.vx=bx;s.vy=by;
+  }
   const k=surfaceRules(config,ground.surface),p=config.phases,r=config.roll,g=config.gravity_mps2;
   const grade=Math.max(0,ground.grade??0),[ux,uy]=grade>0?ground.downhill:[0,0];
   const sin=grade/Math.hypot(1,grade),cos=1/Math.hypot(1,grade);
@@ -52,7 +60,7 @@ export function stepBalance(state,ground,body,input,dt,config){
     const speed=Math.hypot(s.vx,s.vy);
     switch(s.phase){
       case 'steady':case 'stumble':{
-        s.load=balanceLoad(config,ground.surface,grade,speed);
+        s.load=balanceLoad(config,ground.surface,grade,speed,sideways);
         const b=config.budget;
         s.budget=Math.max(0,Math.min(1,s.budget-(s.load>1?b.drain_per_s*(s.load-1):-b.regen_per_s*(1-s.load))*h));
         if(s.budget<=b.trip_below)enter('trip');

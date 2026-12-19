@@ -5,6 +5,8 @@ import {launchFlight,launchTreeFlight,stepFlight,sampleAir,sampleHorizontalWind,
 import {rideStart,startRide,stepRide} from '../../../shared/activities/ride.js';
 import {startFreeride,stepFreeride} from '../../../shared/activities/freeride.js';
 import {createBalance} from '../../../shared/activities/balance.js';
+import {tipped,stillFor,splashed} from '../../../shared/play/wagon.js';
+import {pushClear} from '../../../shared/play/contact.js';
 import {flightInput} from './flight-input.js';
 import {parakiteLessonLift,startParakiteLesson,stepParakiteLesson} from '../../../shared/activities/parakite-lesson.js';
 import {gaitFor,unharnessFlight,reharnessWalk,relaunchGround,relaunchRefusal,safeWalkGround,walkSpawn} from '../../../shared/activities/walk.js';
@@ -75,7 +77,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   const walkActivity=()=>tagWeight>.5?'tag':villageDeck()?'village':(state?.mode??'walk');
   const policy=()=>cameraMovementProfile(cameraProfile(options.cameraPolicy??fallback,mode==='walk'?walkActivity():riding()||mode==='unicycle'?'ride':mode==='gondola'?'gondola':'flight',[state?.x??0,state?.y??0,state?.z??0],options.forestSpacingM??0),mode==='walk'?(state?.speed??0):0,characterConfig.walk);
   const flightPressed=new Set(),flightModes=Object.keys(config.modes);
-  const pressed=new Set(),riding=()=>ride.config.modes[mode]!==undefined,chase=new T.Vector3();
+  const pressed=new Set(),riding=()=>ride.config.modes[mode]!==undefined,chase=new T.Vector3();let wagonStill=0;
   const keys=new Set(),blockedActions=new Set(),look=new T.Euler(0,0,0,'YXZ');
   const height=(x,y)=>options.floorHeight?.(x,y)??ground.height(x,y)??0;
   // Away from the look-around, the orbit target trails the camera at the floor,
@@ -137,7 +139,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     if(down&&!e.repeat&&(e.code==='ShiftLeft'||e.code==='ShiftRight')&&mode==='walk'&&state?.mode==='swim')runToggled=!runToggled;
     if(down&&!e.repeat&&e.code==='KeyQ')attack();
     if(down&&!e.repeat&&e.code==='KeyI')interact();
-    if(down&&!e.repeat&&e.code==='KeyB'&&fr)queuedUnicycle=true;if(down&&!e.repeat&&e.code==='KeyP'&&fr)queuedWing=true;
+    if(down&&!e.repeat&&e.code==='KeyB')queuedUnicycle=true;if(down&&!e.repeat&&e.code==='KeyP'&&fr)queuedWing=true;
     if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyR','KeyF','KeyJ','KeyK','KeyE','KeyX','ControlLeft'].includes(e.code)){if(down)keys.add(e.code);else keys.delete(e.code);if(e.target===canvas)e.preventDefault();}}
   const kd=e=>key(e,true),ku=e=>key(e,false);
   window.addEventListener('keydown',kd);window.addEventListener('keyup',ku);window.addEventListener('blur',clear);
@@ -203,7 +205,9 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       enterFreeride();snap=true;return;
     }
     if(riding()){
-      state=startRide(ride.config,rideStart(ride.config,site,worldmap,ride.snowAt),ride.height);yaw=0;pitch=0;snap=true;hop=false;
+      // 'here': put on where he stands (B on snow), heading the way he faced.
+      const start=site==='here'&&previous?{mode:next,xy_m:[previous.x,previous.y],heading:previous.heading??0}:rideStart(ride.config,site,worldmap,ride.snowAt);
+      state=startRide(ride.config,start,ride.height);yaw=0;pitch=0;snap=true;hop=false;
       for(const [name,mesh] of Object.entries(ride.meshes))mesh.visible=name===next;return;
     }
     siteIndex=Number(site)||0;
@@ -307,16 +311,17 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     // cast rays from there through every trunk and dwelling, 300 ms a frame with a game of tag near (2026-12-14).
     sightTest=suspended?null:hitTest;
     if(suspended&&state?.guidedParakite)return;
+    if(!(mode==='walk'&&state?.skates))options.skateRig?.wear(false);
     const pad=suspended?null:openingPad(readPad());
     if(mode==='gondola'){
       // Riding: Y changes the view, as it does in flight. RB (fast travel) is gondola.js's.
       const y=!!pad?.buttons[3]?.pressed;if(y&&!flightPressed.has(3))toggleView();y?flightPressed.add(3):flightPressed.delete(3);
       time+=Math.min(dt,.05);updateCarried(dt,pad);return;
     }
-    if(fr&&(mode==='walk'||mode==='unicycle')){
+    if(mode==='walk'||mode==='unicycle'||mode==='skiblades'){
       const tap=i=>{const now=pad?.buttons[i]?.pressed??false,was=pressed.has(100+i);now?pressed.add(100+i):pressed.delete(100+i);return now&&!was;};
-      if(tap(14))queuedUnicycle=true;if(tap(15))queuedWing=true;
-      if(queuedUnicycle){queuedUnicycle=false;toggleUnicycle();}
+      if(tap(14))queuedUnicycle=true;if(tap(15)&&fr)queuedWing=true;
+      if(queuedUnicycle){queuedUnicycle=false;toggleGear();}
       if(queuedWing){queuedWing=false;toggleWing();}
     }else queuedUnicycle=queuedWing=false;
     if(!riding()&&mode!=='unicycle'){
@@ -330,7 +335,9 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       if(primaryEdge)actionArmed=false;
       actionHeld=primary&&(primaryEdge||actionHeld);
       if(harness&&harnessArmed){harnessArmed=false;primaryEdge=false;
-        if(mode==='walk'&&state?.mode==='climb'&&state.launchReady)launchFromTree();
+        // E and X belong to a neighbour or a parcel in reach before the harness; one press does one thing.
+        if(mode==='walk'&&options.claimInteract?.()){/* used */}
+        else if(mode==='walk'&&state?.mode==='climb'&&state.launchReady)launchFromTree();
         else if(mode==='walk'&&hitTest?.branchesNear&&characterConfig.walk.branches&&['climb','branch'].includes(state?.mode))queuedBranch=true;
         else changeHarness();}
       if(previous||next){const i=flightModes.indexOf(mode);select(flightModes[(Math.max(0,i)+(next?1:-1)+flightModes.length)%flightModes.length],siteIndex);}
@@ -612,7 +619,12 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     }else stairIntent=null;
     if(tape&&dt>0)tape.frames.push([1,input,Math.round(dt*1e4)/1e4]);
     state=stepMoves(state,input,dt,characterConfig.walk,
-      {height:walkHeight,hitTest,waterAt:water,floorHeight:options.walkHeight?.floorHeight??options.floorHeight??height,balance:options.balance});
+      {height:walkHeight,hitTest,waterAt:water,floorHeight:options.walkHeight?.floorHeight??options.floorHeight??height,balance:options.balance,iceAt:options.walkHeight?.iceAt,skate:options.skate});
+    // The cats and his parked wagon are solid to him (shared/play/contact.js), where the ground beside them holds him.
+    if(options.solids&&state.grounded!==false&&(!state.mode||state.mode==='ground')){
+      const at=pushClear(state,.3,options.solids(state)),z=at&&safeWalkGround(at[0],at[1],characterConfig.walk,walkHeight,hitTest);
+      if(Number.isFinite(z)&&Math.abs(z-state.z)<=characterConfig.walk.max_step_m)state={...state,x:at[0],y:at[1],z};
+    }
     // Falling with the wing out: the wing takes him (a jump's fall, or a step off an edge).
     if(walkWing&&fr&&(!state.mode||state.mode==='walk')&&state.grounded===false&&(state.vz??0)<-2){
       state=startFreeride(fr.config,{x:state.x,y:state.y,z:state.z,heading:state.heading,vx:state.vx??0,vy:state.vy??0,vz:Math.max(state.vz,-6),mount:'foot',wing:true,grounded:false});
@@ -650,7 +662,12 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     if(bal){const p=options.balance.config.phases;bal.progress=bal.phase==='trip'?bal.t/p.trip_s:bal.phase==='recover'?bal.t/p.recover_s:0;}
     // The gait follows the speed the feet actually have, not a key.
     const gait=gaitFor(state.speed,characterConfig.walk,characterConfig.clips);
-    character.update(dt,onBark?'climb':swimming?'swim':down?'balance':walling?'run':jumping?'jump':state.speed>.05?gait:'idle',swimming?Math.hypot(state.speed,state.vz??0):walling?Math.max(state.wallSpeed,characterConfig.walk.run_mps*.7):state.speed,{balance:bal,slide:state.sliding||state.dodging?state:null,climb:onBark?state:null,swim:swimming?state:null,jump:jumping&&!climbing&&!swimming&&!walling?state:null,turnRate:state.turnRate,accel:dt>0?(state.speed-before)/dt:0,facing:state.speed>.05?Math.atan2(Math.sin(turn),Math.cos(turn)):0,groundZ:branching||walling?state.z:stair?state.z-(state.hopZ??0):floorUnder(state.x,state.y),groundHeight:branching||walling?()=>state.z:floorUnder,knock:state.knock,knockSide:state.knockSide,bodyClip:stairClip??undefined,bodyTime:stairTime});
+    // On skates he stands a blade's height over the ice, and moving he strides (skates.js) instead of walking.
+    const blade=state.skates?options.skateRig?.wear(true,characterConfig.scale)??0:0;
+    if(blade&&!down&&!jumping&&!state.sliding&&!state.dodging&&state.speed>.3)
+      character.update(dt,'idle',state.speed,{...options.skateRig.stride(dt,{speed:state.speed,pushing:Math.hypot(input.x,input.y)>.1,scale:characterConfig.scale}),balance:bal,turnRate:state.turnRate,accel:dt>0?(state.speed-before)/dt:0,groundZ:state.z});
+    else{character.object.position.y+=blade;
+    character.update(dt,onBark?'climb':swimming?'swim':down?'balance':walling?'run':jumping?'jump':state.speed>.05?gait:'idle',swimming?Math.hypot(state.speed,state.vz??0):walling?Math.max(state.wallSpeed,characterConfig.walk.run_mps*.7):state.speed,{balance:bal,slide:state.sliding||state.dodging?state:null,climb:onBark?state:null,swim:swimming?state:null,jump:jumping&&!climbing&&!swimming&&!walling?state:null,turnRate:state.turnRate,accel:dt>0?(state.speed-before)/dt:0,facing:state.speed>.05?Math.atan2(Math.sin(turn),Math.cos(turn)):0,groundZ:branching||walling?state.z:stair?state.z-(state.hopZ??0):floorUnder(state.x,state.y)+blade,groundHeight:branching||walling?()=>state.z:blade?(x,y)=>floorUnder(x,y)+blade:floorUnder,knock:state.knock,knockSide:state.knockSide,bodyClip:stairClip??undefined,bodyTime:stairTime});}
     if(parkedWing)rig.userData.flightUpdate?.(dt,parkedWing);
     const profile=policy();let distanceFollow=false,distanceEase=0,distanceStart=false;
     // Tag: the camera looks past him along the line to the other player, a little to one side so he
@@ -850,11 +867,27 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     const button=i=>pad?.buttons[i]?.pressed??false,edge=i=>{const was=pressed.has(i),now=button(i);now?pressed.add(i):pressed.delete(i);return now&&!was;};
     if(edge(0))hop=true;if(edge(3))toggleView();
     const input={steer:x,push:Math.max(0,y)+(pad?.buttons[7]?.value??0),brake:Math.max(0,-y)+(pad?.buttons[6]?.value??0),tuck:Number(keys.has('ShiftLeft')||button(1))};
-    accumulator+=Math.min(dt,.05);
-    while(accumulator>=1/120){state=stepRide(state,{...input,hop},1/120,ride.config,ride.height,ride.surfaceAt,hitTest);hop=false;accumulator-=1/120;}
+    accumulator+=Math.min(dt,.05);const before=state;let moving=[state.vx??0,state.vy??0];
+    while(accumulator>=1/120){state=stepRide(state,{...input,hop},1/120,ride.config,ride.height,ride.surfaceAt,hitTest);hop=false;accumulator-=1/120;if(!state.crashed)moving=[state.vx,state.vy];}
+    // Ronin's wagon (shared/play/wagon.js): too sharp a turn at speed tips him out; a crash throws him and spills the
+    // load (options.onRideCrash, for the courier); stopped a moment, he gets out.
+    if(mode==='wagon'&&options.wagon){
+      if(!state.crashed&&tipped(options.wagon,before,state,dt))state={...state,crashed:'tipped'};
+      if(!state.crashed&&splashed(options.wagon,options.walkHeight?.waterAt?.(state.x,state.y)))state={...state,crashed:'water'};
+      if(state.crashed){
+        const [vx,vy]=moving,at=[state.x,state.y,state.z],why=state.crashed;wagonStill=0;select('walk');
+        // Into water he just lands in it, most of his speed gone; on land he goes head over heels.
+        state=why==='water'?{...state,speed:Math.hypot(vx,vy)*.3,vx:vx*.3,vy:vy*.3}:{...state,speed:Math.hypot(vx,vy),vx,vy,balance:{...createBalance(),phase:'trip',budget:0,vx,vy}};
+        options.onRideCrash?.({mode:'wagon',why,at,v:[vx,vy]});return;
+      }
+      wagonStill=stillFor(options.wagon,state,wagonStill,dt);
+      if(wagonStill>=options.wagon.ride.stop_s){wagonStill=0;select('walk');options.onRideEnd?.('wagon');return;}
+    }
+    // Short skis are for snow: where they run onto the ice he is on skates, at the same speed.
+    if(fr&&mode==='skiblades'&&state.grounded&&!state.crashed&&options.walkHeight?.iceAt?.(state.x,state.y)!=null){ride.rig.visible=false;freerideToWalk({...state,skates:true});message='Skates on';return;}
     const p=new T.Vector3(state.x,state.z,-state.y),h=state.heading;
     ride.rig.position.copy(p);ride.rig.rotation.set(-state.pitch,h+Math.PI/2,state.lean);
-    poseOnSkis(dt,input.tuck);
+    if(mode==='wagon')sitInWagon(dt);else poseOnSkis(dt,input.tuck);
     const profile=policy();
     if(view==='chase'){
       chase.set(p.x-Math.cos(h+yaw)*profile.distance,p.y+2.6-pitch*4,p.z+Math.sin(h+yaw)*profile.distance);
@@ -880,6 +913,14 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     character.update(dt,'idle',0,{grounded:true,pedals:skiFeet});
     character.object.visible=view==='chase';
   }
+  /** Sat in the front of the wagon's bed (wagon.json ride.seat_m: forward, up), the tongue in his paws to steer by. */
+  const seat=new T.Vector3();
+  function sitInWagon(dt){
+    const [forward,up]=options.wagon.ride.seat_m,h=state.heading;
+    seat.set(Math.cos(h)*forward,up,-Math.sin(h)*forward);
+    character.object.position.copy(ride.rig.position).add(seat);character.object.quaternion.copy(ride.rig.quaternion);
+    character.update(dt,'idle',0,{grounded:true,bodyClip:'sit_lookaround'});character.object.visible=view==='chase';
+  }
   const walkHips=new T.Vector3(),freeAnchor=new T.Vector3(),freeQuat=new T.Quaternion();
   // A handoff between walking and freeride keeps the keys he is holding: pressing B mid-run
   // rides on with W still down. Only the camera and integrators start over.
@@ -893,7 +934,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   function freerideToWalk(s,trip=false){
     handoff();mode='walk';view='chase';walkWing=s.wing;fr.rig.body.visible=false;
     const speed=Math.hypot(s.vx,s.vy);
-    state={x:s.x,y:s.y,z:s.z,heading:speed>.5?Math.atan2(s.vy,s.vx):s.heading,speed,vx:s.vx,vy:s.vy,vz:0,grounded:true,jumpPhase:'grounded'};
+    state={x:s.x,y:s.y,z:s.z,heading:speed>.5?Math.atan2(s.vy,s.vx):s.heading,speed,vx:s.vx,vy:s.vy,vz:0,grounded:true,jumpPhase:'grounded',...(s.skates?{skates:true}:{})};
     if(trip)state.balance={...createBalance(),phase:'trip',budget:0,vx:s.vx,vy:s.vy};
     yaw=Math.atan2(-Math.cos(state.heading),Math.sin(state.heading));pitch=-.24;
     character.object.rotation.set(0,state.heading+Math.PI/2,0);camera.fov=62;camera.updateProjectionMatrix();
@@ -913,6 +954,16 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     if(state.tumble){state={...state,tumble:{...state.tumble,remount:!state.tumble.remount}};message=state.tumble.remount?'You will get back on':'You will get up on foot';return true;}
     if(state.grounded&&state.mount==='unicycle'){freerideToWalk(state);return true;}
     state={...state,mount:state.mount==='unicycle'?'foot':'unicycle',grind:null};return true;
+  }
+  /** B, by where he stands (S2 D2, the human's call): on ice, skates on or off; on snow, short skis
+   * (and B again steps out of them); anywhere else the unicycle, as before. */
+  function toggleGear(){
+    if(mode==='skiblades'){select('walk');return true;}
+    if(mode==='walk'&&(!state?.mode||state.mode==='walk')&&state.grounded!==false){
+      if(options.walkHeight?.iceAt?.(state.x,state.y)!=null){state={...state,skates:!state.skates};message=state.skates?'Skates on':'Skates off';return true;}
+      if(ride.config.modes.skiblades&&ride.surfaceAt(state.x,state.y)==='snow'){select('skiblades','here');return true;}
+    }
+    return fr?toggleUnicycle():false;
   }
   /** P: the speed wing out or away, on foot or riding. */
   function toggleWing(){
@@ -1037,7 +1088,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     return {...t,frames,end:{x:state.x,y:state.y,phase:state.balance?.phase??'steady'}};
   }
   function replayTape(t){
-    const world={height:walkHeight,hitTest,waterAt:options.walkHeight?.waterAt,floorHeight:options.walkHeight?.floorHeight??options.floorHeight??height,balance:options.balance};
+    const world={height:walkHeight,hitTest,waterAt:options.walkHeight?.waterAt,floorHeight:options.walkHeight?.floorHeight??options.floorHeight??height,balance:options.balance,iceAt:options.walkHeight?.iceAt,skate:options.skate};
     return playTape(t,{...t.start},(s,input,h)=>stepMoves(s,input,h,characterConfig.walk,world));
   }
   function setPlayerMode(on){playerMode=!!on;}

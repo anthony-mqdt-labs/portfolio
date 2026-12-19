@@ -18,9 +18,26 @@
  * to a side for jink_s and now and then glances back.
  *
  * Announcements for the presentation go to session.feed ({seq, t, kind, ...}); an ended session stays readable as
- * world.tagLast. */
+ * world.tagLast.
+ *
+ * The player can leave (leave(): the leave key, fast travel, or going off foot). Every cat in the game or on its way
+ * minds a little (mood by age, a memory, no asking again for snub_s), and says so if it is there to: the one chasing
+ * him stops short, the one he hands "it" to counts, a cat close by says bye, one on its way sits down. Two or more
+ * cats left play on around where he was (session.out, session.home). One left alone, the game ends, and it is not
+ * tired: as social and mischievous as it is (play.seek), it goes to the nearest free cat and asks; a keen one says
+ * yes and they play on, else it gives up. Otherwise it sits down.
+ *
+ * The story comes first (claims.js). A scene holds the game: its clock and contacts stop, everyone waits, and whoever is
+ * it counts again after. Someone leading him somewhere calls him out of it ('called'): he leaves, but nobody minds.
+ *
+ * A trip that passes time (folk.js skipAhead) plays the game out at once instead (playOut): every cat in it played
+ * till it tired, remembers who with, and minds his going only half as much, since the game ended long ago. It ends
+ * with no banner, and the next time a cat meets him it talks about the game (mind.playedOn). */
 import {stepGround} from '../activities/moves.js';
 import {DOWN} from '../activities/balance.js';
+import {feel} from './mind.js';
+import {record,createMemory} from './memory.js';
+import {outranked} from './claims.js';
 
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -72,6 +89,11 @@ function track(world){
 
 export function createTagRules({emit,say,begin,remember,groundOf}){
   const cfg=world=>world.config.play;
+  // Who can tag and be tagged, and where the game is: without the player once he has left it.
+  const players=t=>t.out?t.cats:['player',...t.cats];
+  const centre=world=>world.tag?.out?world.tag.home:posOf(world,'player');
+  // On its way to a game, or in one; a lone cat looking for a friend is neither, yet.
+  const chasing=c=>c.step?.kind==='chase'&&!c.step.seek||c.plan.some(s=>s.kind==='chase'&&!s.seek);
   function announce(world,kind,data={}){
     const t=world.tag;if(!t)return;
     t.feed.push({seq:++t.seq,t:world.time,kind,...data});if(t.feed.length>48)t.feed.shift();
@@ -90,25 +112,68 @@ export function createTagRules({emit,say,begin,remember,groundOf}){
   }
   function random(world){const t=world.tag;t.seed=(t.seed*1103515245+12345)%2147483648;return t.seed/2147483648;}
 
+  // Ends where a cat just stops rather than tiring; 'the player travelled' (time passed) also has no banner.
+  const STOPS=new Set(['the player left','called away','nobody left to play','the player travelled']);
   function end(world,why){
     const t=world.tag;if(!t)return;
-    // Fast travel ends it with no banner: he is somewhere else by then.
     if(why!=='the player travelled')announce(world,'end',{why,tags:t.tags,it:t.it});
     t.ended=world.time;world.tagLast=t;world.tag=null;
-    for(const cat of world.cats)if(cat.step?.kind==='chase'||cat.plan.some(s=>s.kind==='chase')){
-      // The player gone, a cat just stops; at the end of play it is as tired as the rest.
-      if(why==='the player left'||why==='the player travelled'){cat.plan=[];cat.step=null;emit(world,cat,'plan_cancelled',{why});}
+    for(const cat of world.cats)if(chasing(cat)){
+      if(STOPS.has(why)){cat.plan=[];cat.step=null;emit(world,cat,why==='called away'?'let_go':'plan_cancelled',{why});}
       else tucker(world,cat,'game over');
     }
   }
+  const sulk=(world,c)=>begin(world,c,[{kind:'do',clip:'sit',seconds:cfg(world).sulk_s,activity:'rest'}],'rest','sulk');
 
-  /** He fast-travelled to another place and the clock moved on (the user's rule, 2026-12-14): the game stops quietly,
-   *  and the cats in it or on their way to it go back to their own day. They never got to play, so none is tired. */
-  function leave(world){
-    end(world,'the player travelled');
-    for(const cat of world.cats)if(cat.activity==='chase'&&(cat.step||cat.plan.length)){
-      cat.plan=[];cat.step=null;emit(world,cat,'plan_cancelled',{why:'the player travelled'});
+  /** Left alone in a game he has left: not tired. It may go and ask the nearest free cat to play (play.seek), else
+   * it sits down. */
+  function lone(world,cat){
+    const p=cfg(world),s=p.seek,here=[cat.body.state.x,cat.body.state.y];
+    const chance=clamp(s.chance*(cat.traits.social??1)*(.5+(cat.mind.temperament?.mischief??.5)));
+    const friend=cat.random()<chance?world.cats.filter(o=>o!==cat&&free(world,o)&&dist(here,[o.body.state.x,o.body.state.y])<=s.range_m)
+      .sort((a,b)=>dist(here,[a.body.state.x,a.body.state.y])-dist(here,[b.body.state.x,b.body.state.y]))[0]:null;
+    if(!friend){sulk(world,cat);return null;}
+    begin(world,cat,[{kind:'go',to:friend.id,pace:'run',within:2.2},{kind:'chase',activity:'chase',seek:friend.id}],'chase','seek');
+    emit(world,cat,'tag_seek',{friend:friend.id});
+    return friend.id;
+  }
+  /** The seeker has reached its friend and asks; the friend answers by how keen it is. */
+  function ask(world,cat,step){
+    const o=catById(world,step.seek);step.seek=null;
+    speak(world,cat,'seek');
+    if(world.tag||!o||o.random()>=keen(world,o)){
+      if(o&&!world.tag)speak(world,o,'seek_no');
+      emit(world,cat,'tag_seek_no',{friend:o?.id});cat.plan=[];return true;
     }
+    const t=start(world,cat);t.out=true;t.home=[cat.body.state.x,cat.body.state.y];
+    begin(world,o,[{kind:'chase',activity:'chase'}],'chase','asked');join(world,o);
+    return false;
+  }
+
+  /** A trip that passed time: the game ended long ago. Every cat in it played till it tired (or the time ran out),
+   * and has rested since; each remembers the game, and if he was in it, minds a little and will speak of it.
+   * Cats on their way never got there. Quiet: no banner. */
+  function playOut(world,seconds){
+    const p=cfg(world),t=world.tag;
+    for(const c of world.cats)if(!t?.cats.includes(c.id)&&chasing(c)){c.plan=[];c.step=null;emit(world,c,'plan_cancelled',{why:'the player travelled'});}
+    if(!t)return null;
+    const withHim=!t.out,who=withHim?['player',...t.cats]:t.cats;
+    for(const id of t.cats){
+      const c=catById(world,id),minutes=Math.min(seconds/60,Math.max(0,(c.needs.energy-p.quit_energy)/p.energy_per_min));
+      const memory=c.mind.memory??=createMemory();
+      record(memory,{t:world.time,kind:'played_tag',subject:withHim?'player':t.it,weight:.5,with:who.filter(x=>x!==id),it:t.it,minutes:Math.round(minutes)});
+      if(withHim){
+        feel(c,(p.left_mood[c.age]??p.left_mood.adult)*.5);
+        record(memory,{t:world.time,kind:'left_game',subject:'player',weight:.2,how:'travel'});
+        // It tells him about the game before it asks him to play again: snub_s from when he is back.
+        c.mind.playedOn=true;c.mind.ranOff=false;c.tagSnubUntil=world.time+seconds+p.snub_s;
+      }
+      // It played the game to its end: nothing was cut short, so no plan_cancelled (which stings, mind.felt).
+      c.tuckered=null;c.plan=[];c.step=null;c.activity=null;
+    }
+    const out={cats:[...t.cats],withHim};
+    end(world,'the player travelled');
+    return out;
   }
 
   /** Done playing: it says so, sits panting, then flops down for a nap, where it stands. */
@@ -123,26 +188,38 @@ export function createTagRules({emit,say,begin,remember,groundOf}){
     const t=world.tag;if(!t)return;
     announce(world,'quit',{cat:cat.id,why});
     t.cats=t.cats.filter(id=>id!==cat.id);
+    // Without the player, one cat cannot play alone.
+    if(t.out&&t.cats.length===1){const last=catById(world,t.cats[0]);end(world,'nobody left to play');lone(world,last);return;}
     if(t.it===cat.id){
       // Too tired to chase: the nearest other player is it.
-      const here=[cat.body.state.x,cat.body.state.y],next=['player',...t.cats].map(id=>({id,d:dist(here,posOf(world,id)??here)})).sort((a,b)=>a.d-b.d)[0];
+      const here=[cat.body.state.x,cat.body.state.y],next=players(t).map(id=>({id,d:dist(here,posOf(world,id)??here)})).sort((a,b)=>a.d-b.d)[0];
       if(next&&t.cats.length){t.it=next.id;t.count={id:next.id,until:world.time+cfg(world).count_s};announce(world,'it',{it:next.id,why:'quit'});}
     }
     if(!t.cats.length)end(world,'everyone is tuckered out');
   }
 
+  /** On foot, dry, not in a game, not busy, not resting off a game: a cat that could be asked to play. */
+  function free(world,cat){
+    const p=cfg(world),s=cat.body.state;
+    if(cat.controller!=='auto'||cat.body.mode!=='walk'||cat.hiding||world.tag?.cats.includes(cat.id)||chasing(cat)||cat.step?.seek||s.mode==='swim'||world.waterAt?.(s.x,s.y))return false;
+    if(cat.tuckered&&world.time<cat.tuckered.until)return false;
+    return !(p.busy.includes(cat.activity)||cat.activity?.startsWith('use:')||cat.plan.some(x=>['use','fly','gondola'].includes(x.kind)));
+  }
   /** Who may join: near, up and about, not busy, rested, keen; and how keen. */
   function joinChance(world,cat){
-    const p=cfg(world),t=world.tag,s=cat.body.state,step=cat.step;
-    if(cat.controller!=='auto'||cat.body.mode!=='walk'||t.cats.includes(cat.id)||s.mode==='swim'||world.waterAt?.(s.x,s.y))return 0;
-    if(cat.tuckered&&world.time<cat.tuckered.until)return 0;
-    if(dist([s.x,s.y],posOf(world,'player'))>p.join_m)return 0;
-    if(p.busy.includes(cat.activity)||cat.activity?.startsWith('use:')||cat.plan.some(x=>['use','fly','gondola'].includes(x.kind)))return 0;
+    const p=cfg(world),s=cat.body.state,step=cat.step;
+    if(!free(world,cat)||world.influences?.[cat.id])return 0;  // one with the story on its mind has better things to do
+    const at=centre(world);if(!at||dist([s.x,s.y],at)>p.join_m)return 0;
     const moving=step?.kind==='go'||step?.kind==='do'&&p.lively_clips.includes(step.clip);
     if(!moving)return 0;
+    return keen(world,cat);
+  }
+  /** How keen a free cat is to play: high energy and low fun; kittens most, elders hardly. */
+  function keen(world,cat){
+    const p=cfg(world);if(!free(world,cat))return 0;
     const e=cat.needs.energy,f=cat.needs.fun;if(e<=p.join_energy||f>=p.join_fun)return 0;
-    const keen=Math.sqrt((e-p.join_energy)/(1-p.join_energy)*((p.join_fun-f)/p.join_fun));
-    return clamp((p.age[cat.age]?.join??.2)*(.6+.4*(cat.traits.fun??1))*keen);
+    const want=Math.sqrt((e-p.join_energy)/(1-p.join_energy)*((p.join_fun-f)/p.join_fun));
+    return clamp((p.age[cat.age]?.join??.2)*(.6+.4*(cat.traits.fun??1))*want);
   }
   function join(world,cat){
     const t=world.tag;if(t.cats.includes(cat.id))return;
@@ -207,17 +284,22 @@ export function createTagRules({emit,say,begin,remember,groundOf}){
 
   /** Once a tick, before the cats move: moves, contacts, time, and who joins. */
   function stepTag(world,dt){
+    // Off foot (flying, riding): he has left the game, and any cat on its way to one.
+    if(!world.player&&(world.tag&&!world.tag.out||world.cats.some(c=>!world.tag?.cats.includes(c.id)&&chasing(c))))leave(world,'gone');
+    const above=outranked(world,'tag');
+    if(above==='lead'&&(world.tag&&!world.tag.out||world.cats.some(c=>!world.tag?.cats.includes(c.id)&&chasing(c))))leave(world,'called');
     const t=world.tag;if(!t)return;
     const p=cfg(world);
-    if(!world.player){end(world,'the player left');return;}
     track(world);
+    // A move already begun is acted out; then everything waits for the scene.
+    if(above==='scene'&&!t.out&&!t.move){t.until+=dt;t.nextJoin+=dt;t.count={id:t.it,until:world.time+p.count_s};return;}
     if(t.move){t.move.t+=dt;if(t.move.t>=t.move.seconds)finishMove(world);return;}
     if(world.time>=t.until){for(const id of [...t.cats]){const c=catById(world,id);if(c&&world.tag)tucker(world,c,'game over');}end(world,'time');return;}
     const counting=t.count&&t.count.id===t.it&&world.time<t.count.until;
     if(!counting){
       const it=posOf(world,t.it),reach=t.it==='player'?p.player_tag_m:p.tag_m;
       const fallen=id=>id!=='player'&&DOWN.has(catById(world,id)?.body.state.balance?.phase);
-      const near=['player',...t.cats].filter(id=>id!==t.it&&!(t.noTagBack?.id===id&&world.time<t.noTagBack.until)&&!fallen(id)&&posOf(world,id))
+      const near=players(t).filter(id=>id!==t.it&&!(t.noTagBack?.id===id&&world.time<t.noTagBack.until)&&!fallen(id)&&posOf(world,id))
         .map(id=>({id,d:dist(it,posOf(world,id))})).filter(x=>x.d<reach&&Math.abs(zOf(world,x.id)-zOf(world,t.it))<1.5).sort((a,b)=>a.d-b.d)[0];
       if(near&&!fallen(t.it)){startMove(world,t.it,near.id);return;}
     }
@@ -226,7 +308,7 @@ export function createTagRules({emit,say,begin,remember,groundOf}){
       if(t.cats.length<p.max_cats)for(const cat of world.cats){
         if(cat.random()<joinChance(world,cat)){
           announce(world,'joining',{cat:cat.id});
-          begin(world,cat,[{kind:'go',to:'player',pace:'sprint',within:p.arena_m*.5},{kind:'chase',activity:'chase',joining:true}],'chase','joined');
+          begin(world,cat,[{kind:'go',to:t.out?t.home:'player',pace:'sprint',within:p.arena_m*.5},{kind:'chase',activity:'chase',joining:true}],'chase','joined');
           break;
         }
       }
@@ -255,9 +337,13 @@ export function createTagRules({emit,say,begin,remember,groundOf}){
   /** The chase step: the cat's part in the session. Returns true when its part is over. */
   function chase(world,cat,step,dt){
     const p=cfg(world),s=cat.body.state;
-    if(!world.player){cat.plan=[];emit(world,cat,'plan_cancelled',{why:'the player left'});return true;}
+    if(step.seek)return ask(world,cat,step);
+    if(!world.player&&!world.tag?.out){cat.plan=[];emit(world,cat,'plan_cancelled',{why:'the player left'});return true;}
+    const above=outranked(world,'tag');
+    if(above&&!world.tag){cat.plan=[];emit(world,cat,'plan_cancelled',{why:'he is busy'});return true;}
     if(!world.tag)start(world,cat);
     const t=world.tag;
+    if(above==='scene'&&!t.out&&!t.move){run(world,cat,step,s.heading??0,0,dt);cat.body.face='player';if(!t.cats.includes(cat.id))join(world,cat);return false;}
     if(!t.cats.includes(cat.id))join(world,cat);
     for(const [k,v] of Object.entries(p.gains))cat.needs[k]=clamp(cat.needs[k]+v*dt/60);
     cat.needs.energy=clamp(cat.needs.energy-p.energy_per_min*dt/60);
@@ -266,7 +352,7 @@ export function createTagRules({emit,say,begin,remember,groundOf}){
     if(cat.needs.energy<p.quit_energy){tucker(world,cat,'tired');return false;}
     const here=[s.x,s.y],a=athletics(world,cat);
     if(t.it===cat.id){
-      const targets=['player',...t.cats].filter(id=>id!==cat.id&&!(t.noTagBack?.id===id&&world.time<t.noTagBack.until)&&posOf(world,id));
+      const targets=players(t).filter(id=>id!==cat.id&&!(t.noTagBack?.id===id&&world.time<t.noTagBack.until)&&posOf(world,id));
       if(world.time<(t.count?.until??0)&&t.count.id===cat.id){
         // Counting: it stands and watches them scatter.
         const near=targets.map(id=>({id,d:dist(here,posOf(world,id))})).sort((x,y)=>x.d-y.d)[0];
@@ -282,7 +368,7 @@ export function createTagRules({emit,say,begin,remember,groundOf}){
       run(world,cat,step,Math.atan2(q[1]-s.y,q[0]-s.x),a.top_mps,dt);
       return false;
     }
-    const q=perceived(world,cat,t.it),d=dist(here,q),home=posOf(world,'player');
+    const q=perceived(world,cat,t.it),d=dist(here,q),home=centre(world);
     if(d<p.flee_m){
       let angle=Math.atan2(s.y-q[1],s.x-q[0]);
       if(d<p.jink_m){
@@ -308,11 +394,55 @@ export function createTagRules({emit,say,begin,remember,groundOf}){
     return false;
   }
 
+  /** He leaves the game, or a cat on its way to one: how is 'quit' (the leave key), 'travel' (fast travel), 'gone'
+   * (off foot) or 'called' (the story has somewhere to take him: told as a quit, and nobody minds). Returns what happened, for the presentation: {how, situation: 'chased' | 'it' | 'near' | 'far' |
+   * 'coming' | 'travel', cat (the cat it happened with), it (who he handed it to), playing (cats still playing),
+   * seek (the friend a last cat left alone goes to ask, else null)};
+   * null when he was in no game and nobody was on the way. */
+  function leave(world,how){
+    const p=cfg(world),t=world.tag&&!world.tag.out?world.tag:null;
+    const coming=world.cats.filter(c=>!t?.cats.includes(c.id)&&!world.tag?.cats.includes(c.id)&&chasing(c));
+    if(!t&&!coming.length)return null;
+    const me=posOf(world,'player'),far=id=>me?dist(me,posOf(world,id)):Infinity,nearest=ids=>ids.slice().sort((a,b)=>far(a)-far(b))[0]??null;
+    const called=how==='called',quit=how==='quit'||called;
+    // Everyone it touches minds, a kitten most, an elder least, and remembers; gone without a word, he ran off.
+    for(const c of [...(t?.cats??[]).map(id=>catById(world,id)),...coming]){
+      if(!called){
+        feel(c,p.left_mood[c.age]??p.left_mood.adult);
+        if(c.mind.memory)record(c.mind.memory,{t:world.time,kind:'left_game',subject:'player',weight:.4,how});
+        if(!quit)c.mind.ranOff=true;
+        c.tagSnubUntil=world.time+p.snub_s;
+      }
+      emit(world,c,'tag_left',{how});
+    }
+    for(const c of coming){c.plan=[];c.step=null;}
+    if(!t){
+      const c=catById(world,nearest(coming.map(c=>c.id)));sulk(world,c);if(quit)speak(world,c,'waved_off');
+      for(const o of coming)if(o!==c)emit(world,o,'plan_cancelled',{why:'the player left'});
+      return {how,situation:quit?'coming':'travel',cat:c.id,it:null,playing:0};
+    }
+    // A move with him in it is called off: he cannot be in one once out.
+    if(t.move&&(t.move.tagger==='player'||t.move.tagged==='player'))t.move=null;
+    t.out=true;t.home=me??posOf(world,t.cats[0]);
+    let situation=quit?null:'travel',cat=null,it=null,seek=null;
+    if(t.it==='player'){
+      it=cat=nearest(t.cats);t.it=it;t.count={id:it,until:world.time+p.count_s};t.noTagBack=null;
+      announce(world,'it',{it,why:'left'});situation??='it';if(quit)speak(world,catById(world,it),'tagged');
+    }else if(quit&&far(t.it)<p.flee_m){situation='chased';cat=t.it;speak(world,catById(world,cat),'time_out');}
+    else{cat=nearest(t.cats);if(!situation){situation=far(cat)<=p.leave_near_m?'near':'far';if(situation==='near')speak(world,catById(world,cat),'bye');}}
+    announce(world,'left',{how,situation,cat,it});
+    if(t.cats.length<2){
+      // Nobody to play with: the last one looks for a friend, or sits down.
+      const last=t.cats.map(id=>catById(world,id));end(world,called?'called away':'the player left');for(const c of last)seek=lone(world,c);
+    }
+    return {how,situation,cat,it,playing:world.tag?world.tag.cats.length:0,seek};
+  }
+
   /** The clip a cat in a tag move shows, or null (the client acts the move out over it). */
   function moveClip(world,cat){
     const m=world.tag?.move;if(!m||(m.tagger!==cat.id&&m.tagged!==cat.id))return null;
     // A still base pose: the move itself is acted out on top (tag-moves.js), and a baked clip would fight it.
     return 'idle';
   }
-  return {stepTag,chase,start,leave,tucker,moveClip,joinChance,pickMove,startMove};
+  return {stepTag,chase,start,tucker,leave,playOut,moveClip,joinChance,keen,pickMove,startMove};
 }

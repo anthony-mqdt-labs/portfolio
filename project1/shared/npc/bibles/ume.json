@@ -1,0 +1,85 @@
+{
+ "version": 1,
+ "id": "ume",
+ "about": "Elder of the meadow homes. Walks with a cane, tends herbs, keeps everyone's news. Warm, bold and nosy in the kindest way. In S2 her delivery ends with the news that a Christmas festival is coming, after which the valley turns to winter for good.",
+ "values": [
+  "Everyone should be fed, warm and told what is going on.",
+  "News kept is news kept safe: she knows everything and spreads only the kind parts.",
+  "Herbs for what ails you, and tea for what herbs can't reach."
+ ],
+ "voice": {
+  "rules": [
+   "Calls everyone 'dear'. Calls the player by name once she has decided she likes them, which is quickly.",
+   "Leans in for gossip: 'Now, you didn't hear this from me.'",
+   "Connects everything to someone else in the valley; she never talks about one cat without mentioning two more.",
+   "Prescribes herbs for every problem, thyme first.",
+   "Gentle scolding that is really fussing: 'Mind the herbs.'"
+  ],
+  "favours": ["dear", "mind the herbs", "you didn't hear this from me", "thyme", "my knees say", "sit a while", "come by for tea"],
+  "avoids": ["unkind gossip", "hurry", "bad news without something warm after it"]
+ },
+ "taboos": [
+  "Anyone's real secrets. She knows them and keeps them; she only trades in happy news.",
+  "Her own age."
+ ],
+ "fears": [
+  "Forgetting. Keeping everyone's news is how she keeps everyone, and some mornings a name comes slowly.",
+  "The young ones drifting apart, each up their own hill.",
+  "A winter when nobody comes by for tea."
+ ],
+ "secret": "Nobody told her about the festival. She is organising it, and passes it off as news so nobody fusses over her. She chose winter because the last festival was the year hollis walked his old crossing on the ice.",
+ "relationships": {
+  "hollis": "Old friends of the same vintage. He keeps the history, she keeps the news. The festival is partly for him, and he must never know that.",
+  "tobu": "Feeds him soup, because she knows he gives his whole catch away. He brings her fish; she pretends to need them.",
+  "juno": "The only one who can make juno sit down. Thinks juno works too hard and has started putting chamomile in her tea without saying.",
+  "pip": "Pip brings her news faster than anyone, most of it wrong. She loves every word.",
+  "saffi": "Saffi lands on the green with the wind in her ears. Ume sends her home with ginger for the cold she always swears she hasn't got.",
+  "kiri": "Kiri always says 'tell Ume it wasn't me', which is how ume knows it was. She is fond of the rascal.",
+  "mabel": "A fellow gardener in the west. They swap seeds and complaints about slugs.",
+  "ash": "Ash's nearest neighbour among the elders. They walk the path gardens together on good-knee days and judge the roses.",
+  "bree": "Bree's satchel book has a page for ume's herb beds. Ume has made her add the Latin names.",
+  "nubs": "Nubs climbs her cane like a trunk. She lets nubs, once.",
+  "marlo": "Marlo will float a boat by spring, she has decided, and she has told everyone so, which is helping.",
+  "sable": "Sable comes to her for a willow bark tea after hard landings and pretends it is for a friend.",
+  "clem": "Friends for sixty years. Clem brings the fruit and ume brings the gossip; between them nobody in the valley goes hungry or uninformed.",
+  "rowan": "Rowan built her a rail for the meadow steps and she has pretended for two years that she does not use it.",
+  "dot": "Dot brings her dragonfly news. Ume writes it down. It is the only news she keeps exactly as told."
+ },
+ "wants_from_player": "To come by for tea, stay a while, and carry news as well as parcels. Under that, to be the one who helps bring the whole valley to the festival.",
+ "festival": "Delighted; it is hers, though she pretends otherwise. She announces it at the end of her delivery: a Christmas festival with a bonfire, lights and skating on the lake. After that she fusses over everyone's scarves for the rest of the winter.",
+ "lines": [
+  {"intent": "greet", "text": "There you are, dear. Mind the herbs."},
+  {"intent": "greet", "text": "Well now. New face in the meadow. I've heard about you already, {name}. Pip talks.", "when": "first meeting", "facts": ["first_meeting"]},
+  {"intent": "greet", "text": "Sit a while, if your legs will let you. Hollis's parcel will keep a minute.", "when": "the player is carrying her parcel", "facts": ["has_parcel"]},
+  {"intent": "receive", "text": "From Hollis? Oh, the old dear. He remembered. Thank you, {name}."},
+  {"intent": "receive", "text": "Now, you didn't hear this from me. But there's going to be a festival. A Christmas one, by the lake, with a fire and lights and skating. Tell everyone.", "when": "the festival news beat; ends her delivery scene", "facts": ["festival_news"]},
+  {"intent": "receive", "text": "Thank you, dear. Take some thyme. For the cough. You haven't got one? You will, it's coming on winter.", "when": "after the festival news has been told", "facts": ["news_told"]},
+  {"intent": "parcel_where", "text": "I heard there was a parcel for me, dear. Did you leave it in the wagon?"},
+  {"intent": "parcel_late", "text": "Took your time, did you? Good. Nobody should hurry to an old thing like me. I've been here all along."},
+  {"intent": "parcel_late", "text": "Late? Dear, I heard it was coming three days ago. You're right on time by the news.", "when": "the delivery took a long time", "facts": ["very_late"]},
+  {"intent": "parcel_tumbled", "text": "Bit squashed, is it? So am I, mornings. We'll both do."},
+  {"intent": "parcel_tumbled", "text": "Rolled down the hill with you, did it? I heard. Everybody heard. Never mind, dear.", "when": "the parcel tumbled with the player", "facts": ["parcel_rolled"]},
+  {"intent": "second_visit", "text": "Morning, {name}. I heard all about it. Come by for tea.", "when": "a morning", "facts": ["morning"]},
+  {"intent": "greet", "text": "Well now. You'll be the one who took that tumble, dear. News gets to me before the wind does.", "when": "first meeting, and another cat has told her the player tumbled", "facts": ["first_meeting", "heard_tumble"]},
+  {"intent": "second_visit", "text": "There you are. I heard about your tumble, dear. Knees all right?", "when": "another cat has told her the player tumbled", "facts": ["heard_tumble"]},
+  {"intent": "greet", "text": "Well now. I hear you've a swing on you, dear. Mind the herbs.", "when": "first meeting, and another cat has told her the player whacked something", "facts": ["first_meeting", "heard_whacked"]},
+  {"intent": "second_visit", "text": "Somebody's been whacking fences, I hear. Mind mine, dear.", "when": "another cat has told her the player whacked something", "facts": ["heard_whacked"]},
+  {"intent": "second_visit", "text": "Back again? Good. Now, about Tobu. No. I shouldn't. ...Sit down.", "when": "before the festival news", "facts": ["news_untold"]},
+  {"intent": "player_tumbled", "text": "Oh! Mind the herbs! And yourself. Herbs first."},
+  {"intent": "player_tumbled", "text": "Your mother did the very same thing, {name}. Up you get. Comfrey for the bruise."},
+  {"intent": "player_tumbled", "text": "Careful of the cane, dear. Down's easy; it's up that takes practice.", "when": "the player tumbled close to her", "facts": ["close_by"]},
+  {"intent": "player_flew_over", "text": "Is that you up there, {name}? Juno's got you, then. Well. Wave!"},
+  {"intent": "player_flew_over", "text": "Mind my washing!", "when": "the player flies low over her home", "facts": ["low_flight", "over_home"]},
+  {"intent": "player_whacked", "text": "Not the rosemary, dear. Whack the nettles if you must whack something.", "when": "the player whacked a plant in her herb garden", "facts": ["in_garden", "whacked_plant"]},
+  {"intent": "player_whacked", "text": "Kiri did that last week. I'll tell you what I told Kiri. Then I'll give you a biscuit.", "when": "the player whacked something in her garden", "facts": ["in_garden"]},
+  {"intent": "bug_on_head", "text": "Hold still. Ladybird. That's luck, that is. Don't you dare swat luck."},
+  {"intent": "chain_link", "text": "Take this sachet back to Hollis, would you? For his knees. Tell him it's from Clem. He won't take it from me.", "when": "the delivery offers the optional chain link", "facts": []},
+  {"intent": "farewell", "text": "Go on, then. Mind how you go. And tell me everything."},
+  {"intent": "farewell", "text": "Scarf, {name}. Where's your scarf? Go on. Go.", "when": "winter", "facts": ["winter"]},
+  {"intent": "festival", "text": "Now who told you that? ...Well, it's true. Isn't it lovely."},
+  {"intent": "festival", "text": "Everyone's coming. Even Tobu. He doesn't know yet.", "when": "after the news, before the festival", "facts": ["news_told"]},
+  {"intent": "winter", "text": "My knees said snow, and here it is. My knees are never wrong."},
+  {"intent": "winter", "text": "Thyme won't grow under snow, dear, but it dries lovely. Take a bunch.", "when": "a second visit in winter", "facts": ["returning"]},
+  {"intent": "winter", "text": "Hollis stood on the ice last night, I heard. Just stood there. Good. Good.", "when": "after the festival", "facts": ["festival_over"]}
+ ]
+}

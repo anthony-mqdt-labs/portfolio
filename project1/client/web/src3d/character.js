@@ -101,15 +101,17 @@ export function createCharacter(asset, config) {
    * keep the foot's world orientation, so the paw stays as level as the clip had it. */
   function raiseFoot(leg,rise){const ankle=leg.heel.getWorldPosition(v());reachFoot(leg,ankle.setY(ankle.y+rise));}
   /** Put this leg's ankle on a world-space target (or as near as the leg reaches): the same
-   * two-bone solve, for a paw on a pedal as for a paw on a higher floor. */
-  function reachFoot(leg,target){
+   * two-bone solve, for a paw on a pedal as for a paw on a higher floor. `crouch`: from a standing clip, whose
+   * near-straight legs lean a hair backward at the knee, bend it forward all the same. */
+  function reachFoot(leg,target,crouch=false){
     for(const bone of [leg.thigh,leg.shin,leg.heel])legPose.push([bone,bone.quaternion.clone()]);
     const hip=leg.thigh.getWorldPosition(v()),knee=leg.shin.getWorldPosition(v()),ankle=leg.heel.getWorldPosition(v());
     const shinBefore=leg.shin.getWorldQuaternion(q());target=target.clone();
     const upper=knee.clone().sub(hip),lower=ankle.clone().sub(knee),a=upper.length(),b=lower.length();
     const reach=Math.max(Math.abs(a-b)+1e-3,Math.min(a+b-1e-4,target.distanceTo(hip)));
-    const bend=Math.acos(Math.max(-1,Math.min(1,(reach*reach-a*a-b*b)/(2*a*b))))-upper.angleTo(lower);
-    let axis=v().crossVectors(upper,lower);
+    let axis=v().crossVectors(upper,lower),bent0=upper.angleTo(lower);
+    if(crouch){const forward=v().set(0,0,1).transformDirection(model.matrixWorld).cross(upper).normalize();if(axis.dot(forward)<0)bent0=-bent0;axis=forward;}
+    const bend=Math.acos(Math.max(-1,Math.min(1,(reach*reach-a*a-b*b)/(2*a*b))))-bent0;
     // A straight leg bends its knee forward (+Z in the model is his front).
     if(axis.lengthSq()<1e-10)axis.crossVectors(v().set(0,0,1).transformDirection(model.matrixWorld),upper);
     turnWorld(leg.shin,q().setFromAxisAngle(axis.normalize(),bend));
@@ -308,7 +310,7 @@ export function createCharacter(asset, config) {
     // A branch's knock shoves him the way it pushed (knockSide +1 is his left), up
     // to 0.25 rad, and he rights himself as the knock fades.
     const knocked=Math.min(.25,(context.knock??0)*.15)*(context.knockSide??0);
-    const leanGoal=['stroll','walk','run'].includes(pose)?Math.max(-.3,Math.min(.3,Math.atan(speed*(context.turnRate??0)/9.81)+knocked)):0;
+    const leanGoal=['stroll','walk','run'].includes(pose)||context.pedalYaw?Math.max(-.3,Math.min(.3,Math.atan(speed*(context.turnRate??0)/9.81)+knocked)):0;
     // A stumble wobbles; a tumble flails a little sideways as it goes over.
     const wobble=bal?.phase==='stumble'?Math.sin(elapsed*9)*.22:down&&bal.phase==='tumble'?Math.sin(bal.spin*.5)*.45:0;
     lean+=(leanGoal+wobble-lean)*(1-Math.exp(-dt*8));model.rotation.z=-lean;
@@ -434,10 +436,11 @@ export function createCharacter(asset, config) {
       object.worldToLocal(attachmentTarget.copy(context.flightAnchor));
       model.position.add(attachmentTarget.sub(attachmentPoint));
     }
-    // Riding (navigation.js freeride): each ankle follows its pedal, {L, R} in world space.
-    if(context.pedals){model.updateWorldMatrix(true,true);for(const leg of legs)reachFoot(leg,context.pedals[leg.thigh.name.endsWith('.L')?'L':'R']);}
+    // Riding (navigation.js freeride) and skating (skates.js): each ankle follows its pedal, {L, R} in world space;
+    // `pedalYaw` turns the toes out. The feet are placed then, so the ground does not place them again.
+    if(context.pedals){model.updateWorldMatrix(true,true);for(const leg of legs){const side=leg.thigh.name.endsWith('.L')?'L':'R';reachFoot(leg,context.pedals[side],pose==='idle');if(context.pedalYaw)turnWorld(leg.heel,q().setFromAxisAngle(v().set(0,1,0),context.pedalYaw[side]));}}
     footContacts=[];
-    if(pose!=='flight'&&context.groundZ!==undefined){
+    if(pose!=='flight'&&context.groundZ!==undefined&&!context.pedals){
       // Each foot: how far it must rise. A planted paw stands on its own floor;
       // a paw the clip has in the air only has to stay out of the ground.
       const base=object.position.y,needs=[],planted=[];let clear=0;

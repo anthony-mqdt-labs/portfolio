@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 import {createParakiteFollow,followCue,parakiteTourLessons} from '../../../shared/activities/parakite-follow.js';
 import {command,setController,stageFlightGuide} from '../../../shared/npc/folk.js';
 import {safeWalkGround} from '../../../shared/activities/walk.js';
+import {block,creep,frame,pickShot} from './scene-shots.js';
 
 const KEY='tumbler.juno-parakite-tour.v1';
 const INVITATION=[
@@ -9,12 +10,21 @@ const INVITATION=[
   'The kite’s tuned, the valley’s wide awake, and I’ve got a little trail through the trees. Want to learn to fly it with me?',
 ];
 const CLOSING=[
-  'There you are. That last gap always feels smaller from the air.',
-  'You kept the wing with you all the way home. Next time, you pick the line.',
+  'There you are. That lake always feels smaller from the air.',
+  'You kept the wing with you all the way across. Next time, you pick the line.',
 ];
-const ROUGH_LANDING='Bit of a bump there. You found the gap and brought the kite down. That’s a run worth keeping.';
+const ROUGH_LANDING='Bit of a bump there. You made the far shore and brought the kite down. That’s a run worth keeping.';
+// Her parcel is the courier story's (shared/story/director.js): the landing by hollis is her sending the player.
+const REQUEST='Since you’re down here: Hollis has had a parcel of mine for a year. Fetch it for me? I’ll be at the blimps.';
 
-export function createParakiteTour({panel,camera,canvas,navigation,practice,world,soundscape,onFootMode,isAvailable}){
+/** What juno says once you are down: `rough` after a hard landing, `ask` while the player has not yet met hollis. */
+export function closingLines({rough=false,ask=false}={}){
+  return [rough?ROUGH_LANDING:CLOSING[0],CLOSING[1],...(ask?[REQUEST]:[])];
+}
+
+/** `onFinish({complete})`: the tour is over; complete when it ended with juno's closing words on the far shore.
+ * `askForParcel()`: true while juno should end by asking the player to fetch her parcel from hollis. */
+export function createParakiteTour({panel,camera,canvas,navigation,practice,world,soundscape,onFootMode,isAvailable,onFinish,askForParcel=()=>false,sun=()=>null,cover=()=>0,playerHeight=1.25}){
   const cat=world.cats.find(c=>c.id==='juno'&&c.skills.includes('fly')&&c.flightPlan?.mode==='parakite');
   const talk=panel.querySelector('[data-tour-talk]');
   const scene=panel.querySelector('[data-tour-scene]');
@@ -28,10 +38,11 @@ export function createParakiteTour({panel,camera,canvas,navigation,practice,worl
   const quit=panel.querySelector('[data-tour-quit]');
   const aim=new T.Vector3(),projected=new T.Vector3(),front=new T.Vector3();
   let phase='idle',age=0,beat=0,callAt=0,waveAt=0,prior=null,returnPose=null,follow=null,heldA=false,heldX=false,heldB=false;
-  let savedCamera=null,priorWeather=null,meetup=null,alarmPose=null,alarmAt=0,roughLanding=false,guideWarmTask=null;
+  let shot=null,side=1,savedCamera=null,priorWeather=null,meetup=null,alarmPose=null,alarmAt=0,roughLanding=false,guideWarmTask=null;
   function remember(){try{localStorage.setItem(KEY,'seen');}catch{}}
   function firstVisit(){try{return !localStorage.getItem(KEY);}catch{return true;}}
   function change(next){phase=next;age=0;panel.dataset.phase=next;}
+  const pair=()=>{const p=navigation.state,c=cat.body.state;return [{x:p.x,y:p.y,z:p.z,h:playerHeight},{x:c.x,y:c.y,z:c.z,h:cat.height_m??1.4}];};
   function stand(x,y){return safeWalkGround(x,y,world.walk,world.height,world.hitTest);}
   function stageNear(player,heading,distances){
     for(const distance of distances)for(const offset of [.22,-.22,0,.44,-.44,.7,-.7]){
@@ -95,6 +106,7 @@ export function createParakiteTour({panel,camera,canvas,navigation,practice,worl
     follow=meetup=alarmPose=null;talk.hidden=hud.hidden=marker.hidden=true;
     change('idle');
     canvas.focus();
+    onFinish?.({complete});
   }
   function say(message){
     text.textContent=message;
@@ -106,22 +118,26 @@ export function createParakiteTour({panel,camera,canvas,navigation,practice,worl
     navigation.suspend(true);
     soundscape.setDialogueActive(true);
     change(next);beat=0;
-    scene.hidden=false;
+    scene.hidden=false;shot=null;
+    // On the ground the two are put on their marks and filmed like any neighbour's scene (talk-scene.js).
+    if(next!=='brief'){
+      const marks=block(...pair(),{stand,floor:navigation.sampleFloor,hitTest:world.hitTest,sun:sun(),cover});side=marks.side;
+      if(marks.clear){navigation.placeOnFoot(marks.player.x,marks.player.y,marks.player.heading);stageFlightGuide(world,cat,marks.cat);}
+    }
     back.hidden=next==='closing';
     paintScene();
     placeCamera();
     accept.focus({preventScroll:true});
   }
   function paintScene(){
-    const closing=roughLanding?[ROUGH_LANDING,CLOSING[1]]:CLOSING;
-    const lines=phase==='closing'?closing:phase==='brief'?
-      ['Stay a little behind me. We’ll loop out over the valley, spiral down, then thread past the trees. Copy my line if you can. Centre the wing if it starts to get away from you.']:INVITATION;
+    const lines=phase==='closing'?closingLines({rough:roughLanding,ask:askForParcel()}):phase==='brief'?
+      ['Stay a little behind me. We’ll loop out over the valley, spiral down, then glide in low across the lake. Copy my line if you can. Centre the wing if it starts to get away from you.']:INVITATION;
     say(lines[beat]);
     accept.textContent=beat<lines.length-1?'Continue':phase==='invite'?'Teach me to fly':phase==='brief'?'Follow Juno':'Back to the valley';
     back.textContent=phase==='invite'?'Maybe later':'Leave tutorial';
   }
   function advanceScene(){
-    if(phase==='invite'&&beat===0||phase==='closing'&&beat===0){beat++;paintScene();return;}
+    if(phase==='invite'&&beat===0||phase==='closing'&&beat<closingLines({rough:roughLanding,ask:askForParcel()}).length-1){beat++;paintScene();return;}
     if(phase==='invite'){
       closeScene();change('lessons');
       prepareGuide();
@@ -168,21 +184,11 @@ export function createParakiteTour({panel,camera,canvas,navigation,practice,worl
       camera.position.set(player.x-Math.cos(a)*9-Math.sin(a)*5,player.z+4,-player.y+Math.sin(a)*9-Math.cos(a)*5);
       aim.set((player.x+guide.x)/2,(player.z+guide.z)/2+1,-(player.y+guide.y)/2);
     }else{
-      const dx=guide.x-player.x,dy=guide.y-player.y,d=Math.hypot(dx,dy)||1;
-      const x=(player.x+guide.x)/2,y=(player.y+guide.y)/2;
-      aim.set(x,(player.z+guide.z)/2+1,-y);
-      const separate=d>5;
-      if(separate)aim.set(guide.x,guide.z+1,-guide.y);
-      const radius=separate?3.4:Math.max(3.9,d*1.4);
-      const frameX=separate?guide.x:x,frameY=separate?guide.y:y;
-      for(const side of [1,-1,.65,-.65]){
-        const px=frameX-dy/d*radius*side-dx/d,py=frameY+dx/d*radius*side-dy/d;
-        const z=Math.max(separate?guide.z+1.65:Math.max(player.z,guide.z)+1.65,navigation.sampleFloor(px,py)+1.35);
-        camera.position.set(px,z,-py);
-        if(!world.hitTest?.([px,py,z],[frameX,frameY,aim.y],.24))break;
-      }
+      if(shot?.beat!==beat){const last=beat>0&&accept.textContent!=='Continue';shot={...frame(pickShot({n:beat,peak:last},shot?.kind),...pair(),side),beat,since:age};}
+      const [x,y,z]=creep(shot,age-shot.since);
+      camera.position.set(x,Math.max(z,navigation.sampleFloor(x,y)+.6),-y);aim.set(shot.aim[0],shot.aim[2],-shot.aim[1]);
     }
-    camera.lookAt(aim);camera.fov=phase==='brief'?62:51;
+    camera.lookAt(aim);camera.fov=phase==='brief'?62:shot.fov;
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
   }
   function findMarker(height=5){

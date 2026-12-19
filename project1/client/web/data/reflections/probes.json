@@ -63,7 +63,7 @@
   "shared/world/out/placement.json": "3e12ee6afda66e6df1d2ecdeaf8502c5a0e21e72418a5b0932b587a34b32286e",
   "client/web/data/heightmap.f32": "c3085e1d224c3d1935d74e19d7ba4255e03f849d102d531143aa99ce6a84a653",
   "client/web/data/farfield.f32": "4e6c4e1ce4d7c48c358b5a76a9d07036e7dbc8bf63825e718791080eef77fc28",
-  "shared/world/out/horizon_range.json": "2ff0e42cc4087ca3033e7d62e4c35a32530913d0bf46d110a51fc5329f1b8ee9",
+  "shared/world/out/horizon_range.json": "eba597af28594b8d94193182565adaa52d288e9c38d618acc090f5d7cae9f99a",
   "shared/world/out/horizon_map.png": "eb799a0e9b49bf63ce11974af7bdbcdb9a952aadd3ccd488a2873a0222237ae0",
   "shared/world/out/river_granite.json": "ad5e108cac4b2c24b5e258cbace97c17c38f1e8aa0021a5a7bbd99eeb3ff880b",
   "shared/world/out/landscape_transition.json": "842d5105f11848b30359eda6720e8a5f077de8afe4c8770359b914db5f7ee157",
