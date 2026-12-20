@@ -462,6 +462,7 @@ export function stageOrganoid({config, clips, actor, scene, camera, canvas, navi
     skip: skipNow,
     approach: config.approach_xy_m,
     get active() { return active; },
+    get guest() { return guest; },
     set guest(pose) { guest = pose; },
     get state() {
       return {phase:rules.phase,position:[...rules.position],active,route,line,shot,linesShown,voiceStarted,walkDistance,

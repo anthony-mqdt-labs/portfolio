@@ -39,7 +39,9 @@ export function buildTrails(worldmap,ground,spans=[]){
     wallUV.push(...(wall??[-1,0,-1,0,-1,0,-1,0]));
     indices.push(first,first+2,first+1,first+1,first+2,first+3);
   };
-  for(const {polyline:points,profile_z_m:profile,width_m:w=2.7} of worldmap.tracks){
+  for(const {polyline:points,profile_z_m:profile,width_m:w=2.7,bank,grading} of worldmap.tracks){
+    // A wide run is ridden dirt; a narrow mountain trail is the granite it is cut from.
+    const tread=profile&&w<3?grus:soil,foot=profile?grading.bench_m+grading.shoulder_m-w/2:0;
     const normals=points.slice(1).map((b,i)=>{
       const a=points[i],dx=b[0]-a[0],dy=b[1]-a[1],run=Math.hypot(dx,dy)||1;return [-dy/run,dx/run];
     });
@@ -63,8 +65,9 @@ export function buildTrails(worldmap,ground,spans=[]){
         const n=t===0?joins[i]:t===1?joins[i+1]:normals[i];
         return [-1,1].map(side=>{
           const nx=n[0]*side,ny=n[1]*side,ex=x+nx*w*.5,ey=y+ny*w*.5,g=groundAt(ex,ey);
-          const z=profile?Math.max(g,profile[i]+(profile[i+1]-profile[i])*t)+TRAIL_SURFACE_LIFT:g+.09;
-          const reach=profile?Math.min(.55,(z-g)*.23):0,tx=ex+nx*reach,ty=ey+ny*reach;
+          const z=profile?Math.max(g,profile[i]+(profile[i+1]-profile[i])*t+(bank?(bank[i]+(bank[i+1]-bank[i])*t)*side*w*.5:0))+TRAIL_SURFACE_LIFT:g+.09;
+          // The wall's foot is where walking and riding have it (ride.js: the bank runs out over the shoulder).
+          const reach=profile?Math.min(foot,(z-g)*1.2):0,tx=ex+nx*reach,ty=ey+ny*reach;
           return {top:[ex,z,-ey],toe:[tx,Math.min(z-.04,groundAt(tx,ty)+.02),-ty],fill:z-g};
         });
       };
@@ -72,7 +75,7 @@ export function buildTrails(worldmap,ground,spans=[]){
       for(let j=1;j<=steps;j++){
         const next=section(j/steps),mid=(j-.5)/steps;
         if(bridged(a[0]+(b[0]-a[0])*mid,a[1]+(b[1]-a[1])*mid)){previous=next;continue;}
-        quad(previous[0].top,previous[1].top,next[0].top,next[1].top,profile?grus:soil);
+        quad(previous[0].top,previous[1].top,next[0].top,next[1].top,tread);
         if(profile)for(let k=0;k<2;k++){
           const p=previous[k],q=next[k];
           if(Math.max(p.fill,q.fill)>.18){

@@ -49,7 +49,8 @@ export function stepBalance(state,ground,body,input,dt,config){
     s.vx=bx;s.vy=by;
   }
   const k=surfaceRules(config,ground.surface),p=config.phases,r=config.roll,g=config.gravity_mps2;
-  const grade=Math.max(0,ground.grade??0),[ux,uy]=grade>0?ground.downhill:[0,0];
+  // A surface with a felt_grade (a path) is never felt steeper than that: its edges are no cliff to the feet on it.
+  const grade=Math.min(k.felt_grade??Infinity,Math.max(0,ground.grade??0)),[ux,uy]=grade>0?ground.downhill:[0,0];
   const sin=grade/Math.hypot(1,grade),cos=1/Math.hypot(1,grade);
   // Could anyone stand here at all? Standing still on it would spend more than it gives.
   const standable=grade<k.hold_grade;

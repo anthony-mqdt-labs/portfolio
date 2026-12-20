@@ -115,14 +115,19 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
 
   /** `scene`: 'ask', 'take', 'give' or 'news' (the news an interrupted delivery still owes) for the conversations the client films, else null. */
   function begin(cat,script,scene=null,more={}){talk={cat,script:[...script],text:null,tone:null,until:0,scene,said:[],peak:false,peaked:false,...more};next();}
+  /** Say a line to the player himself, up for `hold` seconds. This is what counts as having met, unlike a remark (witness.js). */
+  function speak(cat,text,hold=READ_S+text.length/READ_CPS){
+    if(!ears.tell(cat,text))return false;
+    cat.said.until=world.time+hold;lastTalk[cat.id]=world.time;cat.mind.memory.first.talked??=world.time;
+    return true;
+  }
   function next(){
     for(let beat;beat=talk.script.shift();){
       const line=lineFor(talk.cat,beat);if(!line)continue;
       const cat=talk.cat,hold=READ_S+line.text.length/READ_CPS;
       // Stand and face him for as long as it takes to read.
       command(world,cat,{verb:'wait',seconds:hold+1,talking:true});command(world,cat,{verb:'face',at:'player',seconds:hold+1});
-      if(!ears.tell(cat,line.text))continue;
-      cat.said.until=world.time+hold;lastTalk[cat.id]=world.time;
+      if(!speak(cat,line.text,hold))continue;
       // One cat noise a scene, on the first of its most felt lines that has words.
       const peak=!!beat.peak&&!!talk.scene&&!talk.peaked;
       Object.assign(talk,{beat:beat.beat??null,text:line.text,tone:line.tone,until:world.time+hold,peak,peaked:talk.peaked||peak});talk.said.push(line);beat.done?.();
@@ -176,7 +181,7 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
     for(const o of r.out){
       if(o.event){happened([{event:o.event,by:o.by}]);continue;}
       const cat=world.cats.find(c=>c.id===o.cat);if(!cat)continue;
-      if(o.say){const line=lineFor(cat,{intent:o.say,beat:o.beat??null});if(line&&ears.tell(cat,line.text))cat.said.until=world.time+READ_S+line.text.length/READ_CPS;continue;}
+      if(o.say){const line=lineFor(cat,{intent:o.say,beat:o.beat??null});if(line)speak(cat,line.text);continue;}
       if(o.command.verb==='stop'&&cat.id===led){command(world,cat,o.command);setController(world,cat,'auto');led=null;continue;}
       if(o.cat===intro.lead.by&&o.command.verb==='go_to'&&!led){led=cat.id;setController(world,cat,'agent');}
       command(world,cat,o.command);

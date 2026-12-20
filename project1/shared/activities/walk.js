@@ -21,8 +21,10 @@ const landingTime=(s,j)=>j.landing_s*Math.min(2.8,Math.max(1,1+((s.landingSpeed?
 export function createWalkHeight(worldmap,height,ice=null){
   const trailAt=createTrailSampler({...worldmap,tracks:worldmap.tracks??[]});
   // The published 8 m grid cannot hold every narrow tread. The declared
-  // profile remains a physical surface for any activity, including landing.
-  const ground=(x,y)=>{const z=height(x,y);if(!Number.isFinite(z))return null;const t=trailAt(x,y);return t?.beyond===0?Math.max(z,t.z):z;};
+  // profile remains a physical surface for any activity, including landing. Beside the tread its bank slopes back
+  // to the ground over the shoulder, as it does for riders: an edge that dropped straight off was a fall or a wall.
+  const ground=(x,y)=>{const z=height(x,y);if(!Number.isFinite(z))return null;const t=trailAt(x,y);if(!t||z>=t.z)return z;
+    const k=Math.max(0,Math.min(1,(t.d-t.bench)/(t.shoulder||1)));return t.z+(z-t.z)*k*k*(3-2*k);};
   /** The water at a point, or null: its surface, the depth over the floor, and
    * the river's flow direction (unit, along its polyline; lakes are still). */
   const water=createWater(worldmap,ground);
@@ -46,16 +48,16 @@ export function createWalkHeight(worldmap,height,ice=null){
  * Clients may supply null for water/unsupported terrain. No nearby-point search:
  * a rejected transition must never silently relocate the player.
  */
-export function safeWalkGround(x,y,config,height,hitTest,{dropOffs=false}={}){
+export function safeWalkGround(x,y,config,height,hitTest,{dropOffs=false,standing=false,low=config.radius_m+.02}={}){
   const z=height(x,y),r=config.radius_m;
   if(!Number.isFinite(z))return null;
   let samples=[height(x+r,y),height(x-r,y),height(x,y+r),height(x,y-r)];
   // To jump he needs footing, not level ground all round: a drop-off (or water)
   // beside a ledge reads as level; a wall face beside him still does not.
   if(dropOffs)samples=samples.map(h=>Number.isFinite(h)&&h>=z-config.max_step_m?h:z);
-  if(!samples.every(Number.isFinite)||Math.hypot((samples[0]-samples[1])/(2*r),(samples[2]-samples[3])/(2*r))>rules(config).max_ground_grade)return null;
+  if(!standing&&(!samples.every(Number.isFinite)||Math.hypot((samples[0]-samples[1])/(2*r),(samples[2]-samples[3])/(2*r))>rules(config).max_ground_grade))return null;
   // A hair above the feet: on a deck the lowest sphere would otherwise graze the boards it stands on.
-  if(hitTest?.([x,y,z+r+.02],[x,y,z+1.7-r],r))return null;
+  if(hitTest?.([x,y,z+low],[x,y,z+1.7-r],r))return null;
   return z;
 }
 
@@ -122,9 +124,11 @@ export function stepWalk(state,input,dt,config,height,hitTest){
   // A fresh press keeps for buffer_s, so one made just before touchdown still
   // jumps; so does one during the landing crouch. Holding never presses again.
   if(edge)s.jumpBuffer=j.buffer_s;
+  // Standing on a rock or a deck, all he needs to jump is room for his body: at a boulder's rim the rock rising beside him would
+  // fail the knee and the slope (he is standing, so it holds him), and with no room to run off it he would be stuck up there.
   // A jump keeps the velocity the feet actually have; older contracts snap to
   // input, so for them that is still the held direction.
-  if((edge||s.jumpBuffer>0)&&(s.jumpPhase==='grounded'||s.jumpPhase==='landing')&&safeWalkGround(s.x,s.y,config,height,hitTest,{dropOffs:true})!==null){
+  if((edge||s.jumpBuffer>0)&&(s.jumpPhase==='grounded'||s.jumpPhase==='landing')&&safeWalkGround(s.x,s.y,config,height,hitTest,{dropOffs:true,...deckAt(s.x,s.y)!==null&&{standing:true,low:.9}})!==null){
     // Jumping again within chain_s of touchdown climbs the chain, like Mario's
     // double and triple jump; its last link needs chain_speed_mps of ground speed.
     const last=1+j.chain_mps.length,tier=s.chainLeft>0&&(s.jumpTier??1)<last?(s.jumpTier??1)+1:1;
@@ -144,16 +148,23 @@ export function stepWalk(state,input,dt,config,height,hitTest){
     if(!(config.accel_mps2<Infinity)){s.vx=vx;s.vy=vy;}
   }
   const heading=s.heading??0;
+  // A vault or a fall can set him down a little inside a rock's flank, where no push clears him and every sweep starts in contact.
+  // From there a step that takes him further out is never refused. Wedged in a pocket narrower than he is (no push clears him), he may
+  // squeeze any way that keeps his middle off the rock: a tenth of a metre, more than he covers in one step, so never through it.
+  let wedged=false;
+  const depth=(x,y,z,hs)=>Math.max(...hs.map(h=>hitTest?.contact?.([x,y,z+h],config.radius_m)?.depth??0));
+  const leaving=(x,y,z,hs)=>{const now=depth(s.x,s.y,s.z,hs);if(!now)return false;const then=depth(x,y,z,hs);return then<now||wedged&&then<config.radius_m*.7;};
   const blocked=(x,y)=>{
     const z=height(x,y),distance=Math.hypot(x-s.x,y-s.y);
     return !Number.isFinite(z)||(s.grounded?Math.abs(z-s.z)>Math.max(config.max_step_m,distance*config.max_grade):z>s.z+config.max_step_m)
-      ||body([s.x,s.y],[x,y]).some(h=>hitTest?.([s.x,s.y,s.z+h],[x,y,(s.grounded?z:s.z)+h],config.radius_m))
+      ||hits(x,y,s.grounded?z:s.z)
       // The floor is terrain only, so passing over a structure in the air would
       // land him inside its box, where nothing can move him again. A trunk or mesh
       // he is already above (a flared trunk below a push-off) never stops him
       // moving: only a move that newly puts him over one does.
       ||(!s.grounded&&overSolid(x,y,z)&&!(overSolid.last.type&&overSolid(s.x,s.y,height(s.x,s.y))));
   };
+  function hits(x,y,z){const hs=body([s.x,s.y],[x,y]);return hs.some(h=>hitTest?.([s.x,s.y,s.z+h],[x,y,z+h],config.radius_m))&&!leaving(x,y,z,hs);}
   // The sweep stops a hair above the floor, so a deck he would land on is not itself the solid in the way.
   function overSolid(x,y,z){overSolid.last=hitTest?.([x,y,s.z+config.radius_m],[x,y,Math.min(s.z,z+.05)+config.radius_m],config.radius_m);return !!overSolid.last;}
   // Trunks and meshes slide on their true surface: the move is made, then pushed
@@ -172,7 +183,7 @@ export function stepWalk(state,input,dt,config,height,hitTest){
     const step=Math.min(remaining,1/120);remaining-=step;
     // A fall or a hop can end a hair inside a trunk or mesh, and every move would
     // then start blocked: step out of it first.
-    const inside=flush(s.x,s.y);
+    const inside=flush(s.x,s.y);wedged=!!inside?.stuck;
     if(inside?.normals){s.x=inside.x;s.y=inside.y;if(s.grounded)s.z=height(s.x,s.y);}
     if(s.sliding){
       // Friction removes momentum; downhill gravity adds only the slope component.

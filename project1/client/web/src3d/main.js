@@ -1,3 +1,4 @@
+import {bakeRockDetail} from './rock-bake.js';
 import {createFirstPersonFlight} from './first-person-flight.js';
 import {forestSpacing} from '../../../shared/activities/forest-spacing.js';
 import {createParaGuide} from './para-guide.js';
@@ -13,6 +14,10 @@ import {createRiverGranite} from '../../../shared/activities/river-surface.js';
 import {buildRiverGranite} from './river-granite.js';
 import {createAirCues,createMeadowAir} from './air-cues.js';
 import {packMeadowStands,meadowDrynessAt,waterFieldSampler} from './meadow-shading.js';
+import {chooseStoneSites,stoneSite,stoneClearing,seepScore,seepSite,deadfallSite,screeScore,screeFan,outcropScore,outcropSite,logClearing,talusAt,talusApron} from './moraine.js';
+import {traceRill,rillClearing,rillBanks,rillWaterAt,buildRills} from './rills.js';
+import {chooseRoutes,routeHolds,routeStones,holdFinder,boulderRun,rockTops,LINKED_ROUTES,linkStones} from './climb-routes.js';
+import {ledgePlants,logFerns,buildMountainPlants} from './mountain-plants.js';
 /** Browser composition only: the core remains the source of the world. */
 import * as T from '../vendor/three.module.min.js';
 import { createOrbitControls } from './controls.js';
@@ -39,6 +44,7 @@ import { GroundSampler, HeightGrid, decodeGroundCover,mergeGroundCover,coverAmou
 import { buildCloseMeadow, meadowViewFocus } from './groundcover.js';
 import { buildCornLilies } from './wet-meadow.js';
 import {buildGrassCanopy} from './grass-canopy.js';
+import {buildRopeSwings,gorgeCrossing,createRopeCues} from './rope-swings.js';
 import { parseGLB, applyImageBytes, mergePrimitives } from './glb.js';
 import { makeSky, style } from './style.js';
 import { createCloudPass } from './clouds.js';
@@ -50,6 +56,7 @@ import { createNavigation } from './navigation.js';
 import {createSalvageLayer} from './salvage.js';
 import { createCharacter } from './character.js';
 import { createFolkLayer } from './folk.js';
+import { createGhostRace, loadRace } from './ghost-race.js';
 import { createNeighbours } from './neighbours.js';
 import { createToyEffects } from './toy-effects.js';
 import { createRunLog, watchPage } from './run-log.js';
@@ -59,6 +66,7 @@ import { act, place } from './tag-moves.js';
 import { createOrganoid } from './organoid-material.js';
 import { stageOrganoid } from './organoid-encounter.js';
 import { stageOrganoidTutor } from './organoid-tutor.js';
+import { createBoltzmanGuide } from './boltzman-guide.js';
 import { createGondolaLayer } from './gondola.js';
 import { createPlayerUI } from './player-ui.js';
 import { buildGondola, deckFloor } from '../../../shared/activities/gondola.js';
@@ -73,7 +81,7 @@ import { buildWorldCollision } from './collision.js';
 import { sha256, verifyFetched, checkVersion, WORLDMAP_VERSION } from './provenance.js';
 import {fetchAssetBytes} from './asset-bytes.js';
 import {VERSION} from './version.js';
-import { createSnowSampler, createTrailSampler, createSurfaceSampler, createRideHeight } from '../../../shared/activities/ride.js';
+import { applyTrailRefit, createPathZone, createSnowSampler, createTrailSampler, createSurfaceSampler, createRideHeight } from '../../../shared/activities/ride.js';
 import { createTraction, createGrindIndex } from '../../../shared/activities/freeride.js';
 import { createFreerideRig } from './freeride-rig.js';
 import { createWalkHeight, walkSpawn } from '../../../shared/activities/walk.js';
@@ -92,7 +100,8 @@ import {createSkates} from './skates.js';
 import {buildFestival} from './festival-decor.js';
 import {createFogSim} from './fog-sim.js';
 import {planRopeLights,buildRopeLights} from './rope-lights.js';
-import {nextHour} from './journey-hours.js';
+import {nextHour,courseHour} from './journey-hours.js';
+import {createCoursePoints} from './course-points.js';
 
 const root = new URL('../../../', import.meta.url);
 const observed=new Map();
@@ -107,6 +116,8 @@ async function fetchData(path, json = true) {
 export async function main() {
   // The runtime log, kept in this browser (run-log.js): a week of structured events, exported from the save panel.
   const runLog=createRunLog();watchPage(runLog);
+  // The journal and the title panel both say which release this is, from the first paint.
+  for(const id of ['loading-version','version']){const label=document.getElementById(id);if(label)label.textContent=`v${VERSION}`;}
   const loading=createLoadingScreen();
   // Let the journal paint before any synchronous geometry/renderer work.
   await nextPaint();await nextPaint();
@@ -114,8 +125,6 @@ export async function main() {
   const canvas = document.getElementById('canvas');
   const status = document.getElementById('status');
   const stamp = document.getElementById('stamp');
-  const version = document.getElementById('version');
-  if (version) version.textContent = `v${VERSION}`;
   let creationError = '';
   canvas.addEventListener('webglcontextcreationerror', e => { creationError = e.statusMessage; });
   let renderer;
@@ -165,7 +174,7 @@ export async function main() {
   let [manifest, placement, stampData, blockBytes, farBytes, worldmap, habitats] = await Promise.all([
     fetchData('client/web/data/viewer.json'), fetchData('shared/world/out/placement.json'),
     fetchData('shared/world/out/ground_cover.json'), fetchData('client/web/data/heightmap.f32', false),
-    fetchData('client/web/data/farfield.f32', false), fetchData('shared/world/worldmap.json'),
+    fetchData('client/web/data/farfield.f32', false), Promise.all([fetchData('shared/world/worldmap.json'),fetchData('shared/world/trail_refit.json')]).then(([map,refit])=>applyTrailRefit(map,refit)),
     fetchData('shared/ecology/habitats.json'),
   ]);
   observed.delete('client/web/data/viewer.json');  // the manifest cannot list its own hash
@@ -177,6 +186,8 @@ export async function main() {
   if(geologyData)checkVersion(geologyData,1,'mountain geology');
   const speedflying=worldmap.activities.speedflying?await fetchData(worldmap.activities.speedflying):null;
   if(speedflying)checkVersion(speedflying,1,'scenic flight courses');
+  // Guided parakite courses (S3): Boltzman leads them; each has its own launch in the parakite's site list.
+  const guided=await fetchData('shared/activities/guided-courses.json');checkVersion(guided,1,'guided courses');
   placement={...placement,instances:[...placement.instances,...transition.instances]};
   checkVersion(manifest,1,'viewer manifest');checkVersion(worldmap,WORLDMAP_VERSION,'world map');
   const [meadowData,flightConfig,rideConfig,freerideConfig]=await Promise.all([fetchData(worldmap.activities.meadow_life),fetchData(worldmap.activities.flight),fetchData(worldmap.activities.ride),fetchData('shared/activities/freeride.json')]);
@@ -209,12 +220,16 @@ export async function main() {
   // Each detailed bed replaces the raster where it lies; they do not overlap.
   const detail={height:(x,y)=>riverSurface.height(x,y)??gorgeSurface.height(x,y),granite:(x,y)=>riverSurface.granite(x,y)??gorgeSurface.granite(x,y)};
   const ground = new GroundSampler(blockGrid, farGrid, detail.height, geologyHeight);
+  // Far rock detail baked once (rock-bake.js); without it the shader keeps computing the patterns live.
+  let rockBake=null;try{const t=performance.now();rockBake=bakeRockDetail(renderer,ground);rockBake.ms=performance.now()-t;}catch(error){console.warn('rock bake skipped:',error.message);}
   status.textContent = 'Opening the meadow…';
   loading.phase('Unpacking the meadow, homes and trees…',1);
   // Bounded parallel loading avoids a serial network waterfall and limits peak
   // parsing memory. Source bytes fall out of scope as each asset is decoded.
   const paths = [...new Set([...placement.instances.map(i => i.asset),...habitats.plantings.map(i=>i.asset),...aquatic.plantings.map(i=>i.asset),'waterside/duck.glb',...meadowData.species.map(i=>i.asset),'waterside/river_fish.glb','waterside/fish_tail.glb','waterside/frog.glb','waterside/dragonfly_wings.glb',flightConfig.wing_asset,flightConfig.motor_asset,...Object.values(flightConfig.modes).map(m=>m.wing_asset).filter(Boolean),...Object.values(rideConfig.modes).map(m=>m.asset),freerideConfig.unicycle.asset,freerideConfig.wing.asset])];
   for(const path of [characterConfig.asset,...treePlan.stages.map(stage=>stage.asset),...Object.values(treePlan.profiles??{}).flatMap(p=>p.stages.map(s=>s.asset))])if(!paths.includes(path))paths.push(path);
+  // Stone sites (moraine.js) place these after loading, so they must be fetched up front.
+  for(const path of ['waterside/river_rock.glb','waterside/sedge.glb','waterside/gravel.glb','waterside/reeds.glb','waterside/split_rock.glb','climb/hold.glb','deadfall/fallen_redwood.glb','deadfall/fallen_limb.glb','meadow/flower_cluster_white.glb','meadow/flower_cluster_violet.glb','meadow/flower_cluster_red.glb','meadow/flower_cluster_orange.glb'])if(!paths.includes(path))paths.push(path);
   paths.push(riverData.geometry,gorgeData.geometry);
   const assets = {};
   for(const path of geologyData?.meshes??[])if(!paths.includes(path))paths.push(path);
@@ -336,10 +351,18 @@ export async function main() {
   const snowQuad=snowStamp.grid.quad_size_m;
   style.snowGrid.value.set(snowStamp.grid.offset_xy_m[0]-snowQuad/2,snowStamp.grid.offset_xy_m[1]-snowQuad/2,snowQuad,snowStamp.grid.resolution);
   const snowAt=createSnowSampler(snowStamp);
-  const trail=createTrailSampler(worldmap),surfaceAt=createSurfaceSampler(rideConfig,snowAt,trail);
+  const trail=createTrailSampler(worldmap),surfaceAt=createSurfaceSampler(rideConfig,snowAt,trail),onPath=createPathZone(worldmap,trail);
+  // A stone keeps its whole girth off a trail, not only its middle (a boulder is about 1.3 m across per unit of scale).
+  const trailRoom=createTrailSampler({tracks:worldmap.tracks.map(t=>t.profile_z_m?{...t,grading:{...t.grading,shoulder_m:t.grading.shoulder_m+6}}:t)},16);
+  const offTrail=r=>{const t=trailRoom(r.position_m[0],r.position_m[1]);return !t||t.beyond>(r.scale?.[0]??1)*1.3+.3;};
   const snowTexture=new T.DataTexture(Uint8Array.from(snowAt.depth,d=>Math.round(Math.min(1,d/snowStamp.model.max_depth_m)*255)),snowAt.resolution,snowAt.resolution,T.RedFormat);
   snowTexture.minFilter=snowTexture.magFilter=T.LinearFilter;snowTexture.needsUpdate=true;style.snow.value=snowTexture;
-  const forestFloor=buildForestFloor(forestCover,forestSoil,ground,snowAt,(x,y)=>surfaceAt(x,y)==='trail');scene.add(forestFloor.group);
+  // Deadfall glades (placed below) bring ferns and litter out round their fallen trees: within 9 m of one the floor
+  // reads as forest. The list fills before the floor's first update.
+  const deadfallFerns=[],fernBoost=(x,y,v)=>{for(const [fx,fy] of deadfallFerns){const d=Math.hypot(x-fx,y-fy);if(d<9)v=Math.max(v??0,.9*(1-d/9)**.7);}return v;};
+  const floorField={sample:(x,y)=>fernBoost(x,y,forestSoil.sample(x,y)),sampleCover:forestSoil.sampleCover?(x,y)=>fernBoost(x,y,forestSoil.sampleCover(x,y)):undefined};
+  let underLog=()=>false;  // set once the deadfall logs are placed, before the floor's first update
+  const forestFloor=buildForestFloor(forestCover,floorField,ground,snowAt,(x,y)=>surfaceAt(x,y)==='trail'||underLog(x,y));scene.add(forestFloor.group);
   // ONE reading of the shared grass stamp: how much sunlit sward each cell carries, 0..255.
   // The terrain's sward tint, the blades, balance and footsteps all read it, so no ground is
   // painted green without grass or grows grass the terrain does not paint (ground-seams
@@ -373,12 +396,100 @@ export async function main() {
   // The scene is drawn into the cloud pass's 4-sample target, not the canvas (which has no antialias of its own), so
   // the grass's alpha-to-coverage keys off that target's samples. Reading the canvas's SAMPLES (0) fell back to
   // alpha hash, whose dither crawls across the meadow (the user, 2026-12-14).
+  // Focused stone sites (moraine.js): rockfall toes and perched erratics on open meadow, clear of
+  // water, trails and anything placed. The sward is untouched except exactly under each stone.
+  const siteStart=performance.now(),placedNear=new Set();
+  for(const p of placement.instances){const [px,py]=p.position_m??[];if(px==null)continue;for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)placedNear.add(`${Math.floor(px/16)+dx},${Math.floor(py/16)+dy}`);}
+  const siteSoil=(x,y)=>landscapeGrid.sample(x,y)??ground.height(x,y)??0,candidates=[];
+  for(let x=-2000;x<2000;x+=32)for(let y=-2000;y<2000;y+=32){
+    if(coverAmount(grassCover,x,y)<.75||placedNear.has(`${Math.floor(x/16)},${Math.floor(y/16)}`)||waterField(x,y).distance<14)continue;
+    if([[0,0],[12,0],[-12,0],[0,12],[0,-12]].some(([dx,dy])=>surfaceAt(x+dx,y+dy)==='trail'))continue;
+    candidates.push([x,y]);
+  }
+  const stones=[],sitePlants=[],sites=chooseStoneSites(candidates,siteSoil);
+  for(const site of sites){
+    const gx=siteSoil(site.x+4,site.y)-siteSoil(site.x-4,site.y),gy=siteSoil(site.x,site.y+4)-siteSoil(site.x,site.y-4),g=Math.hypot(gx,gy)||1;
+    const made=stoneSite(site,(x,y)=>ground.height(x,y),[-gx/g,-gy/g]);
+    stones.push(...made.stones.filter(offTrail));sitePlants.push(...made.plants);
+  }
+  // Spring seeps (moraine.js): hollows where water gathers on gentle ground, away from the stone sites.
+  const seeps=chooseStoneSites(candidates,siteSoil,{score:seepScore,spacing:220,max:24,threshold:.5,avoid:sites});
+  for(const site of seeps)sitePlants.push(...seepSite(site,(x,y)=>ground.height(x,y)).plants);
+  // Scree fans (moraine.js) under the steepest faces, and deadfall glades at forest edges on gentle ground.
+  // Deadfall wants the forest's edge, which the stone sites' candidates keep well away from (trees are placed
+  // things): its own candidates are on grass near forest, with no placed thing within about 8 m.
+  const nearTree=new Set();for(const p of placement.instances){const [px,py]=p.position_m??[];if(px==null)continue;for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)nearTree.add(`${Math.floor(px/5)+dx},${Math.floor(py/5)+dy}`);}
+  // Scree lies at cliff toes, where the sward thins and the stone sites' candidates seldom reach.
+  const toeCandidates=[];
+  for(let x=-2000;x<2000;x+=16)for(let y=-2000;y<2000;y+=16){
+    if(coverAmount(grassCover,x,y)<.25||nearTree.has(`${Math.floor(x/5)},${Math.floor(y/5)}`)||waterField(x,y).distance<10||surfaceAt(x,y)==='trail')continue;
+    toeCandidates.push([x,y]);
+  }
+  const screes=chooseStoneSites(toeCandidates,siteSoil,{score:screeScore,spacing:180,max:20,threshold:.4,avoid:[...sites,...seeps]});
+  for(const site of screes){
+    // Downhill is away from the face: the steepest rise of the twelve directions screeScore looked in, reversed.
+    let best=0,dir=[0,-1];for(let k=0;k<12;k++){const a=k*Math.PI/6,r=siteSoil(site.x+Math.cos(a)*30,site.y+Math.sin(a)*30);if(r>best){best=r;dir=[-Math.cos(a),-Math.sin(a)];}}
+    const made=screeFan(site,(x,y)=>ground.height(x,y),dir);
+    stones.push(...made.stones.filter(offTrail));sitePlants.push(...made.plants);
+  }
+  const edgeSoil=(x,y)=>{const f=forestSoil.sample(x,y)??0,slope=Math.hypot(siteSoil(x+4,y)-siteSoil(x-4,y),siteSoil(x,y+4)-siteSoil(x,y-4))/8;return (f>.04&&f<.5?1:0)*(1-Math.min(1,slope/.2))*(.6+.4*Math.min(1,(f-.04)/.12));};
+  const edgeCandidates=[];
+  for(let x=-2000;x<2000;x+=16)for(let y=-2000;y<2000;y+=16){
+    const f=forestSoil.sample(x,y)??0;if(f<.04||f>.5||coverAmount(grassCover,x,y)<.5||nearTree.has(`${Math.floor(x/5)},${Math.floor(y/5)}`)||waterField(x,y).distance<14)continue;
+    if([[0,0],[6,0],[-6,0],[0,6],[0,-6]].some(([dx,dy])=>surfaceAt(x+dx,y+dy)==='trail'))continue;
+    edgeCandidates.push([x,y]);
+  }
+  const deadfalls=chooseStoneSites(edgeCandidates,siteSoil,{score:edgeSoil,spacing:220,max:18,threshold:.5,avoid:[...sites,...seeps,...screes]}),logs=[];
+  for(const site of deadfalls){const made=deadfallSite(site,(x,y)=>ground.height(x,y));logs.push(...made.logs);sitePlants.push(...made.plants);deadfallFerns.push([site.x,site.y]);}
+  const gorge=gorgeCrossing((x,y)=>ground.height(x,y));logs.push(...gorge.logs);
+  stones.push(...logs);
+  // Granite outcrops (moraine.js) on knoll crowns: bedrock breaking through, solid and climbable.
+  let runs=[];
+  const outcrops=chooseStoneSites(toeCandidates,siteSoil,{score:outcropScore,spacing:200,max:16,threshold:.5,avoid:[...sites,...seeps,...screes,...deadfalls]});
+  for(const site of outcrops){const made=outcropSite(site,(x,y)=>ground.height(x,y));stones.push(...made.stones.filter(offTrail));sitePlants.push(...made.plants);}
+  // The mountains: talus aprons (moraine.js) at the feet of the faces, junipers and wind-shorn pines
+  // (mountain-plants.js) on their ledges. Never on a trail, in snow or water, or through a tree.
+  const atTree=new Set();for(const p of placement.instances){const [px,py]=p.position_m??[];if(px==null)continue;for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)atTree.add(`${Math.floor(px/2.5)+dx},${Math.floor(py/2.5)+dy}`);}
+  const groundAt=(x,y)=>ground.height(x,y),clearOfTrees=(x,y)=>!atTree.has(`${Math.floor(x/2.5)},${Math.floor(y/2.5)}`),clearOf=(x,y)=>clearOfTrees(x,y)&&surfaceAt(x,y)!=='trail'&&snowAt(x,y)<.05&&waterField(x,y).distance>6;
+  const talusCandidates=[],talusDown=new Map();
+  for(let x=-2400;x<2400;x+=20)for(let y=-2400;y<2800;y+=20){
+    const t=talusAt(x,y,groundAt);if(t.score>.3&&groundAt(x,y)<1000&&clearOf(x,y)){talusCandidates.push([x,y]);talusDown.set(`${x},${y}`,t);}
+  }
+  const taluses=chooseStoneSites(talusCandidates,groundAt,{score:(x,y)=>talusDown.get(`${x},${y}`).score,spacing:30,max:70,threshold:.4});
+  for(const site of taluses)stones.push(...talusApron(site,groundAt,talusDown.get(`${site.x},${site.y}`).down).filter(r=>clearOf(r.position_m[0],r.position_m[1])));
+  // Lines of stones to run and jump along (climb-routes.js), each leading up to an outcrop from the open ground beside it.
+  runs=outcrops.filter(site=>groundAt(site.x,site.y)<320).map(site=>boulderRun(site,groundAt,(x,y)=>clearOf(x,y)&&!stones.some(r=>r.scale[0]>.9&&Math.hypot(r.position_m[0]-x,r.position_m[1]-y)<2.2+r.scale[0]*.7&&Math.hypot(r.position_m[0]-site.x,r.position_m[1]-site.y)>11))).filter(Boolean).slice(0,8);
+  stones.push(...runs.flat());
+  // Climbing routes (climb-routes.js) up the cliffs he can walk to and stand on top of; nothing grows across them.
+  const routes=chooseRoutes([-2000,-2000,2000,2200],groundAt,clearOf).map(route=>({...route,holds:routeHolds(route,groundAt)})).filter(r=>r.holds.length>=5);
+  for(const route of routes)stones.push(...routeStones(route,route.holds,groundAt));
+  const linked=[];
+  // The linked routes (climb-routes.js): boulders and a trunk or two on the open ground between things to climb, run over and swing on.
+  for(const leg of LINKED_ROUTES.flatMap(r=>r.legs)){
+    const near=stones.filter(r=>r.scale[0]>.9&&Math.hypot(r.position_m[0]-leg[0][0],r.position_m[1]-leg[0][1])<260);
+    const made=linkStones(leg,groundAt,(x,y)=>clearOf(x,y)&&!near.some(r=>Math.hypot(r.position_m[0]-x,r.position_m[1]-y)<2+r.scale[0]*.8));stones.push(...made.stones,...made.logs);logs.push(...made.logs);linked.push(made);
+  }
+  const findHolds=holdFinder(routes.flatMap(r=>r.holds));
+  // Grass steps aside under each stone and along each fallen trunk; the forest floor's ferns too (underLog below).
+  const underStoneOnly=stoneClearing(stones.filter(r=>!r.deadfall));underLog=logClearing(logs);
+  // Each spring's water runs downhill from it (rills.js), round stones, trunks and trees, to open water or a low spot.
+  const rills=seeps.map(site=>traceRill(site,groundAt,{open:(x,y)=>clearOfTrees(x,y)&&!underStoneOnly(x,y)&&!underLog(x,y),isWater:(x,y)=>{const w=waterField(x,y);return w.distance<1&&groundAt(x,y)<w.level+.1;}})).filter(Boolean);
+  const rillStones=[],rillFerns=[];
+  for(const line of rills){const made=rillBanks(line,groundAt);rillStones.push(...made.stones.filter(offTrail));rillFerns.push(...made.ferns.filter(f=>surfaceAt(f[0],f[1])!=='trail'));sitePlants.push(...made.plants.filter(p=>surfaceAt(p.position_m[0],p.position_m[1])!=='trail'));}
+  stones.push(...rillStones);
+  const rillWater=buildRills(rills,groundAt,rillStones),rillAt=rillWaterAt(rills,groundAt),inRill=rillClearing(rills),underLogOnly=underLog;scene.add(rillWater.group);
+  underLog=(x,y)=>underLogOnly(x,y)||inRill(x,y);
+  const mountainPlants=buildMountainPlants([...ledgePlants([-3000,-3000,3000,4000],groundAt,(x,y)=>coverAmount(grassCover,x,y)<.15&&clearOf(x,y)&&!findHolds(x,y,groundAt(x,y),5).length),...logs.filter(l=>l.asset.endsWith('fallen_redwood.glb')&&!l.pitch_deg).flatMap(logFerns),...rillFerns]);
+  scene.add(mountainPlants.group);
+  // Nor does grass grow up through a trail's tread: the cover's cells are far coarser than a path.
+  ground.underStone=(x,y)=>underStoneOnly(x,y)||underLog(x,y)||(trail(x,y)?.beyond??1)<.2;
+  style.cover.value.userData.stoneSites={linked:linked.map(l=>({stones:l.stones.map(r=>[...r.position_m.map(v=>+v.toFixed(1)),+r.scale[0].toFixed(2)]),logs:l.logs.map(r=>[...r.position_m.map(v=>+v.toFixed(1)),+r.yaw_deg.toFixed(0)])})),sites:sites.map(s=>[s.x,s.y,+s.score.toFixed(2)]),seeps:seeps.map(s=>[s.x,s.y,+s.score.toFixed(2)]),screes:screes.map(s=>[s.x,s.y]),deadfalls:deadfalls.map(s=>[s.x,s.y]),solids:stones.filter(r=>!r.scree&&!r.hold).map(r=>({kind:r.deadfall?'log':'boulder',at:r.position_m.slice(0,2),yaw_deg:r.yaw_deg})),deadfallLogs:logs.filter(l=>l.asset.endsWith('fallen_redwood.glb')).map(l=>[...l.position_m.map(v=>+v.toFixed(2)),+l.yaw_deg.toFixed(1),+l.scale[0].toFixed(2)]),outcrops:outcrops.map(s=>[s.x,s.y]),taluses:taluses.map(s=>[s.x,s.y]),mountainPlants:mountainPlants.stats,runs:runs.map(r=>r.map(b=>[...b.position_m.map(v=>+v.toFixed(1)),+b.scale[0].toFixed(2)])),routes:routes.map(r=>({foot:r.path[0].map(v=>+v.toFixed(1)),top:r.path.at(-1).map(v=>+v.toFixed(1)),rise:+r.rise.toFixed(0),holds:r.holds.map(h=>[+h.x.toFixed(2),+h.y.toFixed(2),+h.z.toFixed(2)])})),rills:rills.map(l=>l.filter((_,i)=>i%6===0||i===l.length-1).map(p=>[+p.x.toFixed(1),+p.y.toFixed(1),+p.z.toFixed(2)])),stones:stones.length,plants:sitePlants.length,ms:performance.now()-siteStart};
   const meadow = buildGrassCanopy(grassCover,ground,{samples:Math.min(4,renderer.capabilities.maxSamples),batchTiles:6});
   scene.add(meadow.group);
   const closeMeadow = buildCloseMeadow(grassCover,ground,{flowerMix:stampData.density.flower_colour_mix});scene.add(closeMeadow.mesh);
   // Corn lilies stand over the grass in the wet ground by the water (wet-meadow.js).
   const cornLilies=buildCornLilies(grassCover,ground);scene.add(cornLilies.mesh);
-  const ecology=buildEcology({...habitats,plantings:[...habitats.plantings,...aquatic.plantings],deep_schools:aquatic.deep_schools,rafts:aquatic.rafts},meadowData,assets,ground,closeMeadow,renderer,(x,y,z)=>navigation.sampleEnvironment(x,y,z));scene.add(ecology.group);
+  const ecology=buildEcology({...habitats,plantings:[...habitats.plantings,...aquatic.plantings,...stones,...sitePlants],deep_schools:aquatic.deep_schools,rafts:aquatic.rafts},meadowData,assets,ground,closeMeadow,renderer,(x,y,z)=>navigation.sampleEnvironment(x,y,z));scene.add(ecology.group);
   ecology.group.getObjectByName('water_rings').visible=false;  // the live ripples draw the rings now
   // A footbridge's length is its asset's extent along its own +Z (shared/geometry/footbridge/build.py).
   const spans=placement.instances.filter(i=>i.kind==='footbridge').map(i=>{
@@ -398,7 +509,8 @@ export async function main() {
   scene.add(rideRig);
   const rideHeight=createRideHeight((x,y)=>ground.height(x,y)??0,trail,(x,y)=>walkHeight.iceAt(x,y));
   const stairData=await fetchData('shared/geometry/arboreal/village_stairs.json');checkVersion(stairData,1,'village stairs');
-  const hitTest=buildWorldCollision(placement,assets,treePlan,branchData,stairData,freerideConfig);
+  // Site boulders are solid and walkable: stood on, run up and mantled (wall.js ledge grab).
+  const hitTest=buildWorldCollision({...placement,instances:[...placement.instances,...stones.filter(r=>!r.scree&&!r.hold&&(r.deadfall||r.scale[0]>=(r.talus?.9:.6))).map((b,k)=>({...b,id:`${b.deadfall?'log':'boulder'}_${k}`,kind:b.deadfall?'log':'boulder'}))]},assets,treePlan,branchData,stairData,freerideConfig);
   const character=createCharacter(assets[characterConfig.asset],characterConfig);scene.add(character.object);
   const firstPerson=createFirstPersonFlight(characterConfig,{compile:root=>{const target=renderer.getRenderTarget();try{renderer.setRenderTarget(cloudPass.opaque);return renderer.compileAsync(root,camera,scene);}finally{renderer.setRenderTarget(target);}}}),leftGrip=new T.Vector3(),rightGrip=new T.Vector3();scene.add(firstPerson.group);
   // The gondola's stations are floors to walk on: their decks and the ramps up to them.
@@ -424,8 +536,8 @@ export async function main() {
   // What is underfoot, as this client draws it: one answer for balance and for footsteps.
   // Snow keeps the riders' own .03 m (shared/activities/ride.js); grass is the field above.
   const groundSurface=(x,y)=>{
+    if(onPath(x,y))return 'trail';   // before the snow: a path through it is trodden
     if(snowAt(x,y)>.03)return 'snow';
-    if(surfaceAt(x,y)==='trail')return 'trail';
     const base=blockGrid.sample(x,y)??farGrid.sample(x,y),rock=geologyHeight?.(x,y);
     if((detail.granite(x,y)??0)>.22||rock!=null&&rock>base)return 'stone';
     if(coverAmount(grassCover,x,y)>=.5)return 'grass';
@@ -433,7 +545,7 @@ export async function main() {
   };
   // In the winter world open ground is snow underfoot (the human, 2026-12-06). Trails are trodden and keep their footing:
   // on loose snow the marked trail past the falls threw the walker off it (dev puppet, t6_cascade-east). Ice is the walk rules' own.
-  const balanceSurface=(x,y)=>ice.on&&surfaceAt(x,y)!=='trail'?'snow':({snow:'snow',trail:'grass',grass:'grass',litter:'grass'})[groundSurface(x,y)]??'granite';
+  const balanceSurface=(x,y)=>ice.on&&!onPath(x,y)?'snow':({snow:'snow',trail:'trail',grass:'grass',litter:'grass'})[groundSurface(x,y)]??'granite';
   // Freeride traction (shared/activities/freeride.js) reads the same ground, plus 'waterside':
   // soft banks within 6 m of a river or lake, sampled once per 2 m cell.
   const watersideCells=new Map();
@@ -442,19 +554,23 @@ export async function main() {
     if(near===undefined){if(watersideCells.size>40000)watersideCells.clear();near=[[6,0],[-6,0],[0,6],[0,-6],[4,4],[-4,-4]].some(([dx,dy])=>walkHeight.waterAt(x+dx,y+dy));watersideCells.set(key,near);}
     return near;
   };
-  const freeTraction=createTraction(freerideConfig,(x,y)=>{const g=groundSurface(x,y);return g==='stone'?'stone':g!=='snow'&&waterside(x,y)?'waterside':g;});
+  const freeTraction=createTraction(freerideConfig,(x,y)=>{const g=groundSurface(x,y);return g==='stone'?'stone':g!=='snow'&&g!=='trail'&&waterside(x,y)?'waterside':g;});
   // Rails: every structure's top edges (collision.js), both gondola cables, and branches live.
   const cableLines=[-1,1].map(side=>{const r=gondolaLine.config.track_m/2,points=[];
     for(let d=0;d<=gondolaLine.length;d+=freerideConfig.grind.wire_step_m){const [x,y]=gondolaLine.at(Math.min(d,gondolaLine.length));points.push([x+gondolaLine.n[0]*side*r,y+gondolaLine.n[1]*side*r,gondolaLine.z(Math.min(d,gondolaLine.length))]);}
     return {kind:'wire',id:`cable${side}`,points};});
-  const grind=createGrindIndex([...hitTest.grindLines,...cableLines],freerideConfig,hitTest.branchesNear);
+  // The Ghost Run: its boards, bales and rails stand from the start; the race itself is made once the folk are up.
+  const raceCourse=await loadRace(fetchData,worldmap,rideHeight,walkHeight,hitTest.trunks);scene.add(raceCourse.course.group);let ghostRace=null;
+  const grind=createGrindIndex([...hitTest.grindLines,...cableLines,...raceCourse.course.rails],freerideConfig,hitTest.branchesNear);
   const freerideRig=createFreerideRig(assets[freerideConfig.unicycle.asset],assets[freerideConfig.wing.asset],freerideConfig,characterConfig.flight_attachment?.position_m);scene.add(freerideRig.group);
   const localHost=/^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(location.hostname);
   if(localHost&&new URLSearchParams(location.search).get('review')==='tree-lineup')forest.makeReviewTree=adoptedForest.makeReviewTree;
   const experimentalParakite=localHost&&new URLSearchParams(location.search).has('rotational-parakite');
   // Parakite-only sites sit after the shared launches, so a launch index means the same thing in every mode.
   const practiceLaunch=experimentalParakite?flightConfig.parakite_practice_launch:null;
-  const parakiteSites=[...flightConfig.parakite_launches??[],...practiceLaunch?[practiceLaunch]:[]];
+  const guidedSites=guided.courses.map(c=>({id:`course-${c.id}`,label:`Course · ${c.label}`,...c.launch,terrain_protection:false}));
+  const parakiteSites=[...flightConfig.parakite_launches??[],...guidedSites,...practiceLaunch?[practiceLaunch]:[]];
+  let boltzman=null;
   const practiceSite=practiceLaunch?flightConfig.launches.length+parakiteSites.length-1:-1;
   const playerFlight={...flightConfig,experimentalParakite,launches:[...flightConfig.launches,...parakiteSites]};
   // The maintenance yard prototype stays dormant until it is ready for players.
@@ -467,7 +583,8 @@ export async function main() {
   let tagPartner=()=>null;
   // The neighbours (neighbours.js), set once the rest of play is up: what E does beside a cat or a parcel.
   let neighbours=null,talkScene=null,toyEffects=null,folkUp=null;
-  const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt:rideSurfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{tagPartner:()=>tagPartner(),wagon:wagonRules,solids:s=>playerSolids(s),onRideCrash:e=>neighbours?.courier.spill(e.at,e.v),claimInteract:()=>neighbours?.press()??false,freeride:{config:freerideConfig,rig:freerideRig,world:{height:rideHeight,traction:freeTraction,grind,hitTest,balance:balanceConfig,flight:flightConfig}},cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},skate:skateRules.skate,skateRig:createSkates(character),firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>document.getElementById('haptics').checked});
+  const ropeSwings=buildRopeSwings(groundAt,hitTest,gorge.ropes);scene.add(ropeSwings.group);
+  const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt:rideSurfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{tagPartner:()=>tagPartner(),holds:findHolds,ropes:ropeSwings.near,tops:rockTops(stones.filter(r=>!r.scree&&!r.hold&&(r.deadfall?false:r.scale[0]>=1.1)),hitTest,groundAt),wagon:wagonRules,solids:s=>playerSolids(s),onRideCrash:e=>neighbours?.courier.spill(e.at,e.v),claimInteract:()=>!!(ghostRace?.near&&ghostRace.press()||navigation.mode==='walk'&&neighbours?.press()),freeride:{config:freerideConfig,rig:freerideRig,world:{height:rideHeight,traction:freeTraction,grind,hitTest,balance:balanceConfig,flight:flightConfig}},cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},skate:skateRules.skate,skateRig:createSkates(character),firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>document.getElementById('haptics').checked});
   const yardPlayer=()=>{
     const s=navigation.state;
     return navigation.mode==='walk'&&(!s?.mode||s.mode==='ground')?s:null;
@@ -566,12 +683,12 @@ export async function main() {
     })});
   };
   // Everything touching the water this frame (water-contact.js): the cat's paws, every wing, the animals.
-  const waterContacts=createWaterContacts(walkHeight.waterAt),pawContacts=pawSource(character.object);
+  const waterContacts=createWaterContacts((x,y)=>walkHeight.waterAt(x,y)??rillAt(x,y)),pawContacts=pawSource(character.object);
   const wingContacts=[...Object.entries(flightRig.wings).map(([name,w])=>meshSource(w.mesh,'wing.'+name)),
     ...freerideRig.wing.children.filter(c=>c.isMesh).map(m=>meshSource(m,'wing.speed',{radius:.1}))];
   // The contacts' live ripples and trails (water-ripples.js); they replace the ecology's drawn rings.
   const waterRipples=createWaterRipples(renderer);
-  const soundscape=createSoundscape(habitats,treeSpots(placement.instances),chargeBytes,organoidVoice,{worldmap,rafts:aquatic.rafts,riverSurface,contacts:waterContacts}),cameraShake=new T.Vector3();
+  const soundscape=createSoundscape(habitats,treeSpots(placement.instances),chargeBytes,organoidVoice,{worldmap,rafts:aquatic.rafts,rills,riverSurface,contacts:waterContacts}),cameraShake=new T.Vector3();
   // Tumble Hill: its props answer a katana blow (on the blade's swish) and a body running,
   // tumbling or rolling into them (shared/play/reactions.json).
   const play=createPlayProps({hill:tumbleHill,table:reactionTable,height:characterHeight,scene,cue:name=>soundscape.cue(name)});
@@ -582,6 +699,11 @@ export async function main() {
   const tutor=stageOrganoidTutor({config:organoidConfig,organoid,soundscape,clip:organoidCues[organoidConfig.tutor.call.clip],
     panel:document.getElementById('organoid-tip'),navigation,characterScale:()=>characterConfig.scale,
     anchors:{'tumble-hill':tumbleHill.fall_line_xy_m,gondola:gondolaLine.stations.map(s=>s.xy_m)}});
+  boltzman=createBoltzmanGuide({scene,organoid,soundscape,points:createCoursePoints(),env:{ground:(x,y)=>navigation.sampleFloor(x,y),
+    clear:(x,y,z,r=3)=>!hitTest([x,y,z],[x,y,z],r)&&!hitTest.soft?.([x,y,z],r).length}});
+  // A failed run on a course is over at once: no fall to sit through. One soft blink hides the cut.
+  const respawnVeil=Object.assign(document.createElement('div'),{className:'respawn-veil'});document.body.append(respawnVeil);
+  function retryCourse(){navigation.resumeFlight(boltzman.respawn());respawnVeil.getAnimations().forEach(a=>a.cancel());respawnVeil.animate([{opacity:.85},{opacity:0}],{duration:420,easing:'ease-out'});}
   const visitors=createVisitorWatch({ecology,character,navigation,camera,focusEl:document.getElementById('focus'),coverAt:forestFloor.coverAt,coverEl:document.getElementById('cover')});
   character.onCue=name=>{soundscape.cue(name);if(['swish','swish_heavy','spin','impact'].includes(name)&&navigation.mode==='walk'){
     const s=navigation.state,from=[s.x,s.y],heading=s.heading??0,hits=play.swing(from,heading);let plant=false;
@@ -589,6 +711,7 @@ export async function main() {
     if(name!=='impact'){const ahead=[s.x+Math.cos(heading),s.y+Math.sin(heading)];
       plant=play.clippings(from,heading,{grass:coverAmount(grassCover,...ahead),fern:forestFloor.coverAt(ahead[0],ahead[1],s.z)},name!=='swish')>0;}
     neighbours?.whacked({kinds:hits.map(id=>play.props.find(p=>p.live.id===id)?.live.kind),plant});}};
+  const ropeCues=createRopeCues();
   const foleyEvents=createFoleyEvents(name=>soundscape.cue(name));
   // Tag, voiced: the cat's own call (the accepted Meow Cat #2 recording, varied per moment), his breath, and a soft signal.
   // The spotlight's second opening, to the cat playing tag.
@@ -669,7 +792,7 @@ export async function main() {
   }
   let foleySpeed=0;
   function updateFoley(dt){
-    const s=navigation.state;if(organoid.active||!s||navigation.mode==='orbit'){foleyEvents.reset();foleySpeed=0;return;}
+    const s=navigation.state;for(const name of ropeCues(navigation.mode==='walk'?s:null))soundscape.cue(name);if(organoid.active||!s||navigation.mode==='orbit'){foleyEvents.reset();foleySpeed=0;return;}
     const action=character.bodyAction,clip=action?.getClip();
     foleyEvents.update({mode:navigation.mode,activity:s.mode,x:s.x,y:s.y,z:s.z,speed:s.speed??0,
       grounded:!!s.grounded,swimPhase:s.swimPhase,turnRate:s.turnRate,accel:dt>0?((s.speed??0)-foleySpeed)/dt:0,
@@ -695,7 +818,7 @@ export async function main() {
   const paraGuide=createParaGuide(document.getElementById('para-guide'),camera);
   const courseRetry=document.getElementById('course-retry');
   const onPracticeFlight=()=>practiceSite>=0&&navigation.mode==='parakite'&&siteSelect.value===String(practiceSite);
-  courseRetry.addEventListener('click',()=>{if(onPracticeFlight()||scenicCourse&&flightConfig.modes[navigation.mode])setActivity(navigation.mode);});
+  courseRetry.addEventListener('click',()=>{if(onPracticeFlight()||(scenicCourse||boltzman?.course)&&flightConfig.modes[navigation.mode])setActivity(navigation.mode);});
   function showStarts(mode){
     const list=mode==='unicycle'?freerideConfig.starts.map(s=>[s.id,s.label]):rideModes.includes(mode)?rideConfig.starts.filter(s=>s.mode===mode).map(s=>[s.id,s.label]):flightConfig.launches.map((l,i)=>[String(i),l.label]);
     if(mode==='parakite')list.push(...parakiteSites.map((l,i)=>[String(flightConfig.launches.length+i),l.label]));
@@ -709,6 +832,7 @@ export async function main() {
   function syncFlightUI(mode,site,weather){
     scenicCourse=flightConfig.modes[mode]&&site!=='here'?speedflying?.courses.find(c=>c.launch_id===flightConfig.launches[site]?.id)??null:null;
     scenicProgress=null;
+    boltzman?.start(mode==='parakite'&&site!=='here'?guided.courses.find(c=>`course-${c.id}`===playerFlight.launches[site]?.id)??null:null);
     modeSelect.value=mode;document.body.dataset.flying=String(!!flightConfig.modes[mode]);
     // A wing hooked in where he stands, or launched from a tree, started at no named site: say so.
     if(flightConfig.modes[mode]){showStarts(mode);if(site==='here'){if(!siteSelect.querySelector('option[value="here"]'))siteSelect.append(new Option('Where you stand','here'));siteSelect.value='here';}else siteSelect.value=String(site);}
@@ -994,7 +1118,7 @@ export async function main() {
   const iceSheet=buildIce(lakeMesh);if(iceSheet)water.add(iceSheet);
   const lakeWater=[lakeMesh,water.getObjectByName('lake_near')].filter(Boolean).map(m=>m.material);
   const frozenFalls=falls?buildFrozenFalls(falls):null;
-  const winter=createWinter({style,hidden:[meadow.group,closeMeadow.mesh,cornLilies.mesh,...summerLife],initial:loadWinter(location.search).on,log:runLog,onChange:(on,source)=>{
+  const winter=createWinter({style,hidden:[meadow.group,closeMeadow.mesh,cornLilies.mesh,mountainPlants.group,...summerLife],initial:loadWinter(location.search).on,log:runLog,onChange:(on,source)=>{
     ice.on=on;if(iceSheet)iceSheet.visible=on;festival.setVisible(on);frozenFalls?.set(on);soundscape.setFrozen(on);for(const m of lakeWater)m.visible=!on;
     // A full rebake: the relit tree impostors keep their baked albedo across light changes otherwise.
     if(source!=='load'){setLight(lightName);forest.rebuildImpostors();}
@@ -1123,7 +1247,7 @@ export async function main() {
   // The open map already shows the next hour's light (player-ui.js syncLight): travelling into it must not rebuild the
   // tree pictures and redraw the distant tree shadows a second time, at the first frame of the pan.
   // The village lives the hour too (folk.json skip): any game of tag ended long ago, and every cat has moved on.
-  function passTime(){timeOfDay=nextHour(timeOfDay);if(lightName!==timeOfDay)setLight(timeOfDay);document.getElementById('light').value=timeOfDay;
+  function passTime(to=nextHour(timeOfDay)){timeOfDay=to;if(lightName!==timeOfDay)setLight(timeOfDay);document.getElementById('light').value=timeOfDay;
     skipAhead(folk.api.world,folk.api.world.config.skip.journey_hour_min);return timeOfDay;}
   // On foot at a place, facing as it says. The walk-in shot starts at the place, not wherever the
   // camera was: across a mountain the glide cuts through rock.
@@ -1159,16 +1283,17 @@ export async function main() {
   document.body.append(tumbleLabel);
   function setTumbleMode(mode){character.spike.mode=mode;folk.api.tumbleMode=mode;tumbleLabel.textContent=`Tumble: ${mode==='s0'?'S0 spring body':'S1 scrubbed clips'} · T switches`;}
   setTumbleMode(character.spike.mode);
-  // Taking to the air as a player: the parakite leaves North Wall, the route's launch, unless asked for
-  // a parakite-only site such as Tumble Hill; the paramotor unfolds wherever he stands, if the ground there will take it.
+  // Taking to the air as a player: the parakite leaves a named site, Tumble Hill or a guided course (North Wall,
+  // the scenic route's launch, if none is named: capture tools use that); the paramotor unfolds wherever he stands, if the ground there will take it.
   const parakiteSite=String(flightConfig.launches.findIndex(l=>l.id===speedflying.courses[0].launch_id));
   function startParakite(id){
     const site=id?String(playerFlight.launches.findIndex(l=>l.id===id)):parakiteSite;if(site==='-1')throw new Error(`Unknown parakite launch ${id}`);
-    if(navigation.mode!=='orbit')setActivity('orbit');showStarts('parakite');siteSelect.value=site;setActivity('parakite');if(navigation.mode==='parakite')passTime();}
+    if(navigation.mode!=='orbit')setActivity('orbit');showStarts('parakite');siteSelect.value=site;setActivity('parakite');if(navigation.mode!=='parakite')return false;
+    passTime(id?.startsWith('course-')?courseHour(timeOfDay):undefined);return true;}
   // Why the paramotor cannot unfold right now, in a player's words, or null when it can.
   function paramotorRefusal(){const s=navigation.state;
     if(navigation.mode!=='walk')return navigation.mode==='gondola'?'Get off the gondola first':'Land and unhook first';
-    if(s?.mode==='swim')return 'Get out of the water first';if(['climb','branch'].includes(s?.mode))return 'Climb down first';
+    if(s?.mode==='swim')return 'Get out of the water first';if(['climb','branch'].includes(s?.mode))return 'Climb down first';if(s?.mode==='swing')return 'Let go of the rope first';
     if(!s?.grounded)return 'Land on your feet first';if(/tumble|roll|slide|trip|stumble/.test(s?.balance?.phase??''))return 'Find your feet first';return null;}
   const canStartParamotor=()=>paramotorRefusal()===null;
   // The wing still needs room to spread; if the ground refuses it, say what the game said.
@@ -1188,13 +1313,15 @@ export async function main() {
   toyEffects=createToyEffects({scene,ground:(x,y)=>ground.height(x,y),butterfly:ecology.butterfly});
   neighbours=await createNeighbours({fetchData,folk,placement,scene,playerRoot:character.object,sky:()=>lightName==='day'?['morning']:[],
     // Juno's lesson has its own E and its own scenes; so has the Organoid.
-    available:()=>!navigation.suspended&&!organoid.active&&(parakiteTour.phase==='idle'||parakiteTour.phase==='offering'&&document.querySelector('[data-tour-talk]').hidden),
+    available:()=>!ghostRace?.near&&!navigation.suspended&&!organoid.active&&(parakiteTour.phase==='idle'||parakiteTour.phase==='offering'&&document.querySelector('[data-tour-talk]').hidden),
     onWinter:()=>winter.set(true,{source:'story'}),onNotice:text=>playerUI.notice(text),log:runLog,
     // A7: a toy used. Its sound comes from his hands; the seeds and butterflies are drawn where they fall.
     // The wagon: E on a slope gets him in (shared/play/wagon.js canRide); the ride rules take it from there.
     onRide:()=>{navigation.select('wagon','here');document.body.dataset.flying='false';},
     onToy:e=>{const s=navigation.state;if(s){soundscape.toy(e.sound,{x:s.x,y:s.y,z:s.z});toyEffects?.show({...e,hand:[s.x,s.y,s.z]});}leaveGesture={kind:'up',t:0};}});  // a paw up as he uses it
   window.addEventListener('keydown',e=>{if(e.code==='KeyU'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))neighbours.useToy();});
+  ghostRace=createGhostRace({race:raceCourse,fetchData,assets,characterConfig,freeride:freerideConfig,scene,navigation,folk,sound:soundscape,notice:text=>playerUI.notice(text),log:runLog,
+    busy:()=>navigation.suspended||organoid.active||parakiteTour.phase!=='idle'&&parakiteTour.phase!=='offering'||!!talkScene?.cinematic||!!document.body.dataset.menu});
   // Pip plays near the opening until someone has brought the player to hollis; it leads one who skips the lesson there.
   talkScene=createTalkScene({camera,canvas,navigation,world:folk.api.world,courier:neighbours.courier,press:()=>neighbours.press(),soundscape,meow:at=>soundscape.meow(at),...filming,figure:id=>folk.group.getObjectByName(`folk_${id}`)});
   if(!metGiver(neighbours.courier.story))stageAtOpening('pip',[[20,1.1],[20,-1.1],[24,.9],[24,-.9],[16,1.4],[16,-1.4]],stageOnFoot);
@@ -1203,8 +1330,8 @@ export async function main() {
   const playerUI=createPlayerUI({savedGame:neighbours.panel,places:places.places,arriveAt,startParakite,navigation,ground,snowAt,
     learnParakite:()=>parakiteTour.offer({force:true}),
     flightStatsDock:()=>parakitePractice.statsDock??parakiteTour.statsDock,
-    trees:placement.instances.filter(i=>i.asset.startsWith('redwood/')).map(i=>i.position_m),worldmap,course:speedflying.courses[0],
-    launch:flightConfig.launches[Number(parakiteSite)],timeOfDay:()=>timeOfDay,nextTimeOfDay:()=>nextHour(timeOfDay),showLight:setLight,canvas,camera,fog:scene.fog,clouds:cloudPass});
+    trees:placement.instances.filter(i=>i.asset.startsWith('redwood/')).map(i=>i.position_m),worldmap,courses:guided.courses,
+    timeOfDay:()=>timeOfDay,nextTimeOfDay:course=>(course?courseHour:nextHour)(timeOfDay),showLight:setLight,canvas,camera,fog:scene.fog,clouds:cloudPass});
   // Two interfaces: the development panels, served locally, and the player's. Players always get theirs;
   // on a local server a switch (or the ` key) chooses, and remembers the choice.
   const storedMode=(()=>{try{return localStorage.getItem('tumbler.ui-mode');}catch{return null;}})();
@@ -1299,8 +1426,8 @@ export async function main() {
   // Read-only inspection hook used for repeatable visual/performance checks.
   const visibilityToggle=document.getElementById('visibility-spotlight'),adaptiveToggle=document.getElementById('adaptive');
   const playerVisibility=createPlayerVisibility(camera,renderer,[placements.group,forest.group,geology?.group,riverGranite.group,gorgeGranite.group,gondola.group].filter(Boolean),[placements.group,gondola.group]);
-  window.tumbler = { neighbours, talkScene, folkLayer:folk, winter, festival, fogSim, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
-    get mode(){return reflectionSelect.value;},set mode(v){if(['off','mirror','layered'].includes(v))reflectionSelect.value=v;},layered,movers,probes:probeData,keep:mirrorKeep,get stats(){return reflectionSelect.value==='layered'?layered?.stats:mirror?.stats;},get target(){return mirror?.target;},get scale(){return mirror?.scale;},set scale(v){if(mirror)mirror.scale=v;},get reach(){return mirror?.reach;},set reach(v){if(mirror)mirror.reach=v;}},falls,organoid,tutor,parakiteTour,playerUI,setUiMode,arriveAt,places,startParakite,startParamotor,passTime,mountainMapStats,play,toTumbleHill,setTumbleMode, folk:folk.api,gondola,airCues,riverGranite,gorgeGranite,walkHeight,meadowAir,meadowWind,generators,startup,begin:beginGame,flightRig, distantTreeShadows, scene, camera, renderer, controls, navigation, character, firstPerson, paraSignals, paraPass, paraStreaks, soundscape, salvage, ride: { config: rideConfig, snowAt, surfaceAt, height: rideHeight, hitTest, worldmap, setActivity }, freeride: { config: freerideConfig, rig: freerideRig, grind, traction: freeTraction }, forest, treeShadows, cloudPass, actorShadows, ground, terrain, geology, speedflying, transition, forestFloor, forestSoil, ecology, closeMeadow, cornLilies, meadow, metrics, views, setView, setLight, provenance: {files:verifiedFiles}, stats: { terrain:terrain.stats,forest: forest.stats, meadow: meadow.stats, placements: placements.stats } };
+  window.tumbler = { ghostRace, raceCourse, ropeSwings, rockBake, neighbours, talkScene, folkLayer:folk, winter, festival, fogSim, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
+    get mode(){return reflectionSelect.value;},set mode(v){if(['off','mirror','layered'].includes(v))reflectionSelect.value=v;},layered,movers,probes:probeData,keep:mirrorKeep,get stats(){return reflectionSelect.value==='layered'?layered?.stats:mirror?.stats;},get target(){return mirror?.target;},get scale(){return mirror?.scale;},set scale(v){if(mirror)mirror.scale=v;},get reach(){return mirror?.reach;},set reach(v){if(mirror)mirror.reach=v;}},falls,organoid,tutor,boltzman,guided,parakiteTour,playerUI,setUiMode,arriveAt,places,startParakite,startParamotor,passTime,mountainMapStats,play,toTumbleHill,setTumbleMode, folk:folk.api,gondola,airCues,riverGranite,gorgeGranite,walkHeight,meadowAir,meadowWind,generators,startup,begin:beginGame,flightRig, distantTreeShadows, scene, camera, renderer, controls, navigation, character, firstPerson, paraSignals, paraPass, paraStreaks, soundscape, salvage, ride: { config: rideConfig, snowAt, surfaceAt, height: rideHeight, hitTest, worldmap, setActivity }, freeride: { config: freerideConfig, rig: freerideRig, grind, traction: freeTraction }, forest, treeShadows, cloudPass, actorShadows, ground, terrain, geology, speedflying, transition, forestFloor, forestSoil, ecology, closeMeadow, cornLilies, meadow, metrics, views, setView, setLight, provenance: {files:verifiedFiles}, stats: { terrain:terrain.stats,forest: forest.stats, meadow: meadow.stats, placements: placements.stats } };
   async function prepareFirstView(){
     presenting=false;startup.ready=false;startup.rendered=false;startup.playing=false;
     loading.show();status.textContent='Letting the light settle…';
@@ -1315,7 +1442,7 @@ export async function main() {
     // camera move interpolating between two scenes.
     const warmOptions={
       prepare(){
-        terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);updateShadow();
+        terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);mountainPlants.update(camera);updateShadow();
         meadowViewFocus(camera,ground,meadowFocus,player());updateMeadows(meadowFocus);
         airCues.update(camera,0);ecology.update(camera,elapsed);sky.position.copy(camera.position);
         const wind=navigation.sampleEnvironment(camera.position.x,-camera.position.z,camera.position.y);
@@ -1489,6 +1616,7 @@ export async function main() {
     // Awake throughout: a move acted over his seated idle reads as a heap on the ground.
     if(tagPose){if(!tagHold)navigation.suspend(true);tagHold=tagMove;character.wake();character.pose(tagPose.bones);}
     if(!organoid.active&&!parakiteTour.cinematic&&!talkScene?.cinematic)navigation.update(Math.min(delta,50)/1000);
+    ghostRace?.update(Math.min(delta,50)/1000);
     if(tagPose){
       const s=navigation.state;s.x=tagPose.x;s.y=tagPose.y;s.vx=0;s.vy=0;s.speed=0;
       place(character.object,tagPose,folk.api.moveInfo.player.hip_m*characterConfig.scale);
@@ -1527,11 +1655,13 @@ export async function main() {
     cameraShake.set((Math.random()-.5)*quake,(Math.random()-.5)*quake,(Math.random()-.5)*quake);camera.position.add(cameraShake);
     if(!organoid.active&&!parakiteTour.cinematic&&!talkScene?.cinematic&&navigation.mode!=='orbit'&&navigation.view==='chase')navigation.constrainCamera();
     tutor.update(Math.min(delta,150)/1000,onFoot);
+    if(navigation.mode==='parakite'&&boltzman.failed(navigation.state,Math.min(delta,150)/1000))retryCourse();
+    boltzman.update(Math.min(delta,150)/1000,navigation.state,!!flightConfig.modes[navigation.mode]&&!navigation.state?.launching);
     organoid.update(Math.min(delta,150)/1000,onFoot);
     playerVisibility.update(character.object.position.clone().add(new T.Vector3(0,1.1*characterConfig.scale,0)),spotlight&&!organoid.active&&navigation.mode!=='orbit'&&navigation.mode!=='fly'&&navigation.view==='chase',characterConfig.scale,treePlay,tagSight);
     underwater.update(Math.min(delta,50)/1000,{...lightPresets[lightName],name:lightName},canvas.height);soundscape.setUnderwater(underwater.depth);airCues.update(camera,Math.min(delta,50)/1000);meadowAir.update(Math.min(delta,50)/1000);
     generators.update(Math.min(delta,50)/1000);
-    terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);updateShadow(false,true);meadowViewFocus(camera,ground,meadowFocus,player());pressMeadow(player(),Math.min(delta,50)/1000);updateMeadows(meadowFocus);visitors.update(Math.min(delta,50)/1000);stepLeave(Math.min(delta,50)/1000);play.update(Math.min(delta,50)/1000,camera,[...(onFoot?[onFoot]:[]),...folk.api.world.cats.filter(c=>c.body.mode==='walk').map(c=>({...c.body.state,radius:.25}))]);waterContacts.begin(Math.min(delta,50)/1000);ecology.update(camera,elapsed,waterContacts);festival.update(Math.min(delta,50)/1000,camera,canvas.height);
+    terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);mountainPlants.update(camera);ropeSwings.update(Math.min(delta,50)/1000,navigation.mode==='walk'?navigation.state:null,camera.position);updateShadow(false,true);meadowViewFocus(camera,ground,meadowFocus,player());pressMeadow(player(),Math.min(delta,50)/1000);updateMeadows(meadowFocus);visitors.update(Math.min(delta,50)/1000);stepLeave(Math.min(delta,50)/1000);play.update(Math.min(delta,50)/1000,camera,[...(onFoot?[onFoot]:[]),...folk.api.world.cats.filter(c=>c.body.mode==='walk').map(c=>({...c.body.state,radius:.25}))]);waterContacts.begin(Math.min(delta,50)/1000);ecology.update(camera,elapsed,waterContacts);festival.update(Math.min(delta,50)/1000,camera,canvas.height);
     if(navigation.mode!=='orbit'&&navigation.mode!=='fly'&&character.object.visible)pawContacts.report(waterContacts,characterConfig.scale);
     for(const wing of wingContacts)wing.report(waterContacts);
     waterContacts.end();waterRipples.update(Math.min(delta,50)/1000,camera,waterContacts.contacts);soundscape.update(camera,navigation,(kind,maxM,limit)=>ecology.nearby(kind,camera,maxM,limit),paraSignals.sample);updateFoley(Math.min(delta,50)/1000);
@@ -1586,10 +1716,12 @@ export async function main() {
       document.body.dataset.flying=String(airborne);document.body.dataset.pilotView=navigation.view;
     }
     const practiceLanded=onPracticeFlight()&&flight?.grounded&&!flight.launching;
-    courseRetry.hidden=!!navigation.flightLesson||!(airborne&&(practiceLanded||scenicCourse&&['landed','retry'].includes(scenicProgress?.phase)&&document.getElementById('course-guide').checked));
+    // A guided course that has ended, or a pilot down on one, may fly it again (or pick another from the sites).
+    const guidedDone=airborne&&boltzman.course&&(boltzman.state?.ended||flight?.grounded&&!flight.launching);
+    courseRetry.hidden=!!navigation.flightLesson||!(airborne&&(practiceLanded||guidedDone||scenicCourse&&['landed','retry'].includes(scenicProgress?.phase)&&document.getElementById('course-guide').checked));
     if(!courseRetry.hidden){
       courseRetry.dataset.practice=String(!!practiceLanded);
-      courseRetry.textContent=`Fly ${practiceLanded?practiceLaunch.label:scenicCourse.label} again ↗`;
+      courseRetry.textContent=`Fly ${practiceLanded?practiceLaunch.label:guidedDone?boltzman.course.label:scenicCourse.label} again ↗`;
     }
     const localWind=air??navigation.sampleEnvironment(camera.position.x,-camera.position.z,camera.position.y);
     style.wind.value.set(localWind.wx/Math.max(1,flightConfig.wind.speed_mps),-localWind.wy/Math.max(1,flightConfig.wind.speed_mps));
@@ -1632,7 +1764,7 @@ export async function main() {
     try { contextLost=false;cloudPass.lighting.update(true);cloudPass.shadows.update(true);forest.rebuildImpostors();distantTreeShadows.update(style.sun.value,true);ecology.rebuildImpostors();updateShadow(true);await prepareFirstView(); }
     catch(error){stopped=true;loading.fail(error);console.error(error);}
   });
-  window.addEventListener('pagehide', e => { if (!e.persisted) { stopped = true; cancelAnimationFrame(frame); riverGranite.dispose();gorgeGranite.dispose();geology?.dispose();terrain.dispose();distantTreeShadows.dispose();forest.dispose();treeShadows.dispose();ecology.dispose();airCues.dispose();forestLitterTexture.dispose();litterBitmap.close();forestFloor.dispose();forestSoil.dispose();meadowAir.dispose();meadowWind.dispose();meadow.dispose();cornLilies.dispose();tutor.dispose();parakiteTour.dispose();talkScene?.dispose();organoid.dispose();soundscape.dispose();navigation.dispose();firstPerson.dispose();flightRig.dispose();character.dispose();folk.dispose();gondola.dispose();actorShadows.dispose();cloudPass.dispose();mirror?.dispose();layered?.dispose();paraPass.dispose();controls.dispose(); renderer.dispose(); } });
+  window.addEventListener('pagehide', e => { if (!e.persisted) { stopped = true; cancelAnimationFrame(frame); riverGranite.dispose();gorgeGranite.dispose();geology?.dispose();terrain.dispose();distantTreeShadows.dispose();forest.dispose();treeShadows.dispose();ecology.dispose();airCues.dispose();forestLitterTexture.dispose();litterBitmap.close();forestFloor.dispose();mountainPlants.dispose();ropeSwings.dispose();rillWater.dispose();forestSoil.dispose();meadowAir.dispose();meadowWind.dispose();meadow.dispose();cornLilies.dispose();tutor.dispose();parakiteTour.dispose();talkScene?.dispose();organoid.dispose();soundscape.dispose();navigation.dispose();firstPerson.dispose();flightRig.dispose();character.dispose();folk.dispose();gondola.dispose();actorShadows.dispose();cloudPass.dispose();mirror?.dispose();layered?.dispose();paraPass.dispose();controls.dispose(); renderer.dispose(); } });
   await prepareFirstView();
   if(requestedOrganoid){
     toTumbleHill();

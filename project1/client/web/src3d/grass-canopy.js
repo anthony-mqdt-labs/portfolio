@@ -76,16 +76,18 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
   // Keep subpixel blades partially covered instead of making the card opaque.
   // Hashed coverage is the sorting-free fallback when MSAA is unavailable.
   const coverage={vertexColors:true,side:DoubleSide,alphaToCoverage:samples>1,alphaHash:samples<=1};
-  const prototype=grassCardGeometry(),distant=grassCardGeometry({distant:true}),material=toonMaterial({name:'flowing_grass_canopy',...coverage},{meadow:true,canopy:true,meadowRange:[65,210]});
+  const prototype=grassCardGeometry(),distant=grassCardGeometry({distant:true}),material=toonMaterial({name:'flowing_grass_canopy',...coverage},{meadow:true,canopy:true,meadowRange:[45,115]});
   // Beyond the resolved clumps, nine times fewer roots carry the same ground
   // footprint. Width grows with spacing; height, air and terrain stay real.
-  const farMaterial=toonMaterial({name:'distant_grass_canopy',...coverage},{meadow:true,canopy:true,canopyStart:[110,200],meadowRange:[320,620]});
+  // They take over from 60 m (round 19 trade, chosen 2026-12-17: canopy to 120 m,
+  // distant cards to 400 m, 8-10% less GPU time on foot; the ground's far meadow tone carries on).
+  const farMaterial=toonMaterial({name:'distant_grass_canopy',...coverage},{meadow:true,canopy:true,canopyStart:[60,110],meadowRange:[250,390]});
   const blades=grassBladeGeometry(),outerBlades=grassBladeGeometry({simplified:true}),bladeMaterial=toonMaterial({name:'near_grass_blades',vertexColors:true,side:DoubleSide,alphaToCoverage:samples>1,alphaHash:samples<=1},{meadow:true,grassBlades:true,meadowRange:[27,46]});
   // Extra blades around the camera, not the player, and only in tiles its frustum meets
   // (update culls every layer by camera distance and view). Roots on a 0.6 m grid fall
   // between the 0.8 m grid's, clumps keep full size: about 2.8x the blades within ~20 m.
   const denseMaterial=toonMaterial({name:'dense_grass_blades',vertexColors:true,side:DoubleSide,alphaToCoverage:samples>1,alphaHash:samples<=1},{meadow:true,grassBlades:true,meadowRange:[14,22]});
-  const layers=[{name:'canopy',tile:TILE,pitch:PITCH,start:0,end:218,material,geometry:prototype},{name:'distant',tile:48,pitch:2.4,start:102,end:628,material:farMaterial,geometry:distant},{name:'blades',tile:TILE,pitch:PITCH,start:0,end:54,material:bladeMaterial,geometry:outerBlades},{name:'dense',tile:12,pitch:.6,width:1,start:0,end:24,material:denseMaterial,geometry:blades}];
+  const layers=[{name:'canopy',tile:TILE,pitch:PITCH,start:0,end:120,material,geometry:prototype},{name:'distant',tile:48,pitch:2.4,start:50,end:400,material:farMaterial,geometry:distant},{name:'blades',tile:TILE,pitch:PITCH,start:0,end:54,material:bladeMaterial,geometry:outerBlades},{name:'dense',tile:12,pitch:.6,width:1,start:0,end:24,material:denseMaterial,geometry:blades}];
   for(const layer of layers){layer.tiles=new Map();layer.bounds=new Map();layer.batches=new Map();}
   const matrix=new Matrix4(),position=new Vector3(),scale=new Vector3(),rotation=new Quaternion(),tilt=new Quaternion(),up=new Vector3(0,1,0),normal=new Vector3(),projection=new Matrix4(),frustum=new Frustum(),marginSphere=new Sphere();
   const stats={patches:cover.covered.reduce((sum,n)=>sum+n,0),tiles:0,clumps:0,nearClumps:0,triangles:0,visibleTiles:0,visibleTriangles:0,farClumps:0};
@@ -116,6 +118,8 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
     }
     geometry.setAttribute('flowerTint',new InstancedBufferAttribute(tint,3));geometry.setAttribute('meadowTraits',new InstancedBufferAttribute(traits,3));
     mesh.instanceMatrix.needsUpdate=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();mesh.boundingSphere.radius+=3;
+    // A flat tile's sphere reaches tens of metres above its grass; the box also has to be in view.
+    mesh.computeBoundingBox();mesh.boundingBox.expandByScalar(3);
     return mesh;
   }
   // A bilinear heightfield cannot exceed its surrounding published samples.
@@ -196,7 +200,7 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
         let entry=layer.tiles.get(key);
         if(!entry){const mesh=tileAt(x,y,layer);entry={mesh,last:frame};layer.tiles.set(key,entry);if(mesh&&batchTiles===1)group.add(mesh);}
         entry.last=frame;
-        if(entry.mesh){const sphere=entry.mesh.boundingSphere,d=sphere.center.distanceTo(camera.position);entry.mesh.visible=(!hasView||frustum.intersectsSphere(sphere))&&d<end+sphere.radius&&d+sphere.radius>start;}
+        if(entry.mesh){const sphere=entry.mesh.boundingSphere,d=sphere.center.distanceTo(camera.position);entry.mesh.visible=(!hasView||frustum.intersectsSphere(sphere)&&frustum.intersectsBox(entry.mesh.boundingBox))&&d<end+sphere.radius&&d+sphere.radius>start;}
       }
       const visible=[];
       for(const [key,entry]of layer.tiles){
@@ -217,5 +221,5 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
     }
   }
   function dispose(){for(const layer of layers){for(const {mesh}of layer.tiles.values())if(mesh)release(mesh);for(const {mesh}of layer.batches.values())release(mesh);layer.batches.clear();layer.tiles.clear();layer.bounds.clear();}group.clear();prototype.dispose();distant.dispose();blades.dispose();outerBlades.dispose();material.dispose();farMaterial.dispose();bladeMaterial.dispose();denseMaterial.dispose();}
-  return {group,update,dispose,stats,contains};
+  return {group,update,dispose,stats,contains,layers};
 }

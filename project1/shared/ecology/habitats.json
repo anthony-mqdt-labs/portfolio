@@ -68492,82 +68492,72 @@
     {
       "asset": "waterside/drift_log.glb",
       "position_m": [
-        496.137,
-        -59.417,
-        29.639
+        -104.31,
+        -88.58,
+        29.694
       ],
-      "yaw_deg": 168.6,
-      "scale": 0.94
+      "yaw_deg": 1.05,
+      "scale": 0.874
     },
     {
       "asset": "waterside/drift_log_rooted.glb",
       "position_m": [
-        -28.5,
-        -58.3,
-        29.591
+        -338.875,
+        -171.008,
+        29.754
       ],
-      "yaw_deg": 42.45,
-      "scale": 1.002
+      "yaw_deg": 38.65,
+      "scale": 1.12
     },
     {
       "asset": "waterside/drift_log.glb",
       "position_m": [
-        -274.716,
-        -141.468,
-        29.579
+        -628.938,
+        -219.529,
+        29.585
       ],
-      "yaw_deg": 204.96,
-      "scale": 1.231
-    },
-    {
-      "asset": "waterside/drift_log.glb",
-      "position_m": [
-        -360.002,
-        -175.036,
-        29.593
-      ],
-      "yaw_deg": 5.48,
-      "scale": 1.166
-    },
-    {
-      "asset": "waterside/drift_log.glb",
-      "position_m": [
-        -571.158,
-        -226.968,
-        29.803
-      ],
-      "yaw_deg": 190.87,
-      "scale": 0.757
-    },
-    {
-      "asset": "waterside/drift_log.glb",
-      "position_m": [
-        -867.674,
-        -151.271,
-        29.635
-      ],
-      "yaw_deg": 188.67,
-      "scale": 1.063
-    },
-    {
-      "asset": "waterside/drift_log.glb",
-      "position_m": [
-        -915.663,
-        -144.9,
-        29.642
-      ],
-      "yaw_deg": 344.65,
-      "scale": 1.075
+      "yaw_deg": 357.82,
+      "scale": 1.052
     },
     {
       "asset": "waterside/drift_log_rooted.glb",
       "position_m": [
-        -956.237,
-        -132.112,
-        29.62
+        -788.87,
+        -194.623,
+        29.603
       ],
-      "yaw_deg": 329.09,
-      "scale": 0.996
+      "yaw_deg": 176.2,
+      "scale": 1.045
+    },
+    {
+      "asset": "waterside/drift_log.glb",
+      "position_m": [
+        -828.911,
+        -164.442,
+        29.529
+      ],
+      "yaw_deg": 132.51,
+      "scale": 1.234
+    },
+    {
+      "asset": "waterside/drift_log.glb",
+      "position_m": [
+        -907.009,
+        -150.545,
+        29.783
+      ],
+      "yaw_deg": 352.5,
+      "scale": 1.068
+    },
+    {
+      "asset": "waterside/drift_log.glb",
+      "position_m": [
+        -954.264,
+        -136.493,
+        29.744
+      ],
+      "yaw_deg": 354.74,
+      "scale": 0.762
     },
     {
       "asset": "waterside/drift_log.glb",

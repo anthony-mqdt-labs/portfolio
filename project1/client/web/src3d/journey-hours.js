@@ -8,4 +8,8 @@ export const HOUR_LABELS={
   day:'Clear morning',moon:'Full moon',fog:'Valley fog',
 };
 /** The hour after `name`; one outside the journey (picked in the dev menu) rejoins it at the start. */
+/** The hours a guided course is flown in: daylight, up to golden hour. */
+export const COURSE_HOURS=['golden','amber'];
+/** The hour a journey to a course arrives at: the next hour if that is daylight, else the next day's first. */
+export const courseHour=name=>COURSE_HOURS.includes(nextHour(name))?nextHour(name):COURSE_HOURS[0];
 export const nextHour=name=>JOURNEY[(JOURNEY.indexOf(name)+1)%JOURNEY.length];

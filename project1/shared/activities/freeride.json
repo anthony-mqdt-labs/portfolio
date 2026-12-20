@@ -51,7 +51,7 @@
     "ice": {"label": "ice", "mu": 0.08, "rolling": 0.01, "sink": 0.0},
     "granite": {"label": "granite", "mu": 0.9, "rolling": 0.012, "sink": 0.0},
     "grus": {"label": "loose grus", "mu": 0.42, "rolling": 0.05, "sink": 0.3},
-    "trail": {"label": "trail", "mu": 0.72, "rolling": 0.02, "sink": 0.1},
+    "trail": {"label": "trail", "mu": 0.95, "rolling": 0.016, "sink": 0.05},
     "gravel": {"label": "loose gravel", "mu": 0.45, "rolling": 0.05, "sink": 0.3},
     "meadow": {"label": "meadow", "mu": 0.6, "rolling": 0.06, "sink": 0.3},
     "forest_soil": {"label": "forest soil", "mu": 0.62, "rolling": 0.05, "sink": 0.4},
@@ -64,7 +64,7 @@
   "terrain": {
     "snow": {"base": "packed_snow", "pockets": [["ice", 0.16], ["powder", 0.32]], "balance": "snow"},
     "stone": {"base": "granite", "pockets": [["grus", 0.36]], "balance": "granite"},
-    "trail": {"base": "trail", "pockets": [["gravel", 0.3]], "balance": "grass"},
+    "trail": {"base": "trail", "pockets": [], "balance": "trail"},
     "grass": {"base": "meadow", "pockets": [["soft_soil", 0.16]], "balance": "grass"},
     "litter": {"base": "forest_soil", "pockets": [["roots", 0.26]], "balance": "grass"},
     "bare": {"base": "bare", "pockets": [["gravel", 0.24]], "balance": "grass"},

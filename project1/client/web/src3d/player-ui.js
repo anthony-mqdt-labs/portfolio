@@ -4,7 +4,8 @@
  *
  * The map is drawn from the world itself, once, on first opening: the ground's relief and 100 m
  * contours, the forest from the published trees, rock where it is too steep to hold them, the snow
- * the core lays, the river and the lake, the parakite route and the named places.
+ * the core lays, the river and the lake, the named places. The guided courses
+ * lie 8 to 14 km out, off the sheet, so each stands at its edge on the side it lies, with the distance.
  */
 import * as T from '../vendor/three.module.min.js';
 import { HOUR_LABELS as TIME_LABELS } from './journey-hours.js';
@@ -47,7 +48,7 @@ const CONTROLS={
 };
 const MENU_CONTROLS={
   map:[['Choose a place',['Arrows','WASD','Click'],['D-pad','L stick']],['Travel or fly from the chosen circle',['Enter'],['A']],
-    ['Fly the speed wing from North Wall',['L'],['Y']],['Fly the speed wing from Tumble Hill',['H'],['X']],['All controls',['Tab'],['RB']],['Back to the valley',['Esc'],['B','Menu']]],
+    ['Fly the speed wing from Tumble Hill',['H'],['X']],['All controls',['Tab'],['RB']],['Back to the valley',['Esc'],['B','Menu']]],
   controls:[['Back to the map',['Tab'],['LB']],['Back to the valley',['Esc'],['B','Menu']]],
 };
 
@@ -65,20 +66,22 @@ function legend(rows,{caption}={}){
     el('div',{className:'control-head'},el('span',{textContent:''}),el('span',{textContent:'Keyboard'}),el('span',{textContent:'Controller'})),...rows.map(controlRow));
 }
 
-export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,course,launch,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,flightStatsDock,savedGame}){
-  // The map offers three places to fast-travel to and two speed-wing launches (spots). The rest of the valley is
+export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,courses,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,flightStatsDock,savedGame}){
+  // The map offers three places to fast-travel to, the speed-wing launch on Tumble Hill and
+  // the guided courses (spots). The rest of the valley is
   // still drawn, and the dev menu still reaches every place.
   const places=TRAVEL_PLACES.map(id=>allPlaces.find(p=>p.id===id)).filter(Boolean);
-  const wallAbout=allPlaces.find(p=>p.id==='north-wall')?.about??'';
   // A flight spot sits on the map like a place, with a paraglider in its circle. The Tumble Hill one stands 480 m
   // west of the hill's own circle (whose name runs east of it).
-  const [hx,hy]=places.find(p=>p.id==='tumble-hill')?.arrive_xy_m??launch.xy_m;
+  const [hx,hy]=places.find(p=>p.id==='tumble-hill')?.arrive_xy_m??places[0].arrive_xy_m;
   const flights=[
-    {id:'fly-north-wall',label:'Fly the speed wing from North Wall',name:'North Wall',kind:'flight',arrive_xy_m:launch.xy_m,about:wallAbout,verb:'Fly',run:()=>{close();startParakite();}},
     {id:'fly-tumble-hill',label:'Fly the speed wing from Tumble Hill',name:'',kind:'flight',arrive_xy_m:[hx-480,hy],about:'Speedfly from the long open slope of Tumble Hill.',verb:'Fly',run:()=>{close();startParakite('tumble-hill');}},
   ];
-  const spots=[...places,...flights];
-  for(const s of spots)if(s.id==='tumble-hill'||s.id==='fly-tumble-hill')s.callout='above';
+  const courseAbout=c=>`${Math.floor(c.flown.seconds/60)}:${String(Math.round(c.flown.seconds%60)).padStart(2,'0')} on the speed wing, close to the ground. Boltzman flies ahead to show the way; his rings mark the moves.`;
+  const courseSpots=courses.map(c=>({id:`course-${c.id}`,label:c.label,name:c.label,kind:'flight',course:true,about:courseAbout(c),verb:'Fly',launch:c.launch.xy_m,
+    // The light is left as the map shows it: the hour he arrives at.
+    run(){close(false);if(startParakite(this.id))arrived(this);syncLight();}}));
+  for(const s of [...places,...flights])if(s.id==='tumble-hill'||s.id==='fly-tumble-hill')s.callout='above';
   const root=el('div',{className:'player-ui'});
   const card=el('aside',{className:'key-card',ariaLabel:'Controls'});
   const toast=el('div',{className:'arrival',ariaLive:'polite'});
@@ -97,8 +100,12 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
 
   // ---- the map, drawn once from the world
   // The sheet keeps framing the whole valley (every named place), as it did when all of them could be travelled to.
-  const pts=[...allPlaces.map(p=>p.arrive_xy_m),...spots.map(p=>p.arrive_xy_m),...course.control_xy_m];
+  const pts=[...allPlaces.map(p=>p.arrive_xy_m),...flights.map(p=>p.arrive_xy_m)];
   const pad=1400,x0=Math.min(...pts.map(p=>p[0]))-pad,x1=Math.max(...pts.map(p=>p[0]))+pad,y0=Math.min(...pts.map(p=>p[1]))-pad,y1=Math.max(...pts.map(p=>p[1]))+pad;
+  // A course's mark: where the line from the middle of the sheet to its launch leaves the sheet, less a margin.
+  {const cx=(x0+x1)/2,cy=(y0+y1)/2,edge=900;for(const s of courseSpots){const dx=s.launch[0]-cx,dy=s.launch[1]-cy,k=Math.min(1,((x1-x0)/2-edge)/Math.abs(dx),((y1-y0)/2-edge)/Math.abs(dy));
+    const mx=cx+dx*k,my=cy+dy*k;s.arrive_xy_m=[mx,mx<x0+3600?Math.min(my,y1-2300):my];  /* clear of the title */ s.flip=dx*k>0;s.km=Math.round(Math.hypot(dx,dy)/1000);s.point=['N','NE','E','SE','S','SW','W','NW'][Math.round(Math.atan2(dx,dy)/(Math.PI/4)+8)%8];if(s.flip)s.callout='above';}}
+  const spots=[...places,...flights,...courseSpots];
   const W=1200,H=Math.round(W*(y1-y0)/(x1-x0)),scale=(x1-x0)/W;
   const toPx=([x,y])=>[(x-x0)/scale,(y1-y)/scale],toWorld=(px,py)=>[x0+px*scale,y1-py*scale];
   let drawn=null;
@@ -126,8 +133,6 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
     for(const r of worldmap.mountains?.enclosure?.river_reaches??[])line(r.polyline_xyz_m,4,'#3e7fa8');
     if(river)line(river.polyline,4,'#3e7fa8');
     if(lake){g.beginPath();if(lake.outline_xy_m?.length>2){lake.outline_xy_m.forEach((p,i)=>{const [px,py]=toPx(p);i?g.lineTo(px,py):g.moveTo(px,py);});g.closePath();}else{const [lx,ly]=toPx(lake.centre_xy_m);g.ellipse(lx,ly,lake.size_m[0]/2/scale,lake.size_m[1]/2/scale,0,0,Math.PI*2);}g.fillStyle='#9cc4dd';g.fill();g.strokeStyle='#3e7fa8';g.lineWidth=1.5;g.stroke();}
-    // The parakite route, as a trail is printed: red dashes.
-    line(course.control_xy_m,3,'#c2302a',[9,6]);
     drawn=c;return c;
   }
 
@@ -146,7 +151,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   const here=el('div',{className:'you-are-here',ariaHidden:'true'},el('span',{className:'here-ring'}),el('span',{className:'here-label',textContent:'You are here'}));
   const placeMarkers=spots.map(p=>{
     const dot=el('span',{className:'place-dot'});if(p.kind==='flight')dot.innerHTML=PARAGLIDER;
-    const b=el('button',{className:`place place-${p.kind}`,type:'button',ariaLabel:p.label},dot,...((p.name??p.label)?[el('span',{className:'place-name',textContent:p.name??p.label})]:[]));
+    const b=el('button',{className:`place place-${p.kind}${p.flip?' place-flip':''}`,type:'button',ariaLabel:p.label},dot,...((p.name??p.label)?[el('span',{className:'place-name',textContent:p.name??p.label},...(p.course?[el('small',{textContent:`${p.km} km ${p.point}`})]:[]))]:[]));
     b.addEventListener('click',()=>{if(selected===p)go();else select(p);});
     return [p,b];
   });
@@ -162,8 +167,10 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
       v.set(xy[0],z??ground.height(xy[0],xy[1])??0,-xy[1]).project(camera);
       node.style.left=`${c.left+(v.x+1)/2*c.width-r.left}px`;node.style.top=`${c.top+(1-v.y)/2*c.height-r.top}px`;
     };
-    for(const [p,b] of placeMarkers)put(b,p.arrive_xy_m);
-    put(goBox,selected.arrive_xy_m);
+    // A course's mark is a point on the sheet, not a place: level with the valley, or high ground there would push it off the edge.
+    const level=p=>p.course?groundRef:undefined;
+    for(const [p,b] of placeMarkers)put(b,p.arrive_xy_m,level(p));
+    put(goBox,selected.arrive_xy_m,level(selected));
     // Left of the circle (the names run to its right); above it where the left is crowded or off the sheet; below at the top.
     let side=selected.callout??'left';
     if(side==='left'&&parseFloat(goBox.style.left)<120)side='above';
@@ -178,7 +185,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   const sceneShown=()=>open&&sheetName==='map';
   // The scene view shows the valley at the time a journey arrives at; anywhere else, the time it is.
   let shownLight=null;
-  function syncLight(){const want=sceneShown()?nextTimeOfDay():timeOfDay();if(want!==shownLight){shownLight=want;showLight(want);}}
+  function syncLight(){const want=sceneShown()?nextTimeOfDay(selected.course):timeOfDay();if(want!==shownLight){shownLight=want;showLight(want);}}
 
   // ---- the scene view: the game camera straight overhead, north up, framing the same ground the
   // paper shows. Height comes from the frame's metres-per-pixel at the places' mean ground height.
@@ -213,7 +220,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
     navigation.glideFrom(from,DOWN,4);panning=navigation.shotActive;
   }
   function leave(){const from=sceneShown()?camera.position.clone():null;close();if(from)panDown(from);}
-  function select(p){selected=p;for(const [q,b] of placeMarkers)b.setAttribute('aria-current',String(q===p));goBox.textContent=p.verb??'Travel';renderSide();if(open)layout();}
+  function select(p){selected=p;for(const [q,b] of placeMarkers)b.setAttribute('aria-current',String(q===p));goBox.textContent=p.verb??'Travel';cartouche.querySelector('.cartouche-time').textContent=TIME_LABELS[nextTimeOfDay(p.course)]??'';renderSide();if(open){syncLight();layout();}}
   const go=()=>selected.run?selected.run():travel();
   function nearestTo(){const s=navigation.state;if(!s)return selected;return places.reduce((a,p)=>Math.hypot(p.arrive_xy_m[0]-s.x,p.arrive_xy_m[1]-s.y)<Math.hypot(a.arrive_xy_m[0]-s.x,a.arrive_xy_m[1]-s.y)?p:a);}
   function renderSide(){
@@ -235,7 +242,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   function openMenu(){
     if(open||navigation.suspended)return;open=true;arriving=null;travelled=false;navigation.suspend(true);shownLight=timeOfDay();
     if(!drawn)frame.prepend(draw());
-    menu.hidden=false;document.body.dataset.menu='open';cartouche.querySelector('.cartouche-time').textContent=TIME_LABELS[nextTimeOfDay()]??'';
+    menu.hidden=false;document.body.dataset.menu='open';
     clearTimeout(fadeTimer);menu.classList.remove('leaving');select(nearestTo());show('map');requestAnimationFrame(()=>{hold();layout();});
   }
   // The menu fades out rather than vanishing, still laid over the scene, while the camera starts down.
@@ -337,7 +344,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
     if(e.code==='Tab'){show(sheetName==='map'?'controls':'map');return;}
     if(sheetName!=='map')return;
     const dir={ArrowUp:[0,1],KeyW:[0,1],ArrowDown:[0,-1],KeyS:[0,-1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]}[e.code];
-    if(dir)move(...dir);else if(e.key==='Enter')go();else if(e.code==='KeyL'){close();startParakite();}else if(e.code==='KeyH'){close();startParakite('tumble-hill');}
+    if(dir)move(...dir);else if(e.key==='Enter')go();else if(e.code==='KeyH'){close();startParakite('tumble-hill');}
   },true);
   const held=new Set();let stickReady=true;
   function poll(now){
@@ -354,7 +361,7 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
           const ax=pad?.axes[0]??0,ay=pad?.axes[1]??0,stick=Math.hypot(ax,ay)>.6;
           if(stick&&stickReady){move(ax,-ay);stickReady=false;}else if(!stick)stickReady=true;
           if(edge(12))move(0,1);if(edge(13))move(0,-1);if(edge(14))move(-1,0);if(edge(15))move(1,0);
-          if(edge(0))go();else if(edge(3)){close();startParakite();}else if(edge(2)){close();startParakite('tumble-hill');}else if(edge(5))show('controls');
+          if(edge(0))go();else if(edge(2)){close();startParakite('tumble-hill');}else if(edge(5))show('controls');
         }else if(edge(4))show('map');
       }
     }

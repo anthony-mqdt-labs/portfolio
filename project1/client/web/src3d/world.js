@@ -78,13 +78,15 @@ export function toSceneYaw(yawDeg) {
  * world, tagged `world_space` by the core for exactly that reason, and
  * translating them by their own `position_m` would float them twice as high.
  */
-export function instanceMatrix(positionM, yawDeg, scale, local = null, worldSpace = false) {
+export function instanceMatrix(positionM, yawDeg, scale, local = null, worldSpace = false, pitchDeg = 0) {
   if (worldSpace) {
     const identity = new Matrix4();
     return local ? identity.multiply(local) : identity;
   }
   const position = toScene(positionM);
   const rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), toSceneYaw(yawDeg));
+  // Tipped up about its own side: a model lying along +x then rises that way (a leaning tree).
+  if (pitchDeg) rotation.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), pitchDeg * Math.PI / 180));
   const matrix = new Matrix4().compose(position, rotation, new Vector3(1, 1, 1));
   if (scale) {
     // World axes to scene axes: up is z in the world and y in the scene, so the

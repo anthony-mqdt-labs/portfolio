@@ -24,6 +24,15 @@
     .course-retry { position:fixed; z-index:4; bottom:60px; left:50%; transform:translateX(-50%); }
     .course-retry[data-practice="true"] { background:#f5f0df; color:#31432a; border:1px solid #68765c; border-radius:999px; padding:8px 14px; }
     .course-retry[hidden] { display:none; }
+    /* Points on a guided course (course-points.js). */
+    .course-points { position:fixed; z-index:6; top:34px; left:50%; transform:translateX(-50%); display:grid; justify-items:center; pointer-events:none; color:#fffdf4; text-shadow:0 1px 2px #1b2130b0,0 2px 14px #1b213080; font-family:"Avenir Next Condensed","Avenir Next","Gill Sans",sans-serif; }
+    .course-points[hidden],body[data-menu="open"] .course-points { display:none; }
+    .points-total { font-size:46px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; }
+    .points-run { min-height:1.2em; font-size:21px; font-weight:600; line-height:1.2; }
+    .points-pop { position:absolute; top:0; font-size:54px; font-weight:700; line-height:1; white-space:nowrap; animation:points-pop .8s cubic-bezier(.3,0,.3,1) both; }
+    @keyframes points-pop { 0% { transform:translateY(27vh) scale(.4); opacity:0; } 22% { transform:translateY(25vh) scale(1.18); opacity:1; } 50% { transform:translateY(24vh) scale(1); opacity:1; } 100% { transform:translateY(0) scale(.45); opacity:0; } }
+    @media (prefers-reduced-motion:reduce) { .points-pop { animation:points-still .9s steps(1,end) both; } @keyframes points-still { 0% { transform:translateY(24vh); } 100% { transform:translateY(24vh); opacity:0; } } }
+    .respawn-veil { position:fixed; inset:0; z-index:3; background:#dfe6f2; opacity:0; pointer-events:none; }
     .para-guide[hidden] { display:none; }
     .panel { background: #fffbedde; border: 1px solid #fffdf2bb; box-shadow: 0 4px 24px #33452b12; border-radius: 18px; }
     header { position: absolute; top: 24px; left: 28px; padding: 16px 22px; display: flex; align-items: center; gap: 13px; pointer-events: none; }
@@ -121,6 +130,7 @@
     .journal { width:min(940px,100%);position:relative;padding:12px 34px 22px;border-left:1px solid #a9947040; }
     .journal::before { content:'';position:absolute;inset:0 auto 0 5px;border-left:1px solid #a9947028; }
     .journal-meta { display:flex;justify-content:space-between;gap:20px;font:10px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.2em;color:#8b826e; }
+    #loading-version { text-transform:none;white-space:nowrap; }
     .journal h2 { margin:28px 0 0;font:normal clamp(42px,7vw,64px)/1.05 Georgia,serif;letter-spacing:.08em;color:#4c5648; }
     .journal-subtitle { margin:10px 0 0;font:italic 17px Georgia,serif;color:#8a806b; }
     .journal-art { width:100%;aspect-ratio:1334 / 490;display:block;margin:8px 0 0;position:relative;overflow:hidden;
@@ -224,6 +234,9 @@
     #parakite-tour [data-tour-talk] { position:fixed; z-index:9; bottom:16vh; left:50%; transform:translateX(-50%); background:var(--paper); color:var(--ink); font-weight:600; white-space:nowrap; }
     .interact-prompt { position:fixed; z-index:9; bottom:16vh; left:50%; transform:translateX(-50%); padding:7px 13px; border:1px solid #26291f; border-radius:4px; background:#e9ecdd; color:#26291f; font:600 15px/1.45 "Avenir Next","Gill Sans",sans-serif; white-space:nowrap; }
     .interact-prompt[hidden], body[data-menu] .interact-prompt { display:none; }
+    .race-hud { position:fixed; z-index:8; top:18px; left:50%; transform:translateX(-50%); display:grid; justify-items:center; padding:6px 16px 7px; background:#e9ecdd; border:1.5px solid #26291f; border-radius:4px; color:#26291f; font:600 14px/1.3 "Avenir Next","Gill Sans",sans-serif; font-variant-numeric:tabular-nums; pointer-events:none; }
+    .race-hud strong { font-size:24px; line-height:1.15; }
+    .race-hud[hidden], body[data-menu] .race-hud { display:none; }
     /* A neighbour's scene (talk-scene.js): the keys while it runs, then the plain screen that says what came of it. */
     .talk-scene { position:fixed; z-index:31; inset:0; pointer-events:none; font:16px/1.45 "Avenir Next","Gill Sans",sans-serif; color:#26291f; }
     .talk-scene .bar { position:absolute; inset:0 0 auto; height:8.5vh; background:#0d0e0a; }
@@ -279,6 +292,9 @@
     .place-flight .place-dot { display:grid; place-items:center; width:26px; height:26px; box-sizing:border-box; border-color:var(--trail); color:var(--trail); }
     .place-flight .place-dot svg { width:19px; height:19px; display:block; }
     .place-flight[aria-current="true"] .place-dot { color:var(--paper); }
+    .place-name small { display:block; margin-top:2px; font:italic 12px/1 var(--map-face); color:var(--ink-soft); }
+    .place-flight .place-name { white-space:nowrap; }
+    .place-flip { flex-direction:row-reverse; text-align:right; transform:translate(calc(-100% + 13px),-13px); }
     /* The call to action sits over the chosen circle, its triangle pointing at it. */
     .go { position:absolute; z-index:2; transform:translate(calc(-100% - 22px),-50%); padding:6px 16px 7px; border:0; border-radius:3px; background:var(--trail); color:#fffbed; font:700 15px/1 var(--map-face);
       letter-spacing:.06em; text-transform:uppercase; cursor:pointer; box-shadow:0 2px 0 #7d1c18, 0 4px 10px #0004; }
@@ -358,7 +374,7 @@
 <body data-loading="loading" data-ui="hidden">
   <section id="loading-screen" aria-labelledby="loading-title">
     <div class="journal">
-      <div class="journal-meta"><span>Field journal / Neko Valley</span><span>Notes from the high country</span></div>
+      <div class="journal-meta"><span>Field journal / Neko Valley <span id="loading-version"></span></span><span>Notes from the high country</span></div>
       <h2 id="loading-title">Neko Valley</h2>
       <p class="journal-subtitle">A quieter place, just over the ridge.</p>
             <div class="journal-art" role="img" aria-label="A hand-drawn alpine field journal: snowy ridges, redwoods, a meadow home, a river and a small airship.">

@@ -9,6 +9,7 @@ import {findTrunk,attachClimb,stepClimb,pushOffTree,trunkGap} from './climb.js';
 import {stepSwim} from './swim.js';
 import {stepStair,findStair,attachStair} from './stairs.js';
 import {wallMove,stepWall} from './wall.js';
+import {catchRope,stepSwing,towardRope} from './swing.js';
 import {createBalance,stepBalance,senseGround,DOWN} from './balance.js';
 
 /** Walking spent against a balance budget (balance.js), when the world gives one:
@@ -66,8 +67,11 @@ export function stepMoves(state,input,dt,config,world){
   if(state.mode==='swim')return stepSwim(state,input,dt,config,world);
   if(state.mode==='stair')return stepStair(state,input,dt,config,world);
   if(state.mode==='wall')return stepWall(state,input,dt,config,world);
+  if(state.mode==='swing')return stepSwing(state,input,dt,config,world);
+  input=towardRope(state,input,config,world);
   const s=stepWater(state,input,dt,config,world);
   if(s.mode==='swim')return s;
+  const swing=catchRope(state,s,dt,config,world);if(swing)return swing;
   const landed=branchLanding(state,s,config,world);if(landed)return landed;
   // Feet on a village helix's treads lock him to the flight.
   if(config.stair&&world.hitTest?.stairs?.length){

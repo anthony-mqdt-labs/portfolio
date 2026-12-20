@@ -64,24 +64,48 @@ export function createSnowSampler(stamp){
   },{depth,resolution:n});
 }
 
+/** The map's tracks as refitted to the finished ground (shared/world/trail_refit.json, refit-trails.mjs): each refitted
+ * track replaces its route, tread and width, and new ones join. Changes the map in memory and returns it, so every
+ * reader of `worldmap.tracks` (walking, riding, drawing, the map) has the same trails. A track's bench and shoulder
+ * are then the built tread and the bank beside it. */
+export function applyTrailRefit(worldmap,refit){
+  if(refit.version!==1)throw new Error(`Unsupported trail refit version: ${refit.version}`);
+  for(const {bench_m,shoulder_m,...t} of refit.tracks){
+    const was=worldmap.tracks.find(k=>k.id===t.id),grading={...was?.grading,bench_m,shoulder_m};
+    if(was)Object.assign(was,t,{grading});else worldmap.tracks.push({...t,grading});
+  }
+  return worldmap;
+}
+
+/** Is this point on a path: any track's tread and the bank beside it, or a farm road? Paths are the safe way through
+ * (the human, 2026-12-19): footing and tyres hold on them, for him and for the cats. */
+export function createPathZone(worldmap,trail=createTrailSampler(worldmap),roadHalfM=2){
+  const roads=createTrailSampler({tracks:(worldmap.tracks??[]).filter(t=>!t.profile_z_m).map(t=>({...t,profile_z_m:t.polyline.map(()=>0),grading:{bench_m:roadHalfM,shoulder_m:0}}))});
+  return (x,y)=>trail(x,y)!==null||roads(x,y)!==null;
+}
+
 /** The nearest graded centreline within its bench and shoulder: {d: metres from it, beyond: metres
- * past the tread's edge (0 on the tread), z: profile height, bench, shoulder}, else null. */
-export function createTrailSampler(worldmap,cellM=32){
+ * past the tread's edge (0 on the tread), z: the tread's height at the point (a banked corner's included), bench,
+ * shoulder}, else null. */
+export function createTrailSampler(worldmap,cellM=8){
   const cells=new Map();let reach=0;
   for(const track of worldmap.tracks.filter(t=>t.profile_z_m)){
-    const p=track.polyline,z=track.profile_z_m,{bench_m:bench,shoulder_m:shoulder}=track.grading,half=(track.width_m??2.4)/2;
+    const p=track.polyline,z=track.profile_z_m,tilt=track.bank,{bench_m:bench,shoulder_m:shoulder}=track.grading,half=(track.width_m??2.4)/2;
     reach=Math.max(reach,bench+shoulder);
     // Every cell a segment's box touches: a straight leg can run far past its ends' cells.
     for(let k=0;k<p.length-1;k++){const [a,b]=[p[k],p[k+1]];
       for(let i=Math.floor(Math.min(a[0],b[0])/cellM);i<=Math.floor(Math.max(a[0],b[0])/cellM);i++)for(let j=Math.floor(Math.min(a[1],b[1])/cellM);j<=Math.floor(Math.max(a[1],b[1])/cellM);j++){
-        const key=`${i},${j}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push([a,b,z[k],z[k+1],half,bench,shoulder]);}}
+        const key=`${i},${j}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push([a,b,z[k],z[k+1],half,bench,shoulder,tilt?.[k]??0,tilt?.[k+1]??0]);}}
   }
   const span=Math.ceil(reach/cellM);
   return (x,y)=>{
     const cx=Math.floor(x/cellM),cy=Math.floor(y/cellM);let best=null;
-    for(let j=cy-span;j<=cy+span;j++)for(let i=cx-span;i<=cx+span;i++)for(const [[ax,ay],[bx,by],az,bz,half,bench,shoulder] of cells.get(`${i},${j}`)??[]){
+    for(let j=cy-span;j<=cy+span;j++)for(let i=cx-span;i<=cx+span;i++)for(const [[ax,ay],[bx,by],az,bz,half,bench,shoulder,at,bt] of cells.get(`${i},${j}`)??[]){
       const dx=bx-ax,dy=by-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1),d=Math.hypot(x-ax-dx*t,y-ay-dy*t);
-      if(d<=bench+shoulder&&(!best||d<best.d))best={d,beyond:Math.max(0,d-half),z:az+(bz-az)*t,bench,shoulder};
+      if(d<=bench+shoulder&&(!best||d<best.d)){
+        const side=at||bt?Math.max(-bench,Math.min(bench,(dx*(y-ay)-dy*(x-ax))/(Math.hypot(dx,dy)||1))):0;
+        best={d,beyond:Math.max(0,d-half),z:az+(bz-az)*t+(at+(bt-at)*t)*side,bench,shoulder};
+      }
     }
     return best;
   };

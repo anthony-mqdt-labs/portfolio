@@ -388,6 +388,15 @@ export function startTumble(s,config,reason){
   s.grind=null;s.grounded=true;s.vz=0;s.flail=false;s.event='tumble';s.slip=0;return s;
 }
 
+/** Someone has gone for the rider (shared/play/ghost-race.js): `push` [vx, vy] shoves him, and `poise` is what it costs
+ * his balance, which puts him down when there is none left; a blade in the spokes stops the wheel dead. */
+export function strikeRider(state,{kind,push=[0,0],poise=0},config){
+  if(state.tumble||state.mount!=='unicycle')return state;
+  const s={...state,vx:state.vx+push[0],vy:state.vy+push[1],poise:state.poise-poise};
+  if(kind==='spokes')return s.grounded?startTumble(s,config,'spokes'):{...s,flail:true};
+  return s.poise<=0?s.grounded?startTumble(s,config,'shoved'):{...s,flail:true}:{...s,event:'shoved'};
+}
+
 /** While down, the player can shorten it: steer with the tumble (stick along the motion), dig in
  * to bite and slow it, then jump once the recovery has built to pop back up rolling. Pushing
  * against the fall or jumping too soon spends the recovery. Otherwise he stands up when the

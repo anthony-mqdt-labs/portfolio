@@ -35,7 +35,7 @@ export function riverVoice(speed){
   return {level:.12+.2*s/3,cutoff:700+1500*s/3,rapid:Math.max(0,Math.min(1,(s-RAPID_MPS)/1.2))*.22};
 }
 
-export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,habitats=[],rafts=[],riverSurface=null,contacts=null}){
+export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,habitats=[],rafts=[],rills=[],riverSurface=null,contacts=null}){
   const t0=context.currentTime;
   const body=kind=>(worldmap.water?.bodies??[]).find(b=>b.kind===kind);
   const riverBody=body('river'),lake=body('lake');
@@ -63,6 +63,9 @@ export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,hab
   // The lake's lap: a band of noise whose level two slow LFOs swell and drop, out of step.
   const lap=lake?.outline_xy_m?place(loop(620,'bandpass',.9),6,120):null;
   if(lap){for(const [f,depth] of [[.23,.05],[.37,.035]]){const o=context.createOscillator(),g=context.createGain();o.frequency.value=f;g.gain.value=depth;o.connect(g).connect(lap.level.gain);o.start();}}
+  // A spring's rill: a thin, quick trickle at its nearest point, heard only beside it.
+  const rill=rills.length?place(loop(2100,'bandpass',1.6),1.5,35,1.6):null,rillPoints=rills.flat();
+  if(rill)for(const [f,depth] of [[5.3,.02],[7.9,.014]]){const o=context.createOscillator(),g=context.createGain();o.frequency.value=f;g.gain.value=depth*.5;o.connect(g).connect(rill.level.gain);o.start();rill.sway=[...(rill.sway??[]),g];}
   // Under the surface: a soft pressure hum, louder with depth.
   const hum=loop(110,'lowpass',.5);hum.level.connect(bus);
   const dragon=place(loop(260,'bandpass',4),2,25);
@@ -136,6 +139,10 @@ export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,hab
       if(lap){
         const q=nearestOnPolyline([...lake.outline_xy_m,lake.outline_xy_m[0]],x,y);at(lap.panner,q.x,q.y,lakeLevel,t);
         lap.level.gain.setTargetAtTime(q.d<LAP_M?.09*(1-q.d/LAP_M):0,t,.5);
+      }
+      if(rill){
+        let q=null,d=Infinity;for(const p of rillPoints){const e=(p.x-x)**2+(p.y-y)**2;if(e<d){d=e;q=p;}}d=Math.sqrt(d);const near=Math.max(0,1-d/30),level=near*(.05+.22*Math.min(.2,q.slope));
+        at(rill.panner,q.x,q.y,q.z,t);rill.level.gain.setTargetAtTime(level,t,.4);rill.sway.forEach(g=>g.gain.setTargetAtTime(level*.35,t,.4));
       }
       hum.level.gain.setTargetAtTime(depth>0?Math.min(.22,.06+depth*.012):0,t,.3);
       if(contacts)hear(contacts.contacts,t);

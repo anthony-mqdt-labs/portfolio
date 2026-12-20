@@ -351,6 +351,7 @@ function brush(s,v,dt,c,hitTest){
   return inside.length>0;
 }
 
+const REBOUND_IMPACT_MPS=15;
 /** The touchdown of a collapsed fall: he lies where he lands, wing and all. */
 function settle(s,v,config,height){
   const floor=height(s.x,s.y)+config.landing_clearance_m;
@@ -358,7 +359,8 @@ function settle(s,v,config,height){
   const impact=Math.max(0,-v[2]);s.z=floor;touchdown(s,v,config,height);
   if(!s.fallBounce&&impact>=(config.collapse.bounce_threshold_mps??Infinity)){
     s.fallBounce=true;s.fallImpactSpeed=impact;s.grounded=false;
-    v[2]=impact*(config.collapse.bounce_rebound??0);return;
+    // A body does not spring back harder the faster it lands: past REBOUND_IMPACT_MPS the rest is absorbed.
+    v[2]=Math.min(impact,REBOUND_IMPACT_MPS)*(config.collapse.bounce_rebound??0);return;
   }
   s.grounded=true;v[0]=v[1]=v[2]=0;
 }
@@ -385,15 +387,18 @@ const publish=(s,v)=>{
   return s;
 };
 
-/** A collapsed wing gives no lift: he falls toward terminal_mps under linear drag,
- * integrated exactly so the outcome does not depend on the step size.
+/** A collapsed wing gives no lift: he falls at 9.81 m/s² less air drag, which grows with the square of his
+ * speed and balances gravity at terminal_mps. Midpoint steps of 1/120 s at most, so 30, 60 and 120 Hz agree.
  */
 function stepCollapsed(state,dt,config,height,hitTest){
-  const s={...state},c=config.collapse,k=G/c.terminal_mps,e=Math.exp(-k*dt),vt=-c.terminal_mps;
+  const s={...state},c=config.collapse,k=G/c.terminal_mps**2;
   releaseSuspension(s);
   const v=[s.vx??0,s.vy??0,s.vertical??0],prev={x:s.x,y:s.y,z:s.z};
-  s.x+=v[0]*(1-e)/k;s.y+=v[1]*(1-e)/k;s.z+=vt*dt+(v[2]-vt)*(1-e)/k;
-  v[0]*=e;v[1]*=e;v[2]=vt+(v[2]-vt)*e;
+  const n=Math.max(1,Math.ceil(dt*120-1e-6)),h=dt/n,pull=u=>{const d=-k*Math.hypot(...u);return [d*u[0],d*u[1],d*u[2]-G];};
+  for(let i=0;i<n;i++){
+    const a=pull(v),mid=v.map((u,j)=>u+a[j]*h/2),b=pull(mid);
+    s.x+=mid[0]*h;s.y+=mid[1]*h;s.z+=mid[2]*h;for(let j=0;j<3;j++)v[j]+=b[j]*h;
+  }
   if(hitTest)bounce(prev,s,v,c,hitTest);
   brush(s,v,dt,c,hitTest);
   settle(s,v,config,height);

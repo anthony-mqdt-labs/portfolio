@@ -6,8 +6,8 @@
   "shared/world/worldmap.json": "3f1d645d5b97b6ca377babacd5a344dfc7ac6836aee34226cbd7b448b6cb9645",
   "shared/world/out/world.json": "dbd4f7a31828146764ba4c7120f342a21a2f0bf4769b8de64a70aedd23b5e3fe",
   "shared/world/out/heightmap.png": "57a6508d84ab40778d55d107512a9033585339cd4637daa26945a7344a45c24e",
-  "shared/ecology/habitats.json": "b725e9458bfac2d04cc5abd279953960642bae2f4d2635014856a1675f619d4d",
-  "shared/geometry/granite/geology.json": "eae2e06d955e824f8c25d43fe1cf1a5242b903c82a0fb28ae9a4371083a37cf3"
+  "shared/ecology/habitats.json": "6600a3095873ee276b159970e3522850e71630b6103e59f43927364d8b85ce5b",
+  "shared/geometry/granite/geology.json": "1772451cdab90738f357a540047fd66d641de80661d6390a342ffa8b2c29eb42"
  },
  "plantings": [
   {

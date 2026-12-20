@@ -281,6 +281,8 @@ function meadowUp(ground,x,y,result){
  * and lower down, where steep banks are earth, from 0.75 to 1.25 (wall). `hash` (0..1) spreads the cut over
  * the same ragged band, so the sward's edge on a rim stays ragged too. */
 export function onRock(ground,x,y,hash){
+  // Under or against a boulder (moraine.js stoneClearing): no blade grows through stone.
+  if(ground.underStone?.(x,y))return true;
   const h=ground.height(x,y);if(h===null)return false;
   const e=ground.height(x+1,y)??h,w=ground.height(x-1,y)??h,n=ground.height(x,y+1)??h,s=ground.height(x,y-1)??h;
   const steep=Math.hypot((e-w)*.5,(n-s)*.5);

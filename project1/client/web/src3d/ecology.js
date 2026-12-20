@@ -32,7 +32,7 @@ export function buildEcology(habitats,meadowData,assets,ground,cover,renderer,sa
   const ripple=(x,y,z,size=1,life=2.4,kind='splash')=>{if(rings.length>=RINGS)rings.shift();rings.push({x,y,z,size,life,age:0});sink?.splash(x,y,z,{radius:size*.4,strength:Math.min(1,size*.8),kind});};
   // Frogs: sit on their roost, turn now and then, and leap for the water when someone comes close.
   const frogState=new Map(habitats.habitats.map(h=>[h.id,h.frog_roosts_m.map((p,i)=>({mode:'sit',t:0,yaw:Math.sin(h.seed+i)*3,next:4+((h.seed*7+i*3)%9)}))]));
-  const plantRecords=habitats.plantings.map(p=>({...p,scale:[p.scale,p.scale,p.scale]}));
+  const plantRecords=habitats.plantings.map(p=>({...p,scale:Array.isArray(p.scale)?p.scale:[p.scale,p.scale,p.scale]}));
   const bankForest=buildStylizedForest({instances:plantRecords},assets,renderer,{filter:r=>!isRock(r),name:'bank_plantings',tileM:128,enterM:85,leaveM:110});group.add(bankForest.group);
   const rocks=buildRockLod(plantRecords.filter(isRock),assets);group.add(rocks.group);
   const meadowMeshes=meadowData.species.map(species=>{const mesh=make(species.asset,Math.ceil(species.per_hectare*3.24));return {species:{...species,ids:new Int32Array(mesh.instanceMatrix.count),flee:new Float32Array(mesh.instanceMatrix.count*4)},mesh};});

@@ -35,13 +35,12 @@ export function createAirCues(sample,ground,{size=16,span=640,renderer}={}){
  * bilinear interpolation is legal with or without optional float filtering.
  */
 export function createMeadowAir(sample,ground,{size=64,span=4096,x=-2048,z=-2048,hz=4}={}){
-  const grids=[0,1].map(()=>{
-    const data=new Float32Array(size*size*4);
-    const texture=new T.DataTexture(data,size,size,T.RGBAFormat,T.FloatType);
-    texture.minFilter=texture.magFilter=T.NearestFilter;texture.needsUpdate=true;
-    texture.userData.mean=[0,0];
-    return texture;
-  });
+  // Both time samples live side by side in one texture (layer 0 in columns 0..size-1, layer 1 after it), so the
+  // terrain shader spends one texture unit on them, not two (performance pass, 2026-12-17: it had reached the 16-unit
+  // limit and the far rock bake needed one).
+  const width=size*2,texture=new T.DataTexture(new Float32Array(width*size*4),width,size,T.RGBAFormat,T.FloatType);
+  texture.minFilter=texture.magFilter=T.NearestFilter;texture.needsUpdate=true;
+  const means=[[0,0],[0,0]];
   const heights=new Float32Array(size*size);
   for(let row=0;row<size;row++)for(let col=0;col<size;col++){
     const px=x+(col+.5)*span/size,py=-(z+(row+.5)*span/size);
@@ -49,30 +48,31 @@ export function createMeadowAir(sample,ground,{size=64,span=4096,x=-2048,z=-2048
   }
   style.meadowAirGrid.value.set(x,z,span,size);
   let elapsed=0,initialized=false,from=0,to=1,initialTurn=true;
-  function fill(texture){
+  function fill(layer){
     const data=texture.image.data;let mx=0,mz=0;
     for(let row=0;row<size;row++)for(let col=0;col<size;col++){
-      const at=(row*size+col)*4;
+      const at=(row*width+layer*size+col)*4;
       const air=sample(x+(col+.5)*span/size,-(z+(row+.5)*span/size),heights[row*size+col]);
       data[at]=air.wx;data[at+1]=-air.wy;data[at+2]=air.gust??0;data[at+3]=air.intensity;mx+=air.wx;mz-=air.wy;
     }
-    texture.userData.mean=[mx/(size*size),mz/(size*size)];
+    means[layer]=[mx/(size*size),mz/(size*size)];
     texture.needsUpdate=true;
   }
+  function copy(into,from){const data=texture.image.data;for(let row=0;row<size;row++)data.copyWithin((row*width+into*size)*4,(row*width+from*size)*4,(row*width+from*size+size)*4);means[into]=[...means[from]];}
   function update(dt){
     elapsed+=dt;
-    if(!initialized){fill(grids[to]);grids[from].image.data.set(grids[to].image.data);grids[from].needsUpdate=true;initialized=true;elapsed=0;}
-    else if(elapsed>=1/hz){[from,to]=[to,from];fill(grids[to]);elapsed%=1/hz;}
-    style.meadowAirFrom.value=grids[from];style.meadowAirTo.value=grids[to];
+    if(!initialized){fill(to);copy(from,to);initialized=true;elapsed=0;}
+    else if(elapsed>=1/hz){[from,to]=[to,from];fill(to);elapsed%=1/hz;}
+    style.meadowAir.value=texture;style.meadowAirLayers.value.set(from,to);
     style.meadowAirMix.value=Math.min(1,elapsed*hz);
     // The grass's cat's paws (MEADOW_LIFE_GLSL) travel with the field's mean wind. Integrating it,
     // rather than velocity x time, keeps the pattern continuous when the weather changes.
-    const t=style.meadowAirMix.value,[ax,az]=grids[from].userData.mean,[bx,bz]=grids[to].userData.mean;
+    const t=style.meadowAirMix.value,[ax,az]=means[from],[bx,bz]=means[to];
     const vx=ax+(bx-ax)*t,vz=az+(bz-az)*t,speed=Math.hypot(vx,vz),drift=style.meadowDrift.value;
     drift.x+=vx*dt;drift.y+=vz*dt;
     // The pattern's frame turns slowly: a quick turn would swing gusts far from the origin across the view.
     if(speed>.05){const k=initialTurn?1:1-Math.exp(-dt/20);drift.z+=(vx/speed-drift.z)*k;drift.w+=(vz/speed-drift.w)*k;
       const n=Math.hypot(drift.z,drift.w)||1;drift.z/=n;drift.w/=n;initialTurn=false;}
   }
-  return {update,textures:grids,dispose(){grids.forEach(t=>t.dispose());}};
+  return {update,texture,size,dispose(){texture.dispose();}};
 }

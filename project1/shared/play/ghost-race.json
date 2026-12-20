@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "units": "SI; s is metres along the run from its start, o metres to the left of its centre line",
+  "model": "The Ghost Run: what looks like a time trial against a replay. The ghost is a replay of the best run (the valley's own until he has one) while he is nowhere near it, though one that hangs back for him when it is ahead and hurries when it is behind (drift). Within near_m it stops being a replay: it comes alongside and shoves, or comes up behind and puts its sword in his spokes. Every attack is shown for its windup before it lands and has an answer: steer off or brake and the shove sails past; hop and the sword bites dirt and throws the ghost; lean into it first and it goes down. Trouble costs the ghost its own time, since it has to pick its recording up where it left it. Nothing can be lost: a crash is a tumble, and straying or stopping only puts him back on the trail.",
+  "track": "T7",
+  "start_m": 12,
+  "finish_m": 1320,
+  "pad_m": 9,
+  "countdown_s": 3.2,
+  "record_s": 0.1,
+  "lost": {"off_m": 14, "after_s": 3, "foot_s": 12, "back_m": 6},
+  "ghost": {
+    "innocent_m": 70,
+    "near_m": 14,
+    "leave_m": 28,
+    "hunt_s": 16,
+    "rest_s": 4,
+    "drift": {"beyond_m": 16, "wait": 0.84, "chase": 1.14},
+    "mercy_s": 5,
+    "side_m": 1.45,
+    "edge_m": 2.1,
+    "accel_mps2": 7,
+    "brake_mps2": 8,
+    "over_mps": 5,
+    "lateral_mps": 3.2,
+    "body_m": 0.62,
+    "down_s": 2.6,
+    "return_lateral_per_s": 1.2
+  },
+  "attacks": {
+    "shove": {"behind_m": 0, "along_m": 0.95, "reach_m": 1.8, "windup_s": 0.6, "strike_s": 0.16, "recover_s": 0.8, "push_mps": 4.2, "poise": 0.6},
+    "spokes": {"behind_m": 1.2, "along_m": 1.9, "reach_m": 1.9, "windup_s": 0.75, "strike_s": 0.14, "recover_s": 0.9}
+  },
+  "settle_s": 0.3,
+  "cooldown_s": [1.6, 3.2],
+  "counter_mps": 1.3,
+  "hop_clear_m": 0.12,
+  "bales": {"bend": 0.07, "off_m": 1.1},
+  "rails": [
+    {"from_m": 600, "to_m": 636, "o": -2.3, "h": 0.42},
+    {"from_m": 768, "to_m": 804, "o": 2.3, "h": 0.42},
+    {"from_m": 1060, "to_m": 1096, "o": -2.3, "h": 0.42},
+    {"from_m": 1244, "to_m": 1274, "o": 2.3, "h": 0.42}
+  ],
+  "crowd": {
+    "cats": ["pip", "saffi", "kiri", "mabel", "ash", "nubs", "sable", "clem", "rowan", "dot"],
+    "from_m": 1290, "to_m": 1346, "off_m": [2.7, 4.2],
+    "hear_m": 45, "every_s": 1.6,
+    "lines": {
+      "coming": ["Here they come!", "Is that... him, twice?", "Two of them!", "Go on, Ronin!"],
+      "shove": ["Did the replay just PUSH him?", "Ghosts can't do that.", "Ref? Do we have a ref?"],
+      "spokes": ["Sword! It's got a SWORD!", "That is not in the recording."],
+      "crash": ["Oooh.", "I felt that.", "He's fine. Cats are fine.", "Nine lives. Eight."],
+      "ghost_down": ["Ha! Have THAT, yesterday!", "The replay fell over!", "Can you knock over a memory?"],
+      "won": ["He beat himself!", "Yesterday's cat is crying.", "Rematch! Rematch!"],
+      "lost": ["Robbed! By himself!", "It cheated. It was him. Wait.", "Beaten by a recording."]
+    }
+  }
+}

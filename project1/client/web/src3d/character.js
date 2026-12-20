@@ -1,4 +1,5 @@
 /** Presentation of the shared Ronin puppet; movement stays in shared/activities/. */
+import {createWallPose} from './wall-pose.js';
 import {createGaze,boneNamed} from './gaze.js';
 import {createBoneLayer} from './tag-moves.js';
 import * as T from '../vendor/three.module.min.js';
@@ -120,6 +121,7 @@ export function createCharacter(asset, config) {
     // Undo the shin's turn at the ankle (relative, so decomposition error cancels).
     leg.heel.quaternion.premultiply(leg.shin.getWorldQuaternion(q()).invert().multiply(shinBefore));leg.heel.updateWorldMatrix(false,true);
   }
+  const wallPose=createWallPose(model,{turnWorld,reachFoot,legs,keep:bone=>legPose.push([bone,bone.quaternion.clone()])});
   let current = null, clipName = null,lean=0,barkFit=0,swimShot=null,swimShotLeft=0,pitch=0,idleTime=0,pivotClip=null,pivotLeft=0,tailAction=null,tailName=null,tailCategory=null,tailTime=0,tailIndex=0,lastPose=null,landedTime=0,blinkTime=3.7,elapsed=0,eyePoseAction=null,eyePoseTime=0;
   for(const names of Object.values(config.tail_clips??{}))for(const name of names)if(!actions[name])throw new Error(`Ronin is missing tail clip ${name}`);
   for(const name of [config.landing?.heavy,config.landing?.roll,config.pivot?.left,config.pivot?.right,...(config.idle_sequence??[]).flatMap(step=>[step.clip,step.eye_pose?.clip]),...Object.values(config.climb_clips??{}),...Object.values(config.fall_clips??{}),...Object.values(config.swim_clips??{}),config.slide_clip])
@@ -484,6 +486,8 @@ export function createCharacter(asset, config) {
         bodyLift=clear;bodyWorld=null;model.position.y+=clear;
       }
     }
+    // On a rock face, leaping over it or hanging from a lip: paws on the rock (wall-pose.js).
+    wallPose.update(dt,context.wall??null,{height:context.rockHeight,holds:context.holds});
     // S0 spike: blends in over S1's pose (clearance included), so its first frames start from it.
     if(spike.mode==='s0'&&pose!=='flight'&&context.groundHeight&&tumbleBody.update(dt,down?bal:null,{object,ground:context.groundHeight}))bodyWorld=null;
     if(spike.trace&&context.groundHeight)spike.trace.push({t:elapsed,phase:bal?.phase??pose,mode:spike.mode,...gauge(object,context.groundHeight,dt)});
@@ -525,7 +529,7 @@ export function createCharacter(asset, config) {
     model.updateWorldMatrix(true,true);const head=gestureBones.head;if(!head)return out;
     head.localToWorld(out.top.copy(TOP_LOCAL));head.localToWorld(out.nose.copy(NOSE_LOCAL));return out;
   }
-  const api = { object, model, update, /** Look at a core-frame point {x, y, z} (head, then eye), or null to look ahead. */ lookAt(target){lookTarget=target?{x:target.x,y:target.y,z:target.z}:null;}, /** Extra bone turns for the next update only ({bone: [x, y, z]}, tag-moves.js). */ pose(turns){extraTurns=turns;}, setScale, spike, wake, toggleKatana, attack, interruptAttack, setCharge, onCue:null, onStrike:null, mixer, actions, gesture, anchors,
+  const api = { object, model, update, wallPose, /** Look at a core-frame point {x, y, z} (head, then eye), or null to look ahead. */ lookAt(target){lookTarget=target?{x:target.x,y:target.y,z:target.z}:null;}, /** Extra bone turns for the next update only ({bone: [x, y, z]}, tag-moves.js). */ pose(turns){extraTurns=turns;}, setScale, spike, wake, toggleKatana, attack, interruptAttack, setCharge, onCue:null, onStrike:null, mixer, actions, gesture, anchors,
     /** Animated planted feet measured before IK, for contact-driven presentation. */
     get footContacts(){return footContacts;},
     /** True while the idle sequence holds a seated pose (he has stood still long enough to sit). */

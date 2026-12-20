@@ -3,7 +3,7 @@ import * as T from '../vendor/three.module.min.js';
 import {stepParakiteFollowFlight} from '../../../shared/activities/parakite-follow.js';
 import {launchFlight,launchTreeFlight,stepFlight,sampleAir,sampleHorizontalWind,flightFrame,pilotFrame,startFlightChallenge} from '../../../shared/activities/flight.js';
 import {rideStart,startRide,stepRide} from '../../../shared/activities/ride.js';
-import {startFreeride,stepFreeride} from '../../../shared/activities/freeride.js';
+import {startFreeride,stepFreeride,strikeRider} from '../../../shared/activities/freeride.js';
 import {createBalance} from '../../../shared/activities/balance.js';
 import {tipped,stillFor,splashed} from '../../../shared/play/wagon.js';
 import {pushClear} from '../../../shared/play/contact.js';
@@ -11,6 +11,7 @@ import {flightInput} from './flight-input.js';
 import {parakiteLessonLift,startParakiteLesson,stepParakiteLesson} from '../../../shared/activities/parakite-lesson.js';
 import {gaitFor,unharnessFlight,reharnessWalk,relaunchGround,relaunchRefusal,safeWalkGround,walkSpawn} from '../../../shared/activities/walk.js';
 import {stepMoves} from '../../../shared/activities/moves.js';
+import {ropeAhead} from '../../../shared/activities/swing.js';
 import {stairFloor,stairPoint,stairFrame} from '../../../shared/activities/stairs.js';
 import {playTape} from '../../../shared/activities/balance.js';
 import {createFixedAirSampler} from './fixed-air.js';
@@ -40,7 +41,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   let flightLesson=null;
   // Freeride (options.freeride): B brings the unicycle in and out, P the speed wing. The wing can
   // be out on foot too; walking carries it until he falls with it, then the wing flies him.
-  const fr=options.freeride??null;let walkWing=false,queuedUnicycle=false,queuedWing=false,freeEvent=null;
+  const fr=options.freeride??null;let pinned=false,walkWing=false,queuedUnicycle=false,queuedWing=false,freeEvent=null;
   const hipsBone=character.model?.getObjectByName('hips');
   const parakiteOnly=l=>l===config.parakite_practice_launch||!!config.parakite_launches?.includes(l);
   // The air as it is now: the world's own wind record, plus which phase of the
@@ -52,7 +53,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   const refreshAir=()=>{air=worldmap.wind.diurnal?{...worldmap.wind,phase:timeOfDay}:worldmap.wind;};
   refreshAir();
   let puppet=null;
-  let queuedSlide=false,queuedBranch=false,actionArmed=false,harnessArmed=false,actionHeld=false,queuedPrimary=false,queuedHarness=false,message='',parkedWing=null,underwater=false;
+  let ropeLook=false,queuedSlide=false,queuedBranch=false,actionArmed=false,harnessArmed=false,actionHeld=false,queuedPrimary=false,queuedHarness=false,message='',parkedWing=null,underwater=false;
   const director=createFollowCamera(),boom=createCameraBoom(),range=createFollowRange();
   let movementYaw=null,lastInput=[0,0],terrainLift=0,manualLeadDelay=0,stairIntent=null;
   const groundLead=new T.Vector3(),leadGoal=new T.Vector3(),leadAim=new T.Vector3();
@@ -67,6 +68,9 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   let tagPartner=null,tagWeight=0,tagSide=1,tagQuiet=0,tagSwing=.32,tagHidden=0,tagLift=0,tagCheck=0;
   // The camera's sight blockers on foot away from the village: anything but trees.
   let sightTest=hitTest;
+  // A fallen log does not pull the eye in either: it rises to see over one (solids, below), and a branch stub beside him on
+  // the trunk would put it inside his head.
+  const notLogs=hitTest?(a,b,r)=>hitTest(a,b,r,shape=>shape.type!=='trunk'&&!shape.trunk&&shape.kind!=='tree'&&shape.kind!=='log'):null;
   const wallsOnly=hitTest?(a,b,r)=>hitTest(a,b,r,shape=>shape.type!=='trunk'&&!shape.trunk&&shape.kind!=='tree'):null;
   // The tag two-shot's angles off the line to the cat, tried in order when the cat is hidden from the eye.
   // Wider swings would leave the cat outside the frame (about 45 degrees either side of centre).
@@ -99,7 +103,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   const cockpitForward=new T.Quaternion(0,1,0,0),headAttitude=new T.Quaternion();
   let pilotMotion=options.pilotMotion??'steady';
   let treeFraming=0,framedDistance=null,framedLift=0,framedLower=null;
-  let crashRest=0,presentedDown=null,presentedGrounded=null,landingClipLeft=0,carried=null,tuckHeld=false,padDiveHeld=false,tape=null;
+  let leftFirstPerson=false,crashRest=0,presentedDown=null,presentedGrounded=null,landingClipLeft=0,carried=null,tuckHeld=false,padDiveHeld=false,tape=null;
   function frameMatrix(frame,out){
     flightLeft.set(frame.left[0],frame.left[2],-frame.left[1]);
     flightUp.set(frame.up[0],frame.up[2],-frame.up[1]);
@@ -212,7 +216,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     }
     siteIndex=Number(site)||0;
     if(!config.launches[siteIndex]||next!=='parakite'&&parakiteOnly(config.launches[siteIndex]))siteIndex=0;
-    state=startFlightChallenge(launchFlight(config,next,config.launches[siteIndex],height,weather),challengeId,config);yaw=0;pitch=view==='first'?-.2:-.34;
+    leftFirstPerson=false;state=startFlightChallenge(launchFlight(config,next,config.launches[siteIndex],height,weather),challengeId,config);yaw=0;pitch=view==='first'?-.2:-.34;
     options.onFlightChange?.(next,siteIndex,weather);
     updateFlightPresentation(0);
   }
@@ -261,6 +265,15 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     if(foot){yaw=state.heading-Math.PI/2;pitch=-.24;character.object.rotation.set(0,state.heading+Math.PI/2,0);camera.fov=62;camera.updateProjectionMatrix();updateWalk(0,0,0);}
     else{yaw=0;pitch=-.34;updateFlightPresentation(0);}
     options.onFlightChange?.(mode,foot?siteIndex:'here',weather);return true;
+  }
+  /** Put a flying pilot back in the air at (x, y, z) facing `heading`, at trim speed and in the view they had. */
+  function resumeFlight({x,y,z,heading}){
+    if(!config.modes[mode])return false;
+    // Going down has already cut to the chase view; give back the one he was flying in.
+    if(leftFirstPerson&&(state?.collapsed||state?.impact||state?.grounded))view='first';leftFirstPerson=false;
+    clear();message='';parkedWing=null;snap=true;yaw=0;pitch=view==='first'?-.2:-.34;
+    state=startFlightChallenge(launchFlight(config,mode,{xy_m:[x,y],heading_deg:heading*180/Math.PI,clearance_m:z-height(x,y)},height,weather),challengeId,config);
+    presentedGrounded=false;updateFlightPresentation(0);return true;
   }
   const CRASH_REST_S=1.5;
   function detachAfterCrash(){
@@ -336,7 +349,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       actionHeld=primary&&(primaryEdge||actionHeld);
       if(harness&&harnessArmed){harnessArmed=false;primaryEdge=false;
         // E and X belong to a neighbour or a parcel in reach before the harness; one press does one thing.
-        if(mode==='walk'&&options.claimInteract?.()){/* used */}
+        if((mode==='walk'||mode==='unicycle')&&options.claimInteract?.()){/* used */}
         else if(mode==='walk'&&state?.mode==='climb'&&state.launchReady)launchFromTree();
         else if(mode==='walk'&&hitTest?.branchesNear&&characterConfig.walk.branches&&['climb','branch'].includes(state?.mode))queuedBranch=true;
         else changeHarness();}
@@ -522,7 +535,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     // In the village the dwellings, galleries and bridges crowd the boom: keep the sight to him clear of them.
     // So do a game of tag's wider two-shot, which would otherwise swing the eye into a trunk or a wall. Elsewhere on
     // foot only buildings, walls and rock count: a forest's trunks would pump the boom, and the spotlight opens them.
-    if(mode==='walk'&&sightTest)villageBoom.place(camera.position,target,villageDeck()||tagPartner?sightTest:wallsOnly,dt);else villageBoom.reset();
+    if(mode==='walk'&&sightTest)villageBoom.place(camera.position,target,villageDeck()||tagPartner?sightTest:notLogs,dt);else villageBoom.reset();
     const baseEyeY=camera.position.y;
     clearTerrainBoom(camera.position,target,height,cameraTerrainRadius(camera));
     const requiredLift=camera.position.y-baseEyeY;
@@ -597,7 +610,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     const basis=view==='first'||state.mode==='stair'?yaw:movementYaw;
     forward.set(-Math.sin(basis),0,-Math.cos(basis));side.set(Math.cos(basis),0,-Math.sin(basis));
     const movement=forward.clone().multiplyScalar(y).addScaledVector(side,x);
-    const before=state.speed??0,beforeMode=state.mode,fromX=state.x,fromY=state.y;
+    const before=state.speed??0,beforeMode=state.mode,fromX=state.x,fromY=state.y,fromZ=state.z;
     const water=options.walkHeight?.waterAt;
     const busy=character.attacking===true;
     const stunned=onGroundMoves()&&options.combatStun?.();
@@ -607,7 +620,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     // A dev puppet (client/web/tools/puppet.cjs) steers in the world frame instead of the camera's, through the
     // same walking, balance and collision as a player. It returns {x, y, run} (x east, y north) or null to let go.
     const drive=puppet?.(state);
-    if(drive){input.x=drive.x;input.y=drive.y;input.stick=[0,Math.hypot(drive.x,drive.y)];input.run=!!drive.run;input.run_amount=drive.run?1:0;input.jump=!!drive.jump;}
+    if(drive){input.x=drive.x;input.y=drive.y;input.stick=drive.stick??[0,Math.hypot(drive.x,drive.y)];input.run=!!drive.run;input.run_amount=drive.run?1:0;input.jump=!!drive.jump;}
     // On a stair, what the stick meant when it was pressed (up or down the flight, out over the rail)
     // holds while it stays put: the camera orbits round him and changes sides under a held push.
     if(state.mode==='stair'&&!drive&&(x||y)){
@@ -619,7 +632,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     }else stairIntent=null;
     if(tape&&dt>0)tape.frames.push([1,input,Math.round(dt*1e4)/1e4]);
     state=stepMoves(state,input,dt,characterConfig.walk,
-      {height:walkHeight,hitTest,waterAt:water,floorHeight:options.walkHeight?.floorHeight??options.floorHeight??height,balance:options.balance,iceAt:options.walkHeight?.iceAt,skate:options.skate});
+      {height:walkHeight,hitTest,waterAt:water,floorHeight:options.walkHeight?.floorHeight??options.floorHeight??height,balance:options.balance,holds:options.holds,tops:options.tops,ropes:options.ropes,iceAt:options.walkHeight?.iceAt,skate:options.skate});
     // The cats and his parked wagon are solid to him (shared/play/contact.js), where the ground beside them holds him.
     if(options.solids&&state.grounded!==false&&(!state.mode||state.mode==='ground')){
       const at=pushClear(state,.3,options.solids(state)),z=at&&safeWalkGround(at[0],at[1],characterConfig.walk,walkHeight,hitTest);
@@ -638,12 +651,12 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     const climbing=state.mode==='climb',
       // Stepping off the bark onto the floor is already walking to look at, even
       // though the core still reports the climb until the eased step ends.
-      onBark=climbing&&state.climbPhase!=='dismount',branching=state.mode==='branch',swimming=state.mode==='swim';
+      onBark=climbing&&state.climbPhase!=='dismount'||state.mode==='wall'&&['face','hang','leap'].includes(state.wallPhase),branching=state.mode==='branch',swimming=state.mode==='swim';
     character.object.position.set(state.x,state.z,-state.y);
     // Where the model faces now versus where it travels: a big gap asks for a pivot.
     const facing=new T.Vector3(0,0,1).applyQuaternion(character.object.quaternion),goalYaw=state.heading+Math.PI/2,turn=goalYaw-Math.atan2(facing.x,facing.z);
     // Running along a wall he leans into it (the model's +X is his left).
-    const walling=state.mode==='wall'&&state.wallPhase!=='mantle',wallRun=walling&&state.wallPhase==='run';
+    const walling=state.mode==='wall'&&!['mantle','face','leap','hang','bound','vault'].includes(state.wallPhase),wallRun=walling&&state.wallPhase==='run';
     if(onBark)character.object.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),state.heading+Math.PI/2);
     else if(state.speed>0||walling){
       const goal=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),state.heading+Math.PI/2);
@@ -651,13 +664,22 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       character.object.quaternion.slerp(goal,1-Math.exp(-dt*14));
     }
     const jumping=state.jumpPhase&&state.jumpPhase!=='grounded';
+    // A rope ahead of him: he looks up at it as he runs, and once in the air his paws go out to it (wall-pose.js).
+    const ropeGoal=ropeAhead(state,options.ropes),ropeReach=ropeGoal&&state.grounded===false?{...state,mode:'toward-rope',rope:ropeGoal.rope,near:Math.max(0,Math.min(1,(4.2-ropeGoal.far)/2.2))}:null;
+    if(ropeGoal||ropeLook)character.lookAt(ropeGoal?{x:ropeGoal.rope.x,y:ropeGoal.rope.y,z:Math.min(ropeGoal.rope.z,state.z+4)}:null);
+    ropeLook=!!ropeGoal;
+    // On rock: which way he is moving over the face [across, up], 0..1, for his reaching paws and the climbing clip under them.
+    const onRock=onBark&&state.mode==='wall'?state:null;let rock=null,rockClimb=null;
+    if(onRock){const n=state.wallN,dx=(state.x-fromX)/Math.max(dt,1e-3),dy=(state.y-fromY)/Math.max(dt,1e-3),up=(state.z-fromZ)/Math.max(dt,1e-3),across=dx*-n[1]+dy*n[0];
+      const still=state.wallPhase!=='face'||Math.hypot(across,up)<.25;rock={...state,stride:[Math.max(-1,Math.min(1,across/1.8)),Math.max(-1,Math.min(1,up/2.2))]};
+      rockClimb={climbPhase:still?'grip':undefined,vz:up,around:across};}
     // On a village stair: the treads under each foot, and the vault and handrail slide scrubbed by
     // the core's own progress (the rail slide loops on its clock).
     const stair=state.mode==='stair'?state:null,stairClips=characterConfig.stair_clips;
     const stairName=stair&&stairClips?{vault:stairClips.vault,rail:stairClips.rail}[stair.stairPhase]:null,stairClip=character.actions?.[stairName]?stairName:null;
     const clipLength=stairClip?character.actions[stairClip].getClip().duration:1;
     const stairTime=!stairClip?undefined:stair.stairPhase==='vault'?(stair.stairProgress??0)*clipLength:stair.stairTime%clipLength;
-    const floorUnder=stair?(x,y)=>stair.stairPhase==='walk'||stair.stairPhase==='hop'?stairFloor(stair.stair,stair.u,x,y):stair.z-2:state.deck?()=>state.groundZ:characterHeight;
+    const floorUnder=state.mode==='wall'&&['face','hang','leap'].includes(state.wallPhase)?()=>state.z-2:stair?(x,y)=>stair.stairPhase==='walk'||stair.stairPhase==='hop'?stairFloor(stair.stair,stair.u,x,y):stair.z-2:state.deck?()=>state.groundZ:characterHeight;
     const bal=state.balance,down=bal&&bal.phase!=='steady'&&bal.phase!=='stumble';
     if(bal){const p=options.balance.config.phases;bal.progress=bal.phase==='trip'?bal.t/p.trip_s:bal.phase==='recover'?bal.t/p.recover_s:0;}
     // The gait follows the speed the feet actually have, not a key.
@@ -667,7 +689,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     if(blade&&!down&&!jumping&&!state.sliding&&!state.dodging&&state.speed>.3)
       character.update(dt,'idle',state.speed,{...options.skateRig.stride(dt,{speed:state.speed,pushing:Math.hypot(input.x,input.y)>.1,scale:characterConfig.scale}),balance:bal,turnRate:state.turnRate,accel:dt>0?(state.speed-before)/dt:0,groundZ:state.z});
     else{character.object.position.y+=blade;
-    character.update(dt,onBark?'climb':swimming?'swim':down?'balance':walling?'run':jumping?'jump':state.speed>.05?gait:'idle',swimming?Math.hypot(state.speed,state.vz??0):walling?Math.max(state.wallSpeed,characterConfig.walk.run_mps*.7):state.speed,{balance:bal,slide:state.sliding||state.dodging?state:null,climb:onBark?state:null,swim:swimming?state:null,jump:jumping&&!climbing&&!swimming&&!walling?state:null,turnRate:state.turnRate,accel:dt>0?(state.speed-before)/dt:0,facing:state.speed>.05?Math.atan2(Math.sin(turn),Math.cos(turn)):0,groundZ:branching||walling?state.z:stair?state.z-(state.hopZ??0):floorUnder(state.x,state.y)+blade,groundHeight:branching||walling?()=>state.z:blade?(x,y)=>floorUnder(x,y)+blade:floorUnder,knock:state.knock,knockSide:state.knockSide,bodyClip:stairClip??undefined,bodyTime:stairTime});}
+    character.update(dt,onBark?'climb':swimming?'swim':down?'balance':walling?'run':jumping?'jump':state.speed>.05?gait:'idle',swimming?Math.hypot(state.speed,state.vz??0):walling?Math.max(state.wallSpeed,characterConfig.walk.run_mps*.7):state.speed,{balance:bal,slide:state.sliding||state.dodging?state:null,climb:onBark?rockClimb??state:null,wall:rock??(state.wallPhase==='vault'||state.mode==='swing'?state:ropeReach),holds:options.holds,rockHeight:walkHeight,swim:swimming?state:null,jump:jumping&&!climbing&&!swimming&&!walling?state:null,turnRate:state.turnRate,accel:dt>0?(state.speed-before)/dt:0,facing:state.speed>.05?Math.atan2(Math.sin(turn),Math.cos(turn)):0,groundZ:branching||walling?state.z:stair?state.z-(state.hopZ??0):floorUnder(state.x,state.y)+blade,groundHeight:branching||walling?()=>state.z:blade?(x,y)=>floorUnder(x,y)+blade:floorUnder,knock:state.knock,knockSide:state.knockSide,bodyClip:stairClip??undefined,bodyTime:stairTime});}
     if(parkedWing)rig.userData.flightUpdate?.(dt,parkedWing);
     const profile=policy();let distanceFollow=false,distanceEase=0,distanceStart=false;
     // Tag: the camera looks past him along the line to the other player, a little to one side so he
@@ -801,7 +823,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     if(!coupled)pilotMatrix.compose(character.object.position,character.object.quaternion,unitScale);
     // Touching down or a wing collapse hands the camera back to the chase view.
     const downed=!!(pose.grounded||pose.collapsed);
-    if(view==='first'&&downed&&presentedDown===false){view='chase';snap=true;yaw=0;pitch=-.34;}
+    if(view==='first'&&downed&&presentedDown===false){leftFirstPerson=true;view='chase';snap=true;yaw=0;pitch=-.34;}
     presentedDown=downed;
     character.object.visible=view==='chase';
     // A collapsed wing falls plainly; a long fall gives one compact rebound, then rests.
@@ -942,6 +964,12 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   }
   /** B: on foot it brings the unicycle under him (in the air too); riding, it puts it away on the
    * ground, or steps off it in the air; while he tumbles it chooses whether he gets back on. */
+  /** Put him on the unicycle at [x, y], still, facing `heading`, the chase camera behind him (the Ghost Run's start). */
+  function placeOnUnicycle(x,y,heading){
+    state=startFreeride(fr.config,{x,y,z:fr.world.height(x,y),heading});enterFreeride();snap=true;hop=false;accumulator=0;
+  }
+  /** Someone went for him (shared/play/ghost-race.js). */
+  function strike(hit){if(mode==='unicycle')state=strikeRider(state,hit,fr.config);}
   function toggleUnicycle(){
     if(mode==='walk'){
       if(state?.mode&&state.mode!=='walk'){message='Find open ground to ride';return false;}
@@ -982,6 +1010,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     const input={steer:x,push:Math.max(0,y)+(pad?.buttons[7]?.value??0),brake:Math.max(0,-y)+(pad?.buttons[6]?.value??0),
       dig:Math.max(Number(keys.has('KeyX')),button(4)?1:0),tuck:Number(keys.has('ShiftLeft')||keys.has('ShiftRight')||button(1)),stick};
     accumulator+=Math.min(dt,.05);let event=null;
+    if(pinned){accumulator=0;hop=false;}
     while(accumulator>=1/120){state=stepFreeride(state,{...input,jump:hop},1/120,fr.config,fr.world);hop=false;accumulator-=1/120;event=state.event??event;if(state.onFoot)break;}
     if(event){freeEvent=event;if(event in FREE_MESSAGES)message=FREE_MESSAGES[event];}
     if(state.onFoot){freerideToWalk(state,event==='tumble_foot');return;}
@@ -1122,7 +1151,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     character.lookAt(target);character.update(dt,'idle',0,{groundZ:state.z,groundHeight:height});
   }
   function suspend(on){suspended=!!on;if(suspended){keys.clear();queuedPrimary=queuedHarness=hop=queuedSlide=false;}}
-  return {toggleUnicycle,toggleWing,get walkWing(){return walkWing;},get freeEvent(){return freeEvent;},set puppet(fn){puppet=typeof fn==='function'?fn:null;},get puppet(){return puppet;},faceToward,setPlayerMode,suspend,get suspended(){return suspended;},placeOnFoot,recordTape,stopTape,replayTape,constrainCamera(){clearCameraTerrain(camera.position,height,cameraTerrainRadius(camera));},cameraProfile:policy,select,warmArrival,introShot,glideFrom,update,poll,clear,changeHarness,launchHere,launchFromTree,get preferredFlightMode(){return preferredFlightMode;},set preferredFlightMode(next){if(config.modes[next])preferredFlightMode=next;},carry,alight,setWeather,setTimeOfDay,setChallenge,setPilotMotion,fixedEnvironmentSampler,sampleFloor:height,sampleEnvironment(x,y,z){return renderAir.sample(x,y,z);},setEffects(value){effects=value;},get message(){return message;},get underwater(){return mode==='walk'&&underwater;},get weather(){return weather;},get siteIndex(){return siteIndex;},get view(){return view;},get mode(){return mode;},get state(){return state;},get shot(){return shot;},cancelShot(){shot=null;},get shotActive(){return shot!==null;},get air(){return state&&config.modes[mode]?sampleAir(config,air,state,time,height):null;},get timeOfDay(){return timeOfDay;},
+  return {placeOnUnicycle,strike,/** Held on the start line. */set pinned(on){pinned=!!on;},toggleUnicycle,toggleWing,get walkWing(){return walkWing;},get freeEvent(){return freeEvent;},set puppet(fn){puppet=typeof fn==='function'?fn:null;},get puppet(){return puppet;},faceToward,setPlayerMode,suspend,get suspended(){return suspended;},placeOnFoot,recordTape,stopTape,replayTape,constrainCamera(){clearCameraTerrain(camera.position,height,cameraTerrainRadius(camera));},cameraProfile:policy,select,warmArrival,introShot,glideFrom,update,poll,clear,changeHarness,launchHere,resumeFlight,launchFromTree,get preferredFlightMode(){return preferredFlightMode;},set preferredFlightMode(next){if(config.modes[next])preferredFlightMode=next;},carry,alight,setWeather,setTimeOfDay,setChallenge,setPilotMotion,fixedEnvironmentSampler,sampleFloor:height,sampleEnvironment(x,y,z){return renderAir.sample(x,y,z);},setEffects(value){effects=value;},get message(){return message;},get underwater(){return mode==='walk'&&underwater;},get weather(){return weather;},get siteIndex(){return siteIndex;},get view(){return view;},get mode(){return mode;},get state(){return state;},get shot(){return shot;},cancelShot(){shot=null;},get shotActive(){return shot!==null;},get air(){return state&&config.modes[mode]?sampleAir(config,air,state,time,height):null;},get timeOfDay(){return timeOfDay;},
     prepareFlightLesson,beginFlightLesson,placeGuidedFlight,endGuidedFlight,endFlightLesson(){flightLesson=null;},get flightLesson(){return flightLesson;},
     dispose(){renderAir.dispose();window.removeEventListener('keydown',kd);window.removeEventListener('keyup',ku);window.removeEventListener('blur',clear);window.removeEventListener('gamepaddisconnected',clear);document.removeEventListener('visibilitychange',clear);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointermove',move);}};
 }

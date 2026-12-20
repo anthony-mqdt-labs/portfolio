@@ -10,6 +10,8 @@ import {MEADOW_AIR_GLSL,MEADOW_SURFACE_GLSL,MEADOW_BEND_GLSL,MEADOW_LIFE_GLSL,ME
 import {TURF_SURFACE_GLSL} from './turf-texture.js';
 
 export const style = {
+  // Far rock detail baked by rock-bake.js: noise values (streak, stain, lichen), area (x0, y0, span, ready).
+  rockBake:{value:null},rockBakeArea:{value:new T.Vector4(0,0,1,0)},
   time: { value: 0 },
   sun: { value: new T.Vector3(-0.6, 0.65, -0.45).normalize() },
   warmth: { value: 1 },
@@ -35,7 +37,7 @@ export const style = {
   coverGrid: { value: new T.Vector4() },
   snow: { value: null },
   snowGrid:{value:new T.Vector4()},
-  meadowAirFrom: {value:null},meadowAirTo: {value:null},
+  meadowAir: {value:null},meadowAirLayers: {value:new T.Vector2(0,1)},
   meadowAirGrid: {value:new T.Vector4(-2048,-2048,4096,1)},meadowAirMix: {value:1},
   meadowFocus:{value:new T.Vector3()},
   // Gust pattern's downwind travel (metres, scene x/z) and unit direction; air-cues.js integrates it.
@@ -86,7 +88,7 @@ vec4 localAir(vec2 p){vec2 uv=(p-uAirGrid.xy)/uAirGrid.z;
 // Bare ground the vertex colours leave to the shader, so rock and snow can
 // break up per pixel instead of switching at the 8 m sample spacing.
 const linear = hex => new T.Color(hex).toArray().map(v => v.toFixed(4)).join(',');
-const GROUND = `const vec3 ROCK=vec3(${linear('#a2a39b')});const vec3 SNOW=vec3(${linear('#e4e5db')});
+export const GROUND_GLSL = `const vec3 ROCK=vec3(${linear('#a2a39b')});const vec3 SNOW=vec3(${linear('#e4e5db')});
   const vec3 SILT=vec3(${linear('#7d7a5e')});const vec3 WETSOIL=vec3(${linear('#5a5240')});const vec3 SEDGE=vec3(${linear('#5f8a45')});const vec3 EARTH=vec3(${linear('#8a7656')});
   float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float vnoise(vec2 x){vec2 i=floor(x),f=fract(x),u=f*f*(3.-2.*f);
@@ -119,6 +121,9 @@ export function sunShadowShader(shader){
 /** Real toon lighting, with the renderer's shadows, fog and colour management. */
 export function toonMaterial(parameters = {}, { meadow = false, terrain = false, foliage = false, horizonM = 0, meadowRange = [150,225], meadowFocused=false, canopy=false,grassBlades=false,granite=false,canopyStart=[25,44] } = {}) {
   const material = terrain||granite ? new T.MeshStandardMaterial({roughness: .96, ...parameters}) : new T.MeshToonMaterial({ gradientMap: foliage||meadow ? softRamp : ramp, ...parameters });
+  // Kept on the material so a layer's fade can be retuned without a recompile.
+  const rangeUniform={value:new T.Vector2(...meadowRange)},startUniform={value:new T.Vector2(...canopyStart)};
+  material.userData.meadowRange=rangeUniform.value;material.userData.canopyStart=startUniform.value;
   material.onBeforeCompile = (shader) => {
     sunShadowShader(shader);
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
@@ -133,14 +138,14 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
     shader.uniforms.uAir=style.air;shader.uniforms.uAirGrid=style.airGrid;
     shader.uniforms.uSun = style.sun;shader.uniforms.uSelfLight=style.selfLight;
     if(terrain||meadow){
-      shader.uniforms.uMeadowAirFrom=style.meadowAirFrom;shader.uniforms.uMeadowAirTo=style.meadowAirTo;
+      shader.uniforms.uMeadowAir=style.meadowAir;shader.uniforms.uMeadowAirLayers=style.meadowAirLayers;
       shader.uniforms.uMeadowAirGrid=style.meadowAirGrid;shader.uniforms.uMeadowAirMix=style.meadowAirMix;shader.uniforms.uMeadowDrift=style.meadowDrift;
     }
-    if(meadow){shader.uniforms.uMeadowRange={value:new T.Vector2(...meadowRange)};shader.uniforms.uMeadowFocus=style.meadowFocus;shader.uniforms.uMeadowPush=style.meadowPush;}
-    if(canopy)shader.uniforms.uCanopyStart={value:new T.Vector2(...canopyStart)};
+    if(meadow){shader.uniforms.uMeadowRange=rangeUniform;shader.uniforms.uMeadowFocus=style.meadowFocus;shader.uniforms.uMeadowPush=style.meadowPush;}
+    if(canopy)shader.uniforms.uCanopyStart=startUniform;
     if(terrain)Object.assign(shader.uniforms,forestUniforms(),{uTurfGround:style.turfGround,uTurfGrazing:style.turfGrazing,uTurfShade:style.turfShade});
     if(terrain||granite)Object.assign(shader.uniforms,mountainUniforms,graniteTextures());
-    if(terrain){shader.uniforms.uWaterLevel=style.waterLevel;shader.uniforms.uWaterLevelGrid=style.waterLevelGrid;shader.uniforms.uUnderwater=style.underwater;}
+    if(terrain){shader.uniforms.uRockBake=style.rockBake;shader.uniforms.uRockBakeArea=style.rockBakeArea;shader.uniforms.uWaterLevel=style.waterLevel;shader.uniforms.uWaterLevelGrid=style.waterLevelGrid;shader.uniforms.uUnderwater=style.underwater;}
     if(terrain||meadow){shader.uniforms.uCover=style.cover;shader.uniforms.uCoverGrid=style.coverGrid;shader.uniforms.uSnow=style.snow;shader.uniforms.uSnowGrid=style.snowGrid;}
     shader.vertexShader = (canopy?'uniform vec2 uCanopyStart;varying vec2 vGrassUv;varying float vGrassSeed;\n':'')+((terrain||meadow)?MEADOW_AIR_GLSL:'')+AIR_GLSL+'uniform float uTime; varying vec3 vPlace;\n' + (terrain ? 'varying vec3 vUp;\n' : '') + (foliage ? 'varying float vTreeHue;\n' : '') + (meadow ? MEADOW_BEND_GLSL+'uniform sampler2D uCover;uniform vec4 uCoverGrid;\n'+MEADOW_LIFE_GLSL+MEADOW_PUSH_GLSL+'varying vec3 vStand;varying float vGust;varying float vSeeding;varying float vDry;uniform vec2 uMeadowRange;uniform vec3 uMeadowFocus; varying float vMeadowFade; attribute float petal; attribute vec3 flowerTint; attribute vec3 bladeRoot; attribute float flex; attribute float plant; attribute vec3 meadowTraits; varying float vPetal; varying vec3 vFlower; varying float vPlant; varying float vLeafTone;\n' : '') + shader.vertexShader;
     if(meadow)shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
@@ -214,7 +219,7 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       ${terrain ? 'vUp = normalize(mat3(modelMatrix) * objectNormal);' : ''}
       #include <project_vertex>
     `);
-    shader.fragmentShader = ((terrain||granite)?GRANITE_GLSL:'')+(canopy?'varying vec2 vGrassUv;varying float vGrassSeed;\n'+GROUND:'')+(terrain||meadow?'uniform sampler2D uCover;uniform sampler2D uSnow;uniform vec4 uCoverGrid;uniform vec4 uSnowGrid;\n':'')+(terrain?'varying vec3 vUp;uniform sampler2D uWaterLevel;uniform vec4 uWaterLevelGrid;uniform float uUnderwater;uniform vec3 uTurfGround,uTurfGrazing,uTurfShade;\n'+FOREST_FIELD_GLSL+GROUND+TURF_SURFACE_GLSL+MEADOW_AIR_GLSL+MEADOW_SURFACE_GLSL:'')+'uniform float uTime; uniform vec3 uSun; uniform float uWinter,uSnowCap; uniform float uSelfLight; varying vec3 vPlace;\n' + (terrain?MEADOW_LIFE_GLSL:'') + (foliage ? 'varying float vTreeHue;\n' : '') + (meadow ? MEADOW_CURE_GLSL+'varying vec3 vStand;varying float vGust;varying float vSeeding;varying float vDry;varying float vMeadowFade; varying float vPetal; varying vec3 vFlower; varying float vPlant; varying float vLeafTone;\n' : '') + shader.fragmentShader;
+    shader.fragmentShader = ((terrain||granite)?GRANITE_GLSL:'')+(canopy?'varying vec2 vGrassUv;varying float vGrassSeed;\n'+GROUND_GLSL:'')+(terrain||meadow?'uniform sampler2D uCover;uniform sampler2D uSnow;uniform vec4 uCoverGrid;uniform vec4 uSnowGrid;\n':'')+(terrain?'varying vec3 vUp;uniform sampler2D uRockBake;uniform vec4 uRockBakeArea;uniform sampler2D uWaterLevel;uniform vec4 uWaterLevelGrid;uniform float uUnderwater;uniform vec3 uTurfGround,uTurfGrazing,uTurfShade;\n'+FOREST_FIELD_GLSL+GROUND_GLSL+TURF_SURFACE_GLSL+MEADOW_AIR_GLSL+MEADOW_SURFACE_GLSL:'')+'uniform float uTime; uniform vec3 uSun; uniform float uWinter,uSnowCap; uniform float uSelfLight; varying vec3 vPlace;\n' + (terrain?MEADOW_LIFE_GLSL:'') + (foliage ? 'varying float vTreeHue;\n' : '') + (meadow ? MEADOW_CURE_GLSL+'varying vec3 vStand;varying float vGust;varying float vSeeding;varying float vDry;varying float vMeadowFade; varying float vPetal; varying vec3 vFlower; varying float vPlant; varying float vLeafTone;\n' : '') + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       ${meadow ? `if(vMeadowFade<=.001||vPlant<.5)discard;
@@ -296,16 +301,38 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       GraniteSurface granite=GraniteSurface(vec3(0.),0.,.96,0.,0.,vec3(0.),1.);
       if(rockMask>.001){
         granite=graniteSurface(vPlace,normalize(vUp),footprint);
-        // The valley's own walls (the lake's, the rock step's; below the mountains): near-vertical granite carries
-        // dark lichen and varnish streaks where water runs over the brow, and tan iron stain between them
-        // (Yosemite's walls; NPS). Stretched along the fall line, which only holds on a wall this steep.
-        float face=smoothstep(1.,2.2,steep)*(1.-smoothstep(260.,320.,vPlace.y));
+        // Near-vertical granite, the valley's walls and the mountains' alike, carries dark lichen and varnish streaks
+        // where water runs over the brow, and tan iron stain between them (Yosemite's walls; NPS). Stretched along
+        // the fall line, which only holds on a wall this steep. (Once only below 320 m; the mountains read bare.)
+        float face=smoothstep(1.,2.2,steep);
+        // Past about a kilometre the three patterns come from rock-bake.js (the coarse values on the heightfield; the
+        // fine streak octave at its mean), cross-faded from 700 to 1000 m. Nearer, or outside the baked square, live.
+        vec2 bakeUv=(ground-uRockBakeArea.xy)/uRockBakeArea.z;
+        float baked=uRockBakeArea.w*smoothstep(700.,1000.,length(cameraPosition-vPlace))*step(0.,bakeUv.x)*step(0.,bakeUv.y)*step(bakeUv.x,1.)*step(bakeUv.y,1.);
+        // Read unconditionally (a lookup inside a branch would upset its mip choice); the live noise runs only where it
+        // is still needed, in a real branch: inline ?: around the calls let the compiler evaluate both sides.
+        vec3 bake=texture2D(uRockBake,clamp(bakeUv,0.,1.)).rgb;
+        // Plants on the mountains' ledges were tried as colour here and dropped (natural-ground review, round 10): within a
+        // few hundred metres colour on rock reads as paint, and from the valley it is too small to see. Ledge plants
+        // want real instanced shrubs. The lichen cast below keeps its altitude limit.
+        float below=(1.-smoothstep(1350.,1650.,vPlace.y+(drift-.5)*120.))*smoothstep(70.,120.,vPlace.y);
+        vec3 live=vec3(0.);float streakFine=.5;
+        if(baked<1.){
+          if(face>.001){
+            live.x=graniteNoise(vec3(vPlace.x*.045,vPlace.y*.0035,vPlace.z*.045)+17.);
+            streakFine=graniteNoise(vec3(vPlace.x*.17,vPlace.y*.011,vPlace.z*.17)+29.);
+            live.y=graniteNoise(vec3(vPlace.x*.028,vPlace.y*.006,vPlace.z*.028)+41.);
+          }
+          if(below>.001)live.z=fbm(ground*.012+9.1);
+        }
+        vec3 rockNoise=mix(live,bake,baked);streakFine=mix(streakFine,.5,baked);
         if(face>.001){
-          float streak=smoothstep(.5,.78,graniteNoise(vec3(vPlace.x*.045,vPlace.y*.0035,vPlace.z*.045)+17.)*.7
-            +graniteNoise(vec3(vPlace.x*.17,vPlace.y*.011,vPlace.z*.17)+29.)*.4)*face;
-          float oxide=smoothstep(.58,.84,graniteNoise(vec3(vPlace.x*.028,vPlace.y*.006,vPlace.z*.028)+41.))*face*(1.-streak);
+          float streak=smoothstep(.5,.78,rockNoise.x*.7+streakFine*.4)*face;
+          float oxide=smoothstep(.58,.84,rockNoise.y)*face*(1.-streak);
           granite.color*=mix(vec3(1.),vec3(.42,.40,.38),streak*.7)*mix(vec3(1.),vec3(1.07,.97,.86),oxide*.55);
         }
+        // Crustose lichen in broad, faint grey-green patches over the mid-height rock: bare granite only above it.
+        granite.color*=mix(vec3(1.),vec3(.86,.9,.83),smoothstep(.45,.8,rockNoise.z)*.35*below);
       }
       diffuseColor.rgb=mix(diffuseColor.rgb,granite.color,rockMask);
       // Winter ledges: the rock's own finer slopes (granite.detail) say where a steep face has a bench or a crease that
@@ -391,6 +418,16 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
         // amplifies its light/dark response without authoring another wave.
         diffuseColor.rgb*=1.+clamp(grassAir.z*.065,-.18,.18)*sward;
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.14,1.12,.92),grass.z*sward*.48);
+        // Far only (2026-12-16, the human chose "faint drier and wetter patches, seen only from far away"): from 250 m
+        // out the meadow's one even green breaks into broad drier (paler, warmer) and wetter (deeper, bluer) stands,
+        // led by the cover's own dryness. Nearer than 250 m the colour is exactly the original.
+        float farTone=smoothstep(250.,700.,length(cameraPosition-vPlace))*sward;
+        if(farTone>0.){
+          float patchy=mlNoise(vPlace.xz*.0045+3.7)*.65+mlNoise(vPlace.xz*.013+1.3)*.35;
+          float lean=clamp((patchy-.5)*4.5+(turfDry-.5)*1.4,-1.,1.);
+          vec3 tone=lean>0.?mix(vec3(1.),vec3(1.16,1.07,.74),lean):mix(vec3(1.),vec3(.74,.86,.84),-lean);
+          diffuseColor.rgb*=mix(vec3(1.),tone,farTone);
+        }
       }
       // A needle bed belongs beneath existing forest crowns. Its footprint
       // comes from the core individuals, so meadow and clearings keep turf.
@@ -408,11 +445,20 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       float relief=forestMask*(grain*.007+dot(litterTexture,vec3(.2126,.7152,.0722))*.018)+sward*grass.y*(1.-forestMask)+(rockMask*granite.relief+(1.-rockMask)*clump*.12)*(1.-smoothstep(1.5,5.,footprint))+rockMask*granite.farRelief+ripple*snowNear;` : ''}
     `);
     if(granite){
+      // A per-instance weathering tint (rock-lod.js record.tint, moraine.js) survives the granite
+      // colour below, which replaces the diffuse three.js already tinted.
+      shader.vertexShader='varying vec3 vRockTint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        #ifdef USE_INSTANCING_COLOR
+        vRockTint=instanceColor;
+        #else
+        vRockTint=vec3(1.);
+        #endif`);
+      shader.fragmentShader='varying vec3 vRockTint;\n'+shader.fragmentShader;
       shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
         vec3 graniteUp=normalize(cross(dFdx(vPlace),dFdy(vPlace)));
         GraniteSurface granite=graniteSurface(vPlace,graniteUp,max(length(dFdx(vPlace)),length(dFdy(vPlace))));
-        float stone=step(diffuseColor.g,diffuseColor.r*1.18);
-        diffuseColor.rgb=mix(diffuseColor.rgb,granite.color,stone);
+        float stone=step(diffuseColor.g,diffuseColor.r*1.18)*(1.-step(diffuseColor.b*3.,diffuseColor.r));  // moss and orange lichen keep their own colour
+        diffuseColor.rgb=mix(diffuseColor.rgb,granite.color*vRockTint,stone);
         float relief=(granite.relief+granite.farRelief)*stone;
       `);
     }

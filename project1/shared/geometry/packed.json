@@ -289,6 +289,33 @@
       "bytes": 327328,
       "sha256": "f1c13a4c52733dd116b968f8dc40f9574c8ac22895056615d9f7f626536d9402"
     },
+    "climb/hold.glb": {
+      "packed": "climb/hold.meshopt.glb",
+      "mode": "float",
+      "worst_mm": 0.036,
+      "source_bytes": 175116,
+      "source_sha256": "548d1ccbf110b09d468edfc087b723d8349c87d5c737586dcfb15f8b9f96007a",
+      "bytes": 25996,
+      "sha256": "0356ec1e4fae6c7d5ac73fb2948579f97928cbdf15a144cdcc65ec496530304e"
+    },
+    "deadfall/fallen_limb.glb": {
+      "packed": "deadfall/fallen_limb.meshopt.glb",
+      "mode": "float",
+      "worst_mm": 0.245,
+      "source_bytes": 94228,
+      "source_sha256": "c57152fc5ba5a4b74b34dc1bc9e48e88ae6ce48e35e73e36871a2cb31617d100",
+      "bytes": 9700,
+      "sha256": "5578421b305043a5c1005ed4dbc6da01e2882e2976287e953ffc78947cf9eb87"
+    },
+    "deadfall/fallen_redwood.glb": {
+      "packed": "deadfall/fallen_redwood.meshopt.glb",
+      "mode": "float",
+      "worst_mm": 0.998,
+      "source_bytes": 3287968,
+      "source_sha256": "b7f1f319b738fb0184b6f04e0e336b160f89929eb4c956f2e600ec939fa15a8c",
+      "bytes": 260408,
+      "sha256": "3ac27aabc4b3112718778928be7fd13ae5de6a71abe94b28c702c0a1c44c0778"
+    },
     "dome/dome.glb": {
       "packed": "dome/dome.meshopt.glb",
       "mode": "float",
@@ -356,10 +383,10 @@
       "packed": "granite/terrain_patch.meshopt.glb",
       "mode": "exact",
       "worst_mm": 0,
-      "source_bytes": 21173440,
-      "source_sha256": "ec105a00f9c0710a6bc8dd578b41b0b1fa8ac1197572a92f8826634ebf54b4b5",
-      "bytes": 7392184,
-      "sha256": "a7565296aca92407096b150010b3bc7517a6b63e53dbf954d0e1750401acb463"
+      "source_bytes": 21970264,
+      "source_sha256": "ef0e260804ebac3f48a99504f156902beb9affc1488499a7ac94d8b85de6549c",
+      "bytes": 7678652,
+      "sha256": "c1f4b0de184d9ca0975211d9c7ea3cb24b36c57fd90fda7df5278c1b6dd43ab8"
     },
     "homestead/homestead.glb": {
       "packed": "homestead/homestead.meshopt.glb",
@@ -666,6 +693,15 @@
       "source_sha256": "c9d5b06eee3d31d77bd738dc21ae8b62cd24c3b856e3cbacae3d89163e47eb16",
       "bytes": 10668,
       "sha256": "32e8dd29f04882adec3d0635d9fdc3a81ce039a13f3ab6431eb3c8d814a53836"
+    },
+    "waterside/split_rock.glb": {
+      "packed": "waterside/split_rock.meshopt.glb",
+      "mode": "float",
+      "worst_mm": 0.041,
+      "source_bytes": 74308,
+      "source_sha256": "c78d7bac49c08a4850912a2bf694392b0821374258431a7579ffe481e03e108e",
+      "bytes": 13080,
+      "sha256": "b5dfb572eb3502cf38573802d0b0261f40c1c2cd121acfb083c822637fa011be"
     }
   },
   "unpacked": {

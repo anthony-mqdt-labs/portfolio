@@ -3,16 +3,17 @@
  * Explicit bilinear reads also work without OES_texture_float_linear.
  */
 export const MEADOW_AIR_GLSL = `
-uniform sampler2D uMeadowAirFrom;uniform sampler2D uMeadowAirTo;
+uniform sampler2D uMeadowAir;uniform vec2 uMeadowAirLayers;
 uniform vec4 uMeadowAirGrid;uniform float uMeadowAirMix;
-vec4 meadowBilinear(sampler2D field,vec2 p){
+// The two time samples sit side by side in uMeadowAir (air-cues.js): layer L in columns L*w .. L*w+w-1.
+vec4 meadowBilinear(float layer,vec2 p){
   vec2 cell=clamp((p-uMeadowAirGrid.xy)/uMeadowAirGrid.z*uMeadowAirGrid.w-.5,vec2(0.),vec2(uMeadowAirGrid.w-1.));
-  vec2 base=floor(cell),f=fract(cell),uv=(base+.5)/uMeadowAirGrid.w;
-  float texel=1./uMeadowAirGrid.w;
-  return mix(mix(texture2D(field,uv),texture2D(field,uv+vec2(texel,0.)),f.x),
-    mix(texture2D(field,uv+vec2(0.,texel)),texture2D(field,uv+vec2(texel)),f.x),f.y);
+  vec2 base=floor(cell),f=fract(cell),uv=vec2((base.x+.5+layer*uMeadowAirGrid.w)/(2.*uMeadowAirGrid.w),(base.y+.5)/uMeadowAirGrid.w);
+  vec2 texel=vec2(.5,1.)/uMeadowAirGrid.w;
+  return mix(mix(texture2D(uMeadowAir,uv),texture2D(uMeadowAir,uv+vec2(texel.x,0.)),f.x),
+    mix(texture2D(uMeadowAir,uv+vec2(0.,texel.y)),texture2D(uMeadowAir,uv+texel),f.x),f.y);
 }
-vec4 meadowAir(vec2 p){return mix(meadowBilinear(uMeadowAirFrom,p),meadowBilinear(uMeadowAirTo,p),uMeadowAirMix);}
+vec4 meadowAir(vec2 p){return mix(meadowBilinear(uMeadowAirLayers.x,p),meadowBilinear(uMeadowAirLayers.y,p),uMeadowAirMix);}
 `;
 
 /** Quadratic cantilever displacement and its inverse-transpose normal.

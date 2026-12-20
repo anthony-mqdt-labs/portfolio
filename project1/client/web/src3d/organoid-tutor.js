@@ -54,7 +54,8 @@ export function stageOrganoidTutor({config, organoid, soundscape, clip, panel, a
     }
     const phase = rules.phase;
     if (phase === 'idle' || !player) {
-      organoid.guest = null;
+      // Only let go of the orb if the tutor holds it: the course guide borrows it while flying.
+      if (organoid.guest === pose) organoid.guest = null;
       if (shown) { panel.hidden = true; shown = null; }
       return;
     }
@@ -110,6 +111,6 @@ export function stageOrganoidTutor({config, organoid, soundscape, clip, panel, a
     /** Forget the tips already given, in this browser. */
     reset() { rules.seen.clear(); saveSeen(rules.seen); },
     get state() { return {phase: rules.phase, tip: rules.tip?.id ?? null, seen: [...rules.seen], pose: {...pose, position: [...pose.position]}}; },
-    dispose() { organoid.guest = null; panel.hidden = true; },
+    dispose() { if (organoid.guest === pose) organoid.guest = null; panel.hidden = true; },
   };
 }

@@ -47,11 +47,12 @@ export function createWitness({world,rules,bibles,facts=()=>[]}){
     return {name:rules.player_name,affinity:m.known.player?.affinity??0,facts:[...out],said:m.memory.said};
   }
 
-  /** Say this to the player and remember having said it. False if the cat could not. */
+  /** Say this and remember having said it. False if the cat could not. A remark is not a meeting: only the
+   * courier, which knows who is talking to the player, marks `first.talked`. */
   function tell(cat,text){
     if(!command(world,cat,{verb:'say',text}).ok)return false;
     cat.mind.lastBark=world.time;  // Shared with folk.js barks, so neither talks over the other.
-    cat.mind.memory.first.talked??=world.time;noteSaid(cat.mind.memory,text);
+    noteSaid(cat.mind.memory,text);
     return true;
   }
 
