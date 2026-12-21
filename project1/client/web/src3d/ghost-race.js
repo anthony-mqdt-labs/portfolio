@@ -72,8 +72,8 @@ function createGhost({asset,unicycle,wing,characterConfig,freeride,height}){
     dispose(){group.removeFromParent();rig.dispose();material.dispose();steel.dispose();}};
 }
 
-/** `busy()`: something else has the player (a scene, the map, a lesson). `sound` is the soundscape, `notice(text)` the banner. */
-export function createGhostRace({race:{config,valley,line,height,clear,course},fetchData,assets,characterConfig,freeride,scene,navigation,folk,sound,notice,busy=()=>false,log=console}){
+/** `busy()`: something else has the player (a scene, the map, a lesson). `sound` is the soundscape, `notice(text)` the banner, `onFinish({won})` a run ridden to the end. */
+export function createGhostRace({race:{config,valley,line,height,clear,course},fetchData,assets,characterConfig,freeride,scene,navigation,folk,sound,notice,busy=()=>false,onFinish=null,log=console}){
   const note=(event,data={},level='info')=>log[level]?.(JSON.stringify({ts:new Date().toISOString(),level,component:'ghost_race',event,session_id:'web',pid:0,...data}));
   const on=(s,o=0)=>{const p=line.at(s,o);return {...p,z:height(p.x,p.y)};},pad=on(config.start_m,-.8),end=on(config.finish_m),near=(p,x,y,r)=>!!p&&Math.hypot(p.x-x,p.y-y)<r;
   let best=null;
@@ -155,7 +155,7 @@ export function createGhostRace({race:{config,valley,line,height,clear,course},f
     ghost_finish:e=>{if(e.first)react('lost');},
     abandoned:()=>notice('The ghost rides on without you'),
     finish:e=>{
-      sound.toy('bell',end);const beaten=!best||e.time<best.time;
+      onFinish?.({won:e.won});sound.toy('bell',end);const beaten=!best||e.time<best.time;
       notice(e.won?`You beat your ghost · ${clock(e.time)}`:`The ghost won. It was only a replay. · ${clock(e.time)}`);react(e.won?'won':'lost');
       if(beaten){best={time:e.time,run:race.record};try{localStorage.setItem(SAVE_KEY,JSON.stringify(best));note('run_saved',{time_s:+e.time.toFixed(2)});}catch(err){note('run_save_failed',{message:err.message},'error');}}
     },

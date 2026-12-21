@@ -330,6 +330,7 @@ function score(world,cat,id){
   if(p)s-=dist(p,[cat.body.state.x,cat.body.state.y])/2500*.2;
   // What the story wishes of it (influence.js), weighed with the rest. A visit is wherever the friend it would pick is.
   if(world.influences?.[cat.id])s+=lean(world,cat,a.place==='player'?null:p??(a.place==='friend'?leanedFriend(world,cat):null),id==='fly');
+  if(world.influences?.[cat.id]?.not?.includes(id))s-=3;
   // A pilot with water between it and home flies back rather than stand at the shore.
   if(id==='fly'&&crossingFor(world,cat))s+=world.config.flight.crossing.want;
   if(cat.last===id)s-=.25;

@@ -22,6 +22,7 @@ import {placeWagon,towWagon,canRide} from '../play/wagon.js';
 import {pushClear,wagonDiscs} from '../play/contact.js';
 import {useToy,throwFor} from '../play/toys.js';
 import {createStory,reduceStory,storyFacts,isWinter} from './state.js';
+import {createFestival} from './festival.js';
 import {writeSave} from './save.js';
 import {createDirector,stepDirector} from './director.js';
 
@@ -37,8 +38,8 @@ const MEET={near_m:8,far_m:25,away_m:30,hold_s:30,give_up_s:40};
 
 /** `wagon`: wagon.json, for Ronin's wagon (hollis lends it with the parcels; docs/superpowers/specs/2026-12-16-wagon-design.md);
  * without it the parcels ride on his back, as before. `reactions`: reactions.json, for the toys (A7). `masts`: [[x, y]] of the blimp masts. `sky()`: facts only the client's sky knows (morning, snowing).
- * `saved`: readSave's `save`, or null. `onEvent`: every item and story event, stamped with play time. */
-export function createCourier({world,rules,bibles,intro,table,reactions=null,wagon:wagonRules=null,masts=[],sky=()=>[],saved=null,onEvent=null}){
+ * `festival`: festival.json, for the evening (festival.js); without it there is none. `saved`: readSave's `save`, or null. `onEvent`: every item and story event, stamped with play time. */
+export function createCourier({world,rules,bibles,intro,table,reactions=null,wagon:wagonRules=null,festival:festivalRules=null,masts=[],sky=()=>[],saved=null,onEvent=null}){
   const bible=new Map(bibles.map(b=>[b.id,b])),lastTalk={},giver=intro.giver.cat;
   let time=saved?.time_s??0,story=saved?.story??createStory(intro),items=createItems(),talk=null,notice=0,director=createDirector(),ended=null;
   const came={},answered={};let toyReady=0,toyLast='';
@@ -50,7 +51,7 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
   let stood=saved?.player??null;  // where he last stood on dry ground, for the save
   // A7: the toys, and who gives each once his parcel has arrived.
   const toys=Object.entries(table.items).filter(([,r])=>r.kind==='toy').map(([id,r])=>({id,...r}));
-  const cast=world.cats.filter(c=>bible.has(c.id));
+  const cast=world.cats.filter(c=>bible.has(c.id)),evening=festivalRules&&createFestival({world,rules:festivalRules});
   const ears=createWitness({world,rules,bibles,facts:id=>[...storyFacts(story,id,time),...sky()]});
   wish();
   if(saved){loadMinds(world,saved.cats);restore(saved.items);}
@@ -74,7 +75,7 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
   }
   function happened(events){for(const e of events){const stamped={...e,t:time},was=story;story=reduceStory(story,stamped,intro);if(story!==was)wish();onEvent?.(stamped);}}
   /** Where the story would like its cats now, put to their own minds (influence.js). */
-  function wish(){const now=storyInfluences(story,intro);for(const c of cast)setInfluence(world,c.id,now[c.id]??null);}
+  function wish(){const now={...storyInfluences(story,intro),...evening?.wishes()};for(const c of world.cats)setInfluence(world,c.id,now[c.id]??null);}
   function apply(result){items=result.state;happened(result.events);return result.events.length>0;}
 
   const context=(cat,more=[])=>{
@@ -100,9 +101,12 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
     if(cat.id===giver&&has('not_agreed')&&m.first.asked===undefined)return [...hello,{intent:'give',peak:true,done:()=>record(m,{t:world.time,kind:'asked',subject:'player',weight:.5})}];
     // Interrupted before the news: it comes first next time.
     if(cat.id===intro.festival.news_from&&has('parcel_delivered')&&has('news_untold'))return [...hello,...news];
+    // At the festival's evening: what he did, and the evening itself, before anything they would say elsewhere.
+    const here_now=!!evening?.has(story,cat),said={intent:'at_festival',fresh:true};
+    if(here_now&&lineFor(cat,said))return [said];
     if(hello.length&&lineFor(cat,hello[0]))return hello;
     const topics=[...(cat.id===giver&&(has('parcel_dropped')||has('parcel_wet'))?['parcel_tumbled']:[]),...(cat.id===giver&&has('very_late')?['parcel_late']:[]),
-      ...(has('news_told')?['festival']:[]),...(has('winter')?['winter']:[])];
+      ...(has('news_told')&&!here_now?['festival']:[]),...(has('winter')?['winter']:[])];
     const topic=topics.map(intent=>({intent,fresh:true})).find(t=>lineFor(cat,t));
     return [topic??{intent:'farewell'}];
   }
@@ -189,13 +193,15 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
   }
   let led=null;
 
+  /** At the festival everyone is always chatting with someone: such a guest turns to him when he walks up. */
+  const mingling=c=>!!evening?.has(story,c)&&c.controller==='auto'&&c.step?.clip==='chat';
   function find(mode,body){
     if(talk||!body)return null;
     const ready=story.agreed_t!==null||cast.find(c=>c.id===giver)?.mind.memory.first.asked!==undefined;
     const out=id=>Object.entries(story.parcels).filter(([,p])=>id===p.from&&p.at==='giver'&&ready).map(([item])=>item);
     const mine=id=>Object.entries(story.parcels).filter(([,p])=>id===p.to).map(([item])=>item);
     const found=offer({x:body.x,y:body.y,z:body.z,heading:body.heading??0,carrying:inHand(mode),busy:bodyBusy(mode,body)},
-      cast.map(c=>catCandidate(c,{gives:out(c.id),accepts:mine(c.id),waiting:!!came[c.id]?.coming})),onGround(items));
+      cast.map(c=>catCandidate(c,{gives:out(c.id),accepts:mine(c.id),waiting:!!came[c.id]?.coming||mingling(c)})),onGround(items));
     if(found)offered={o:found,t:time};
     const owed=()=>cast.some(c=>Math.hypot(c.body.state.x-body.x,c.body.state.y-body.y)<PRESS.owed_m&&mine(c.id).some(i=>inHand(mode).includes(i)));
     // Nothing else to do here, the wagon at hand and the ground falling away ahead: E rides it.
@@ -241,7 +247,7 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
       let o=find(mode,body);
       // It stepped out of reach as the key went down: he still meant it.
       if(!o&&body&&!bodyBusy(mode,body)&&offered&&time-offered.t<=PRESS.late_s&&offered.o.kind==='cat'){
-        const c=world.cats.find(c=>c.id===offered.o.id),s=c.body.state;if(!catCandidate(c).busy&&Math.hypot(s.x-body.x,s.y-body.y)<PRESS.late_m)o=offered.o;
+        const c=world.cats.find(c=>c.id===offered.o.id),s=c.body.state;if(!catCandidate(c,{waiting:mingling(c)}).busy&&Math.hypot(s.x-body.x,s.y-body.y)<PRESS.late_m)o=offered.o;
       }
       if(!o)return false;
       offered=null;
@@ -269,6 +275,8 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
       claim(world,'scene',!!talk||hold==='scene');claim(world,'lead',!!director.lead||!!director.guide||hold==='lead');
       if(!body)return;
       if(mode==='walk'&&!bodyBusy(mode,body)&&Number.isFinite(world.height(body.x,body.y)))stood={x:body.x,y:body.y,heading:body.heading??0};
+      const e=evening?.step(story,dt,body,wish);
+      if(e?.began){happened([{event:'festival_began'}]);if(e.caller)ears.tell(e.caller.cat,e.caller.text);}
       meet(mode,body);
       // The wagon follows him on foot, rides under him, and waits where he left it when he is off his feet.
       if(hasWagon()&&body){
@@ -297,6 +305,8 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
     leave(){if(talk)hush();},
     /** What came of the last scene, {cat, kind, title, quote}, once; else null. */
     takeScene(){const e=ended;ended=null;return e;},
+    /** He did something elsewhere that the story keeps: {event: 'ghost_run', won} or {event: 'course_flown'} (state.js). */
+    did(event){const was=story;happened([event]);return story!==was;},
     /** The player did something the cats may notice (witness.js). */
     witness:e=>ears.witness(e),
     save:()=>writeSave({time_s:time,story,items,cats:saveMinds(world),player:stood},intro),

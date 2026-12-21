@@ -183,6 +183,13 @@ export function createTumbleBody(model,{radius=.45}={}){
             const floor=height(ground,p.pos.x,p.pos.z)+p.r;
             if(p.pos.y<floor){p.pos.y=floor;if(!pass){p.prev.y=floor;p.prev.x+=(p.pos.x-p.prev.x)*FRICTION;p.prev.z+=(p.pos.z-p.prev.z)*FRICTION;}}
           }
+          // The bones are only aimed at the particle, at their own length: one left nearer its joint than that would be drawn
+          // past it, back in the ground. On the ground, it is moved along it to the bone's length from the joint instead.
+          const len=p.tgt.distanceTo(parentTgt),floor=height(ground,p.pos.x,p.pos.z)+p.r,drop=parent.y-floor;
+          if(p.pos.y<=floor+1e-6&&len>Math.abs(drop)){
+            a.set(p.pos.x-parent.x,0,p.pos.z-parent.z);const flat=a.length(),want=Math.sqrt(len*len-drop*drop);
+            if(flat>1e-6&&Math.abs(Math.hypot(flat,drop)-len)>1e-4){p.pos.x=parent.x+a.x*want/flat;p.pos.z=parent.z+a.z*want/flat;p.pos.y=height(ground,p.pos.x,p.pos.z)+p.r;}
+          }
           parent=p.pos;parentTgt=p.tgt;
         }
       }

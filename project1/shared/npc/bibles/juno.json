@@ -80,6 +80,12 @@
   {"intent": "festival", "text": "I'm flying a lit kite over the fire. Don't tell Ume. She'll make it a whole thing."},
   {"intent": "winter", "text": "Cold air's dense. Better lift. Worse fingers."},
   {"intent": "winter", "text": "The blimps ice up overnight. Every morning I'm up there with a scraper before the lights come on.", "when": "grounded, winter morning", "facts": ["grounded", "morning"], "tone": "clipped"},
-  {"intent": "winter", "text": "You skated? Same as flying, really. Edges instead of brakes.", "when": "the player has skated on the lake", "facts": ["skated"]}
+  {"intent": "winter", "text": "You skated? Same as flying, really. Edges instead of brakes.", "when": "the player has skated on the lake", "facts": ["skated"]},
+  {"intent": "at_festival", "text": "Every one of those bulbs is running off blimp three. Don't look at it. It drifts when people look.", "draft": true},
+  {"intent": "at_festival", "text": "Nothing's broken. I keep checking. Nothing's broken. ...It's nice, isn't it.", "draft": true},
+  {"intent": "at_festival", "text": "You flew a whole line, start to finish. That's a run worth keeping. I kept it. It's in the log.", "when": "the player flew a guided course", "facts": ["flew_course"], "tone": "warm", "draft": true},
+  {"intent": "at_festival", "text": "The dent in that box fits my bench exactly. I've stopped logging it as damage.", "when": "her parcel was dropped on the way", "facts": ["parcel_dropped", "parcel_delivered"], "draft": true},
+  {"intent": "at_festival", "text": "A replay that steers. Somebody wired that. It wasn't me.", "when": "the player finished the Ghost Run", "facts": ["ran_ghost"], "draft": true},
+  {"intent": "at_festival", "text": "You beat your own recording, I hear. Good. Log it, and go again.", "when": "the player beat the ghost", "facts": ["ran_ghost", "beat_ghost"], "draft": true}
  ]
 }

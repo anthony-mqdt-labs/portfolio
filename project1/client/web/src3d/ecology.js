@@ -35,6 +35,8 @@ export function buildEcology(habitats,meadowData,assets,ground,cover,renderer,sa
   const plantRecords=habitats.plantings.map(p=>({...p,scale:Array.isArray(p.scale)?p.scale:[p.scale,p.scale,p.scale]}));
   const bankForest=buildStylizedForest({instances:plantRecords},assets,renderer,{filter:r=>!isRock(r),name:'bank_plantings',tileM:128,enterM:85,leaveM:110});group.add(bankForest.group);
   const rocks=buildRockLod(plantRecords.filter(isRock),assets);group.add(rocks.group);
+  // Nothing in these two ever moves (their plants and stones are instances): placed once, not every frame.
+  for(const g of [bankForest.group,rocks.group])g.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false;});
   const meadowMeshes=meadowData.species.map(species=>{const mesh=make(species.asset,Math.ceil(species.per_hectare*3.24));return {species:{...species,ids:new Int32Array(mesh.instanceMatrix.count),flee:new Float32Array(mesh.instanceMatrix.count*4)},mesh};});
   // Encounters with the player: one bee and one butterfly at a time borrow the ordinary flight (see insect-visits.js).
   const visits={bee:createVisit('bee'),butterfly:createVisit('butterfly')};let player=null,lastVisitTime=0;

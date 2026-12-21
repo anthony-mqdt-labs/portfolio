@@ -86,7 +86,8 @@ export function stepBranch(state,input,dt,config,world){
   if(edge){const target=leap(s,input,c,world,config.radius_m);if(target)return target;
     const n=Math.hypot(input.x??0,input.y??0),dx=n>1e-5?(input.x??0)/n:Math.cos(s.heading),dy=n>1e-5?(input.y??0)/n:Math.sin(s.heading);
     return {...s,mode:'ground',grounded:false,jumpPhase:'airborne',jumpStyle:'leap',jumpTier:1,jumpCount:(s.jumpCount??0)+1,jumpTime:0,jumpProgress:0,jumpVz:c.leap_up_mps,vz:c.leap_up_mps,vx:dx*c.leap_mps,vy:dy*c.leap_mps,climbCooldown:.25};}
-  const at=branchPoint(s.branch,s.branchDistance),along=(input.x??0)*at.tangent[0]+(input.y??0)*at.tangent[1],speed=(input.run?c.run_mps*Math.max(.5,s.branch.stiffness):c.walk_mps)*clamp(along,-1,1);
+  const at=branchPoint(s.branch,s.branchDistance),along=(input.x??0)*at.tangent[0]+(input.y??0)*at.tangent[1],amount=Math.max(input.run_amount??0,input.run?1:0),
+    speed=(c.walk_mps+(c.run_mps*Math.max(.5,s.branch.stiffness)-c.walk_mps)*amount)*clamp(along,-1,1);  // ordinary running is run_amount; `run` is Shift
   const d=clamp(s.branchDistance+speed*Math.min(.05,dt),s.branchLimits.start,s.branchLimits.end),next=onBranch(s,s.branch,d,c);
   const obstruction=world.hitTest([s.x,s.y,s.z+.8],[next.x,next.y,next.z+.8],config.radius_m);
   // Keep the shared landing phase while balancing or running out on the limb.

@@ -32,7 +32,7 @@ const onward={
 };
 
 /** env: {ground(x,y), clear(x,y,z,radius)} in core metres, so rings and orb keep out of the hill and the trees. */
-export function createBoltzmanGuide({scene,organoid,soundscape,env={},points=null,scale=3}){
+export function createBoltzmanGuide({scene,organoid,soundscape,env={},points=null,onFinish=null,scale=3}){
  const fx=createBoltzmanFx(scene),pose={position:[0,0,0],scale:0,notice:0,pulse:0,front:-1},finished=loadFinished();
  let course=null,progress=null,clock=0,gesture=null,flourish=null,burst=0,arrive=0,last=null,main=null,ghosts=[],folded=0,tint=[...KIND_TINT.trail];
 
@@ -88,7 +88,7 @@ export function createBoltzmanGuide({scene,organoid,soundscape,env={},points=nul
     soundscape.cue('orb_reach',row-1);if(e.kind==='chill')soundscape.cue('orb_view');burst=1;dropRings({flown:true});}
    else if(e?.missed!==undefined||e?.skipped!==undefined){if(e.missed!==undefined)points?.breakRun();dropRings();}
    else if(e==='strayed'){soundscape.cue('orb_call');dropRings();progress.ring=null;}
-   else if(e==='ended'){const full=!finished.has(course.id);finished.add(course.id);saveFinished(finished);dropRings();
+   else if(e==='ended'){const full=!finished.has(course.id);finished.add(course.id);saveFinished(finished);onFinish?.(course.id);dropRings();
     const g=progress.guide;flourish={t:0,at:[g.x,g.y,g.z],full};points?.finish(KIND_TINT.chill);soundscape.cue(full?'orb_end':'orb_reach',5);burst=full?2:1;}
   }
   const r=progress.ring;
@@ -125,7 +125,7 @@ export function createBoltzmanGuide({scene,organoid,soundscape,env={},points=nul
   return {x:at.x,y:at.y,z,heading:at.heading,carried:at.carried};
  }
 
- return {start,update,failed,respawn,fx,get course(){return course;},
+ return {start,update,failed,respawn,fx,get course(){return course;},get finished(){return finished.size;},
   get state(){return course&&progress?{id:course.id,pilotS:Math.round(progress.pilotS),guideS:Math.round(progress.guideS),next:progress.next,reached:[...progress.reached],missed:[...progress.missed],
    checkpoint:progress.checkpoint,fails:progress.fails,ease:+progress.ease.toFixed(2),waiting:!!progress.waiting,
    ring:progress.ring&&{index:progress.ring.index,kind:progress.ring.kind,ask:progress.ring.ask,at:[progress.ring.x,progress.ring.y,progress.ring.z].map(Math.round),radius:Math.round(progress.ring.radius),locked:progress.ring.locked},

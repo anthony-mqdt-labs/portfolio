@@ -124,11 +124,11 @@ export function stepWalk(state,input,dt,config,height,hitTest){
   // A fresh press keeps for buffer_s, so one made just before touchdown still
   // jumps; so does one during the landing crouch. Holding never presses again.
   if(edge)s.jumpBuffer=j.buffer_s;
-  // Standing on a rock or a deck, all he needs to jump is room for his body: at a boulder's rim the rock rising beside him would
+  // Standing on a rock or a deck, or with one against his shins (as walking has it), all he needs to jump is room for his body: at a boulder's rim the rock rising beside him would
   // fail the knee and the slope (he is standing, so it holds him), and with no room to run off it he would be stuck up there.
   // A jump keeps the velocity the feet actually have; older contracts snap to
   // input, so for them that is still the held direction.
-  if((edge||s.jumpBuffer>0)&&(s.jumpPhase==='grounded'||s.jumpPhase==='landing')&&safeWalkGround(s.x,s.y,config,height,hitTest,{dropOffs:true,...deckAt(s.x,s.y)!==null&&{standing:true,low:.9}})!==null){
+  if((edge||s.jumpBuffer>0)&&(s.jumpPhase==='grounded'||s.jumpPhase==='landing')&&safeWalkGround(s.x,s.y,config,height,hitTest,{dropOffs:true,...near(s.x,s.y)&&{standing:true,low:.9}})!==null){
     // Jumping again within chain_s of touchdown climbs the chain, like Mario's
     // double and triple jump; its last link needs chain_speed_mps of ground speed.
     const last=1+j.chain_mps.length,tier=s.chainLeft>0&&(s.jumpTier??1)<last?(s.jumpTier??1)+1:1;
@@ -175,6 +175,12 @@ export function stepWalk(state,input,dt,config,height,hitTest){
     const z=s.grounded?height(x,y):s.z,out=hitTest?.pushOut?.(body([x,y]).map(h=>[x,y,z+h]),config.radius_m,{horizontal:true});
     return out?.offset?{x:x+out.offset[0],y:y+out.offset[1],normals:out.normals}:out??null;
   };
+  // Pushed out past an edge, he falls from where he was.
+  const pushedTo=({x,y})=>{
+    s.x=x;s.y=y;if(!s.grounded)return;
+    const z=height(x,y);
+    if(z<s.z-config.max_step_m){s.grounded=false;s.jumpPhase='airborne';s.jumpTime=0;s.vz=0;s.jumpVz=j.hop_mps;s.sliding=false;}else s.z=z;
+  };
   // Foliage (optional `foliage` contract): it slows the stride to `slow` of its
   // target, drags any motion at drag_per_s, and each crown he enters knocks him
   // sideways by knock times his speed, the same way for the same path.
@@ -184,7 +190,9 @@ export function stepWalk(state,input,dt,config,height,hitTest){
     // A fall or a hop can end a hair inside a trunk or mesh, and every move would
     // then start blocked: step out of it first.
     const inside=flush(s.x,s.y);wedged=!!inside?.stuck;
-    if(inside?.normals){s.x=inside.x;s.y=inside.y;if(s.grounded)s.z=height(s.x,s.y);}
+    if(inside?.normals){
+      pushedTo(inside);
+    }
     if(s.sliding){
       // Friction removes momentum; downhill gravity adds only the slope component.
       const e=.2,hx=(height(s.x+e,s.y)-height(s.x-e,s.y))/(2*e),hy=(height(s.x,s.y+e)-height(s.x,s.y-e))/(2*e);
@@ -215,7 +223,7 @@ export function stepWalk(state,input,dt,config,height,hitTest){
     if(blocked(s.x+s.vx*step,s.y+s.vy*step)){
       const out=flush(s.x+s.vx*step,s.y+s.vy*step);
       if(out?.normals&&!blocked(out.x,out.y)){
-        s.x=out.x;s.y=out.y;if(s.grounded)s.z=height(s.x,s.y);moved=true;
+        pushedTo(out);moved=true;
         for(const [nx,ny] of out.normals){const into=s.vx*nx+s.vy*ny;if(into<0){s.vx-=into*nx;s.vy-=into*ny;}}
       }else if(out){s.vx=s.vy=0;}
       else{

@@ -8,10 +8,14 @@ const neutralMap=new DataTexture(new Uint8Array([0,128,128,128]),1,1,RGBAFormat)
 export const mountainUniforms={uMountainMap:{value:neutralMap},uMountainGrid:{value:new Vector4(0,0,0,0)}};
 export const mountainMapStats={ms:0,size:0};
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
-/** Value noise on a wrapped lattice: deterministic and cheap per sample. */
-function latticeNoise(x,y,seed){
- const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy),at=(a,b)=>random(a+seed,b-seed*.7);
- const top=at(ix,iy)*(1-u)+at(ix+1,iy)*u,bottom=at(ix,iy+1)*(1-u)+at(ix+1,iy+1)*u;return top*(1-v)+bottom*v;
+/** Value noise on a lattice, for x and y from 0 to `span`: deterministic, and each lattice point's value is made once for the million samples
+ * that share it. */
+function latticeNoise(span,seed){
+ const n=Math.floor(span)+2,points=new Float64Array(n*n);for(let b=0;b<n;b++)for(let a=0;a<n;a++)points[b*n+a]=random(a+seed,b-seed*.7);
+ const at=(a,b)=>points[b*n+a];
+ return (x,y)=>{
+ const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
+ const top=at(ix,iy)*(1-u)+at(ix+1,iy)*u,bottom=at(ix,iy+1)*(1-u)+at(ix+1,iy+1)*u;return top*(1-v)+bottom*v;};
 }
 export const MOUNTAIN_SLOPE_RANGE=1.5;
 let creases;
@@ -64,10 +68,13 @@ export const graniteTextures=()=>({uGraniteMinerals:{value:graniteMinerals()},uG
  * never see it, and mips filter it across every distance and terrain LOD.
  */
 export function bakeMountainMap({values,resolution:n,quad}){
- const count=n*n,height=new Float64Array(count),base=values,slopeOf=(i,r,c)=>Math.hypot(base[r*n+Math.min(n-1,c+1)]-base[r*n+Math.max(0,c-1)],base[Math.min(n-1,r+1)*n+c]-base[Math.max(0,r-1)*n+c])/(2*quad);
+ const count=n*n,height=new Float64Array(count),base=values,slopeAt=(r,c)=>Math.hypot(base[r*n+Math.min(n-1,c+1)]-base[r*n+Math.max(0,c-1)],base[Math.min(n-1,r+1)*n+c]-base[Math.max(0,r-1)*n+c])/(2*quad);
+ // Each cell's slope, read three times below.
+ const slope=new Float64Array(count);for(let r=0,i=0;r<n;r++)for(let c=0;c<n;c++,i++)slope[i]=slopeAt(r,c);
+ const span=(n-1)*quad,broad=latticeNoise(span/140,3),middle=latticeNoise(span/60,11),fineNoise=latticeNoise(span/26,23);
  for(let r=0,i=0;r<n;r++)for(let c=0;c<n;c++,i++){
-  const x=c*quad,y=r*quad,steep=smooth(.12,.5,slopeOf(i,r,c));
-  height[i]=base[i]+steep*((latticeNoise(x/140,y/140,3)-.5)*9+(latticeNoise(x/60,y/60,11)-.5)*5+(latticeNoise(x/26,y/26,23)-.5)*2.5);
+  const x=c*quad,y=r*quad,steep=smooth(.12,.5,slope[i]);
+  height[i]=base[i]+steep*((broad(x/140,y/140)-.5)*9+(middle(x/60,y/60)-.5)*5+(fineNoise(x/26,y/26)-.5)*2.5);
  }
  // Counting sort by height: O(n) where a comparator over a million cells stalls loading.
  let low=Infinity,high=-Infinity;for(let i=0;i<count;i++){low=Math.min(low,height[i]);high=Math.max(high,height[i]);}
@@ -90,7 +97,7 @@ export function bakeMountainMap({values,resolution:n,quad}){
  }
  const carved=new Float64Array(count),gully=new Float32Array(count);
  for(let r=0,i=0;r<n;r++)for(let c=0;c<n;c++,i++){
-  const steep=smooth(.16,.55,slopeOf(i,r,c));
+  const steep=smooth(.16,.55,slope[i]);
   gully[i]=smooth(.9,3.1,Math.log10(flow[i]))*steep;
   // The routing noise steers water only; the surface takes just what the water cuts.
   carved[i]=base[i]-Math.min(24,.9*Math.pow(flow[i],.4))*steep;
@@ -103,15 +110,15 @@ export function bakeMountainMap({values,resolution:n,quad}){
   return (area[b*w+e]-area[a*w+e]-area[b*w+d]+area[a*w+d])/((b-a)*(e-d));
  };
  const near=Math.max(1,Math.round(24/quad)),mid=Math.max(2,Math.round(96/quad)),far=Math.max(3,Math.round(320/quad));
+  // Only what erosion adds to the source heights: the mesh already owns its own slope.
+ const addedAt=(rr,cc)=>{const j=Math.max(0,Math.min(n-1,rr))*n+Math.max(0,Math.min(n-1,cc));return carved[j]-base[j];};
+ // Plus the rock's own breaks, as far as a coarse terrain tile's normals would smooth them away:
+ // the 8 m slope less the slope over ~130 m, so structure holds its shading at every distance.
+ const fine=(rr,cc)=>base[Math.max(0,Math.min(n-1,rr))*n+Math.max(0,Math.min(n-1,cc))],wide=8;
  const data=new Uint8Array(count*4),clamp01=x=>x<0?0:x>1?1:x,encode=x=>Math.round(clamp01(x)*255);
  for(let r=0,i=0;r<n;r++)for(let c=0;c<n;c++,i++){
   const h=carved[i],exposure=.5+(h-mean(r,c,near))/9*.14+(h-mean(r,c,mid))/30*.3+(h-mean(r,c,far))/120*.3;
-  // Only what erosion adds to the source heights: the mesh already owns its own slope.
-  const addedAt=(rr,cc)=>{const j=Math.max(0,Math.min(n-1,rr))*n+Math.max(0,Math.min(n-1,cc));return carved[j]-base[j];};
-  // Plus the rock's own breaks, as far as a coarse terrain tile's normals would smooth them away:
-  // the 8 m slope less the slope over ~130 m, so structure holds its shading at every distance.
-  const fine=(rr,cc)=>base[Math.max(0,Math.min(n-1,rr))*n+Math.max(0,Math.min(n-1,cc))];
-  const wide=8,relief=.7*smooth(.35,.8,slopeOf(i,r,c));
+  const relief=.7*smooth(.35,.8,slope[i]);
   const dx=(addedAt(r,c+1)-addedAt(r,c-1))/(2*quad)+relief*((fine(r,c+1)-fine(r,c-1))/(2*quad)-(mean(r,c+wide,wide)-mean(r,c-wide,wide))/(2*wide*quad)),dy=(addedAt(r+1,c)-addedAt(r-1,c))/(2*quad)+relief*((fine(r+1,c)-fine(r-1,c))/(2*quad)-(mean(r+wide,c,wide)-mean(r-wide,c,wide))/(2*wide*quad));
   data[i*4]=encode(gully[i]);data[i*4+1]=encode(exposure);data[i*4+2]=encode(dx/MOUNTAIN_SLOPE_RANGE*.5+.5);data[i*4+3]=encode(dy/MOUNTAIN_SLOPE_RANGE*.5+.5);
  }

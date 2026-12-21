@@ -9,7 +9,18 @@ import {createPens,joinSet,WOOD,DARK,RED,BLUE,GOLD,CREAM,GREEN} from './festival
 const BEND=5,BALE_M=1.5,STRAW='#d9b95c',TWINE='#a8552d';
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 /** Is there room for something of radius r at (x, y) among the trunks? */
-export const clearOf=trunks=>(x,y,r)=>!trunks.some(t=>Math.hypot(t.x-x,t.y-y)<r+(t.profile?.[0]?.[1]??t.radius??1));
+// The trunks go in a grid of CELL metres, searched as far as the widest of them reaches: the same answer as trying every one.
+const CELL=16;
+export const clearOf=trunks=>{
+  const size=t=>t.profile?.[0]?.[1]??t.radius??1,widest=Math.max(0,...trunks.map(size)),cells=new Map(),key=(i,j)=>(i+32768)*65536+j+32768;
+  for(const t of trunks){const k=key(Math.floor(t.x/CELL),Math.floor(t.y/CELL));if(!cells.has(k))cells.set(k,[]);cells.get(k).push(t);}
+  return (x,y,r)=>{
+    const reach=r+widest;
+    for(let i=Math.floor((x-reach)/CELL);i<=Math.floor((x+reach)/CELL);i++)for(let j=Math.floor((y-reach)/CELL);j<=Math.floor((y+reach)/CELL);j++)
+      for(const t of cells.get(key(i,j))??[]){const d=r+size(t);if(Math.abs(t.x-x)<d&&Math.abs(t.y-y)<d&&Math.hypot(t.x-x,t.y-y)<d)return false;}
+    return true;
+  };
+};
 
 /** The plan, engine-neutral: {rails: [{kind, id, points}], bales: [[x, y, heading]], flags}. */
 export function planCourse(line,config,height,clear=()=>true,half=1.7){

@@ -31,10 +31,12 @@ function closestOnTriangle(p,a,b,c){
 
 /** The nearest surface point of a mesh within `radius` of `point`: world distance and outward normal. */
 function meshNearest(shape,point,radius){
-  const {asset,inverse,matrix,scale}=shape.mesh,p=apply(inverse,point),r=radius/scale,cell=asset.cell_m,seen=new Set(),tri=asset.triangles;
+  const {asset,inverse,matrix,scale}=shape.mesh,p=apply(inverse,point),r=radius/scale,cell=asset.cell_m,tri=asset.triangles,[px,py,pz]=p;
   let best=Infinity,q=null,face=null;
   const test=t=>{
-    if(seen.has(t))return;seen.add(t);
+    // Its box farther off than the best so far (or than the search reaches): not read further. Dense models hold thousands of faces a cell.
+    const o=t*9,far=best<r?best:r,x0=tri[o],y0=tri[o+1],z0=tri[o+2],x1=tri[o+3],y1=tri[o+4],z1=tri[o+5],x2=tri[o+6],y2=tri[o+7],z2=tri[o+8],e=far+1e-9;
+    if(x0>px+e&&x1>px+e&&x2>px+e||x0<px-e&&x1<px-e&&x2<px-e||y0>py+e&&y1>py+e&&y2>py+e||y0<py-e&&y1<py-e&&y2<py-e||z0>pz+e&&z1>pz+e&&z2>pz+e||z0<pz-e&&z1<pz-e&&z2<pz-e)return;
     const v=[0,1,2].map(k=>[tri[t*9+k*3],tri[t*9+k*3+1],tri[t*9+k*3+2]]),near=closestOnTriangle(p,...v),d=Math.hypot(...sub(p,near));
     if(d<best){best=d;q=near;face=v;}
   };
@@ -120,12 +122,19 @@ export function createCollisionIndex(shapes,cellM=64){
     const key=`${x},${y}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(shape);
   }};
   shapes.forEach(insert);
-  const gather=(from,to,radius)=>{
+  // Candidates, switched-off ones included: every reader below skips those. Most queries touch one cell and read its list as it is.
+  const none=[],gather=(from,to,radius)=>{
+    const x0=Math.floor((Math.min(from[0],to[0])-radius)/cellM),x1=Math.floor((Math.max(from[0],to[0])+radius)/cellM),y0=Math.floor((Math.min(from[1],to[1])-radius)/cellM),y1=Math.floor((Math.max(from[1],to[1])+radius)/cellM);
+    if(x0===x1&&y0===y1)return cells.get(`${x0},${y0}`)??none;
     const candidates=new Set();
-    for(let y=Math.floor((Math.min(from[1],to[1])-radius)/cellM);y<=Math.floor((Math.max(from[1],to[1])+radius)/cellM);y++)for(let x=Math.floor((Math.min(from[0],to[0])-radius)/cellM);x<=Math.floor((Math.max(from[0],to[0])+radius)/cellM);x++)for(const b of cells.get(`${x},${y}`)??[])if(!b.off)candidates.add(b);
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)for(const b of cells.get(`${x},${y}`)??none)candidates.add(b);
     return candidates;
   };
-  const reaches=(shape,from,to,radius)=>[0,1,2].every(a=>Math.max(from[a],to[a])+radius>=shape.min[a]&&Math.min(from[a],to[a])-radius<=shape.max[a]);
+  const reaches=({min,max,off},from,to,radius)=>{
+    if(off)return false;
+    for(let a=0;a<3;a++)if(Math.max(from[a],to[a])+radius<min[a]||Math.min(from[a],to[a])-radius>max[a])return false;
+    return true;
+  };
   /** The first solid a sphere moving from `from` to `to` touches; crowns never count.
    * Typed shapes are sampled in steps no longer than half the radius.
    */
@@ -134,7 +143,7 @@ export function createCollisionIndex(shapes,cellM=64){
     const d=sub(to,from),n=Math.max(1,Math.ceil(Math.hypot(...d)/(radius/2)));
     let best=null,first=Infinity;
     for(const shape of gather(from,to,radius)){
-      if(shape.soft||keep&&!keep(shape)||!reaches(shape,from,to,radius))continue;
+      if(shape.soft||!reaches(shape,from,to,radius)||keep&&!keep(shape))continue;
       let t=null;
       if(!shape.type)t=sweptBox(shape,from,to,radius);
       else for(let i=0;i<=n&&i/n<first;i++)if(penetration(shape,along(from,d,i/n),radius)){t=i/n;break;}
@@ -153,7 +162,7 @@ export function createCollisionIndex(shapes,cellM=64){
   hit.floor=(x,y,top,bottom=-Infinity)=>{
     let best=null;
     for(const shape of gather([x,y,0],[x,y,0],0)){
-      if(!shape.walkable||x<shape.min[0]||x>shape.max[0]||y<shape.min[1]||y>shape.max[1]||top<shape.min[2]||bottom>shape.max[2])continue;
+      if(!shape.walkable||shape.off||x<shape.min[0]||x>shape.max[0]||y<shape.min[1]||y>shape.max[1]||top<shape.min[2]||bottom>shape.max[2])continue;
       const z=meshFloor(shape,x,y,top,best??bottom);
       if(z!==null&&(best===null||z>best))best=z;
     }
@@ -163,7 +172,7 @@ export function createCollisionIndex(shapes,cellM=64){
   hit.soft=(point,radius)=>{
     const out=[];
     for(const shape of gather(point,point,radius)){
-      if(!shape.soft||point[2]<shape.min[2]-radius||point[2]>shape.max[2]+radius)continue;
+      if(!shape.soft||shape.off||point[2]<shape.min[2]-radius||point[2]>shape.max[2]+radius)continue;
       const c=shape.crown,depth=trunkRadiusAt(c,point[2])+radius-Math.hypot(point[0]-c.x,point[1]-c.y);
       if(depth>0)out.push({shape,depth});
     }
@@ -193,7 +202,7 @@ export function createCollisionIndex(shapes,cellM=64){
   hit.contact=(point,radius)=>{
     let best=null;
     for(const shape of gather(point,point,radius)){
-      if(shape.soft)continue;
+      if(shape.soft||!reaches(shape,point,point,radius))continue;
       const p=penetration(shape,point,radius);
       if(p&&(!best||p.depth>best.depth))best={shape,...p};
     }

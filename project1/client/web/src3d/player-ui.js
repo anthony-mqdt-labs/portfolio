@@ -66,7 +66,7 @@ function legend(rows,{caption}={}){
     el('div',{className:'control-head'},el('span',{textContent:''}),el('span',{textContent:'Keyboard'}),el('span',{textContent:'Controller'})),...rows.map(controlRow));
 }
 
-export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,courses,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,flightStatsDock,savedGame}){
+export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,courses,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,flightStatsDock,savedGame}){
   // The map offers three places to fast-travel to, the speed-wing launch on Tumble Hill and
   // the guided courses (spots). The rest of the valley is
   // still drawn, and the dev menu still reaches every place.
@@ -225,6 +225,9 @@ export function createPlayerUI({places:allPlaces,arriveAt,startParakite,navigati
   function nearestTo(){const s=navigation.state;if(!s)return selected;return places.reduce((a,p)=>Math.hypot(p.arrive_xy_m[0]-s.x,p.arrive_xy_m[1]-s.y)<Math.hypot(a.arrive_xy_m[0]-s.x,a.arrive_xy_m[1]-s.y)?p:a);}
   function renderSide(){
     const actions=[];
+    // At the festival's evening the way out is here too (festival-arena.js): it ends the evening and leaves him outside the gate.
+    const exit=festivalExit?.();
+    if(exit)actions.push(el('button',{type:'button',className:'action',onclick:()=>{close();exit.go();}},exit.label),el('p',{className:'side-about',textContent:exit.about}));
     if(learnParakite&&navigation.mode==='walk')actions.push(el('button',{type:'button',className:'action',onclick:()=>{
       close();if(!learnParakite())notice('Look for Juno on open ground.');
     }},'Learn speedflying with Juno'));

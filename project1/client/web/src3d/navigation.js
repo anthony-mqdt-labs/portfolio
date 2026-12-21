@@ -67,11 +67,13 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   // A game of tag on foot (options.tagPartner: the cat playing, or null) has its own two-shot.
   let tagPartner=null,tagWeight=0,tagSide=1,tagQuiet=0,tagSwing=.32,tagHidden=0,tagLift=0,tagCheck=0;
   // The camera's sight blockers on foot away from the village: anything but trees.
-  let sightTest=hitTest;
   // A fallen log does not pull the eye in either: it rises to see over one (solids, below), and a branch stub beside him on
   // the trunk would put it inside his head.
-  const notLogs=hitTest?(a,b,r)=>hitTest(a,b,r,shape=>shape.type!=='trunk'&&!shape.trunk&&shape.kind!=='tree'&&shape.kind!=='log'):null;
-  const wallsOnly=hitTest?(a,b,r)=>hitTest(a,b,r,shape=>shape.type!=='trunk'&&!shape.trunk&&shape.kind!=='tree'):null;
+  // A solid marked `clear` (the festival's invisible wall, festival-arena.js) stops bodies but never the camera's sight.
+  const seen=hitTest?(a,b,r,keep=null)=>hitTest(a,b,r,shape=>!shape.clear&&(!keep||keep(shape))):null;
+  let sightTest=seen;
+  const notLogs=hitTest?(a,b,r)=>seen(a,b,r,shape=>shape.type!=='trunk'&&!shape.trunk&&shape.kind!=='tree'&&shape.kind!=='log'):null;
+  const wallsOnly=hitTest?(a,b,r)=>seen(a,b,r,shape=>shape.type!=='trunk'&&!shape.trunk&&shape.kind!=='tree'):null;
   // The tag two-shot's angles off the line to the cat, tried in order when the cat is hidden from the eye.
   // Wider swings would leave the cat outside the frame (about 45 degrees either side of centre).
   const TAG_SWINGS=[.32,-.32,.55,-.55];
@@ -322,7 +324,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   function update(dt){
     // While suspended (the map is open) the map owns the camera, kilometres up: the walking camera's sight tests would
     // cast rays from there through every trunk and dwelling, 300 ms a frame with a game of tag near (2026-12-14).
-    sightTest=suspended?null:hitTest;
+    sightTest=suspended?null:seen;
     if(suspended&&state?.guidedParakite)return;
     if(!(mode==='walk'&&state?.skates))options.skateRig?.wear(false);
     const pad=suspended?null:openingPad(readPad());

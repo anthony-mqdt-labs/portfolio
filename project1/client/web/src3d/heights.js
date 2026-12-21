@@ -82,10 +82,12 @@ export class HeightGrid {
     const y1 = Math.min(this.resolution - 1, y0 + 1);
     const tx = fx - x0;
     const ty = fy - y0;
-    const h00 = this.at(y0, x0);
-    const h10 = this.at(y0, x1);
-    const h01 = this.at(y1, x0);
-    const h11 = this.at(y1, x1);
+    // The indices are clamped into the grid above, so the samples are read directly, not through at()'s bounds check.
+    const v = this.values, n = this.resolution;
+    const h00 = v[y0 * n + x0];
+    const h10 = v[y0 * n + x1];
+    const h01 = v[y1 * n + x0];
+    const h11 = v[y1 * n + x1];
     // On the drawn triangles, not bilinear: every cell is split on its south-west to north-east
     // diagonal (terrain.js, terrain-lod.js). On a cliff the bilinear patch stood up to 20 m off the
     // visible faces, and the player walked inside the rock or over air.

@@ -78,6 +78,13 @@
   {"intent": "festival", "text": "I'll not skate. I'll stand by the fire and tell you where the river runs under your feet.", "when": "the player asks if he is going", "facts": ["asked_if_going"]},
   {"intent": "winter", "text": "Ice is thickest by the reeds. Thinnest where the river still pulls. It still pulls, you know."},
   {"intent": "winter", "text": "Ah. Snow on the water. The old river would never have let that settle.", "when": "a winter morning", "facts": ["morning"]},
-  {"intent": "winter", "text": "Cut a hole by the bend, if Tobu asks. He'll ask. He won't ask out loud.", "when": "after tobu's delivery, in winter", "facts": ["tobu_delivered"]}
+  {"intent": "winter", "text": "Cut a hole by the bend, if Tobu asks. He'll ask. He won't ask out loud.", "when": "after tobu's delivery, in winter", "facts": ["tobu_delivered"]},
+  {"intent": "at_festival", "text": "Ah. You made the crossing. Stand here, young one. The old river runs right under your feet.", "draft": true},
+  {"intent": "at_festival", "text": "Warm side's the lake side. Always is. Sit. The ice isn't going anywhere.", "draft": true},
+  {"intent": "at_festival", "text": "Ah. Three parcels, three far banks. I'd have needed a week, and better knees.", "when": "every parcel arrived", "facts": ["all_delivered"], "tone": "warm", "draft": true},
+  {"intent": "at_festival", "text": "One of mine went in the water, I hear. Ah. It floated. Good things do.", "when": "the parcel being talked about got wet", "facts": ["parcel_wet"], "draft": true},
+  {"intent": "at_festival", "text": "That last parcel took the long way round. So did the river. It got there.", "when": "the delivery took a long time", "facts": ["very_late", "parcel_delivered"], "draft": true},
+  {"intent": "at_festival", "text": "They tell me you came down the mountain on a wing. Ah. A ferry with no water under it.", "when": "the player flew a guided course", "facts": ["flew_course"], "draft": true},
+  {"intent": "at_festival", "text": "They say you raced yourself down the trail. I've lost to that fellow too.", "when": "the player finished the Ghost Run", "facts": ["ran_ghost"], "draft": true}
  ]
 }

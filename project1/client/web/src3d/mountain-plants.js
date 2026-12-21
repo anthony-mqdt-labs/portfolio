@@ -164,7 +164,7 @@ export function buildMountainPlants(plants){
     const meshes=shapes[form].map(()=>null),mesh=lod=>meshes[lod]??=(()=>{
       const shape=shapes[form][lod],g=new T.BufferGeometry();for(const name in shape.attributes)g.setAttribute(name,shape.attributes[name]);g.boundingBox=shape.boundingBox;g.boundingSphere=shape.boundingSphere;
       g.setAttribute('forestInterval',new T.InstancedBufferAttribute(new Float32Array(list.length*2),2));
-      const made=new T.InstancedMesh(g,material,list.length);made.name=`mountain_plants_${key}_${lod}`;made.boundingSphere=sphere;made.receiveShadow=true;made.setColorAt(0,tint[0]);made.count=0;group.add(made);return made;})();
+      const made=new T.InstancedMesh(g,material,list.length);made.name=`mountain_plants_${key}_${lod}`;made.boundingSphere=sphere;made.receiveShadow=true;made.matrixAutoUpdate=false;made.setColorAt(0,tint[0]);made.count=0;group.add(made);return made;})();
     batches.push({tallest:Math.max(1,...list.map(p=>p[4])),meshes,mesh,matrices,tint,sphere,list,form,last:null,settled:false});
   }
   const last=new T.Vector3(Infinity,Infinity,Infinity),grown=new T.Matrix4(),spread=new T.Vector3();

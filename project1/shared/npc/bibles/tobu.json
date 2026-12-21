@@ -75,6 +75,13 @@
   {"intent": "festival", "text": "I'll stand at the back. You can stand at the back with me, if you want.", "when": "the player asks if he is going", "facts": ["asked_if_going"]},
   {"intent": "winter", "text": "Ice is thick enough by the reeds. Cut a hole. Wait. Same as summer, colder."},
   {"intent": "winter", "text": "Saved you one. It's frozen. Still counts.", "when": "a second visit in winter", "facts": ["returning"]},
-  {"intent": "winter", "text": "Snow's quiet. Fish like quiet. So do I.", "when": "snow is falling", "facts": ["snowing"]}
+  {"intent": "winter", "text": "Snow's quiet. Fish like quiet. So do I.", "when": "snow is falling", "facts": ["snowing"]},
+  {"intent": "at_festival", "text": "You came. Good spot, this. Back here.", "draft": true},
+  {"intent": "at_festival", "text": "Fire's warm. Nobody's asked me anything yet. Easy.", "draft": true},
+  {"intent": "at_festival", "text": "That parcel had a dent in it. Best thing in it was fine. Honest.", "when": "his parcel was dropped on the way", "facts": ["parcel_dropped", "parcel_delivered"], "draft": true},
+  {"intent": "at_festival", "text": "Parcel got wet. So do I. We're even.", "when": "his parcel fell in water", "facts": ["parcel_wet", "parcel_delivered"], "draft": true},
+  {"intent": "at_festival", "text": "Heard you fell down a hill. Everyone's heard. Tea helps.", "when": "another cat told him about a tumble", "facts": ["heard_tumble"], "draft": true},
+  {"intent": "at_festival", "text": "Your wing went over. Fish didn't mind. Saved you one.", "when": "the player flew a guided course", "facts": ["flew_course"], "tone": "warm", "draft": true},
+  {"intent": "at_festival", "text": "Heard about the race. Being chased. Sounds loud.", "when": "the player finished the Ghost Run", "facts": ["ran_ghost"], "draft": true}
  ]
 }

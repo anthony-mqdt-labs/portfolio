@@ -311,12 +311,17 @@ export function buildBlockTerrain(grid,{tileCells=128,blockCells=32,strides=[1,2
  }
  const stats={tiles:tiles.length,blocks:tiles.reduce((n,t)=>n+t.blocks.length,0),blockCells,lodCounts:strides.map(()=>0),triangles:0,sourceTriangles:(R-1)**2*2,maxProjectedError:0,builds:0,chunkBuilds:0,pending:0};
  for(const tile of tiles)assemble(tile);
- const queue=[],lastEye=new Vector3();let catchingUp=false;
+ const queue=[],lastEye=new Vector3(),chosenAt=new Vector3(Infinity,0,0);let catchingUp=false,chosenFor='';
  function update(camera,height=900,{flush=false}={}){
   // After a jump (arrival, view change, respawn) most tiles change at once: rebuild faster until caught up,
   // so the view settles in seconds rather than at the travelling rate.
   if(camera.position.distanceTo(lastEye)>100)catchingUp=true;lastEye.copy(camera.position);
-  const focal=height*Math.abs(camera.projectionMatrix.elements[5])*.5,orthographic=camera.isOrthographicCamera;queue.length=0;
+  const focal=height*Math.abs(camera.projectionMatrix.elements[5])*.5,orthographic=camera.isOrthographicCamera;
+  // Levels follow distances of tens of metres and more: settled, and within half a metre of where they were last chosen, they stand.
+  const view=`${focal},${orthographic}`;
+  if(!flush&&!stats.pending&&view===chosenFor&&camera.position.distanceToSquared(chosenAt)<.25&&!tiles.some(t=>t.dirty&&!t.hidden||!!t.hidden!==t.wasHidden||!!t.pinned!==t.wasPinned))return;
+  chosenAt.copy(camera.position);chosenFor=view;for(const t of tiles){t.wasHidden=!!t.hidden;t.wasPinned=!!t.pinned;}
+  queue.length=0;
   for(const tile of tiles){
    tile.distance=Math.max(.1,tile.bounds.distanceToPoint(camera.position));if(tile.hidden)continue;
    for(const b of tile.blocks){

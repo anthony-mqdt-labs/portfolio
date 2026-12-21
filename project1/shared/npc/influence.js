@@ -1,11 +1,13 @@
 /** Influences: what the wider game wishes of a cat, put to its own mind. Engine-neutral, X east, Y north, metres.
  *
- * A wish, never an order. {at: [x, y], within_m, pull, because: {[need]: text, default}} says where it would suit
+ * A wish, never an order. {at: [x, y], within_m, pull, not?, because: {[need]: text, default}} says where it would suit
  * for the cat to be. folk.js `score` adds `lean` to each thing the cat could do, beside its needs, traits and the
  * hour: pull for what it would do there, less half of it for what takes it elsewhere. The story's pull is strong enough
  * that the cat nearly always stays; its needs, habits and hour still pick what it does there, and a decider model is
  * shown the leaned options and may choose otherwise. Told while it is out, a cat thinks again at the next moment it
  * can be interrupted, once.
+ *
+ * `not`, optional: activities that would spoil it (nobody sleeps through the festival), put last.
  *
  * It has its own reason for wanting it: the one of `because` for the need it feels most, kept in cat.mind.because,
  * logged with the decision, and part of mind.js `describe`. Reasons are thoughts: no cat says one aloud.

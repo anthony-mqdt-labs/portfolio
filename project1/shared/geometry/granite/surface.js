@@ -17,16 +17,17 @@ export function solidRoof(solid,x,y){
 
 export function createGeologySampler(data){
  if(data.version!==1||!Array.isArray(data.solids))throw Error('Unsupported granite geology');
- const cells=new Map(),pitch=128;
+ // Cells keyed by number: a string key per lookup cost more than the lookup itself.
+ const cells=new Map(),pitch=128,key=(x,y)=>(x+32768)*65536+y+32768;
  for(const solid of data.solids){
   const [lo,hi]=solid.bounds_m;
   for(let y=Math.floor(lo[1]/pitch);y<=Math.floor(hi[1]/pitch);y++)for(let x=Math.floor(lo[0]/pitch);x<=Math.floor(hi[0]/pitch);x++){
-   const key=`${x},${y}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(solid);
+   const k=key(x,y);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(solid);
   }
  }
  return (x,y)=>{
   let height=null;
-  for(const solid of cells.get(`${Math.floor(x/pitch)},${Math.floor(y/pitch)}`)??[]){
+  for(const solid of cells.get(key(Math.floor(x/pitch),Math.floor(y/pitch)))??[]){
    const z=solidRoof(solid,x,y);if(z!==null)height=height===null?z:Math.max(height,z);
   }
   return height;

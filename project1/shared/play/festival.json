@@ -29,6 +29,23 @@
   "seats": {"count": 8, "radius_m": 5.2, "length_m": 2.4},
   "trees": {"reach_m": 56, "outer_from": 0.5, "bulb_spacing_m": 0.9, "lift_m": 0.1, "max_bulbs_per_tree": 300},
   "music": {"gain": 0.05, "ref_m": 5, "beat_s": 0.4, "rest_s": 14},
+  "guests": {
+    "about": "Who is at the evening (S6, shared/story/festival.js), and where. offset_m from the spot, facing face_m (the fire unless it says). They come when the player is within near_m and are let go past leave_m; a guest is only put on its spot while he is unseen_m from both ends of the move. within_m, pull, not, because: the wish put to each (influence.js). ground_m: how far round the spot counts as being there. in_m: coming this close on the ground begins the evening. call: what the nearest within call_m shouts as it does.",
+    "near_m": 320, "leave_m": 420, "unseen_m": 110, "ground_m": 60, "in_m": 38, "call_m": 30, "within_m": 28, "pull": 0.9, "not": ["nap"],
+    "because": {"default": "Everyone is at the lake tonight.", "energy": "The fire is warm, and there is room on the log.", "social": "The whole valley is here. Who has not been talked to yet?", "fun": "It is the festival. Nobody goes home early."},
+    "cats": [
+      {"cat": "ume", "offset_m": [8.4, -1.2]},
+      {"cat": "hollis", "offset_m": [-2.6, 3.2], "face_m": [0, 40]},
+      {"cat": "tobu", "offset_m": [-9.4, -8]},
+      {"cat": "juno", "offset_m": [10.2, -11.4], "face_m": [5.2, -21]},
+      {"cat": "pip", "offset_m": [-1.2, 9.2], "face_m": [-4.1, 6], "call": "Ronin! You came! Some of these have BELLS in them!"},
+      {"cat": "bree", "offset_m": [3.6, 31], "face_m": [0, 60], "call": "The ice is good! I went all the way round!"},
+      {"cat": "nubs", "offset_m": [17.2, 4], "face_m": [19.8, 5.4], "call": "This snow cat is bigger than me. I checked."},
+      {"cat": "rowan", "offset_m": [-13, 2.2], "face_m": [-18.5, 7.5], "call": "Evening. Mind the big wheel, it turns."},
+      {"cat": "clem", "offset_m": [3.4, -2.6], "call": "There you are! Sit, sit. There are plums."},
+      {"cat": "mabel", "offset_m": [-0.4, -4.4], "call": "Come by the fire before you freeze."}
+    ]
+  },
   "decor": {
     "gates": [{"offset_m": [37.6, -22.9], "look_m": [0, 0], "scale": 1}, {"offset_m": [-1, 18.6], "look_m": [-1, 60], "scale": 0.72}],
     "guards": {"side_m": 5, "out_m": 2.7, "scale": 2},
@@ -51,5 +68,13 @@
     "skate_hut_m": [-9, 37.5],
     "benches": [[6.4, 36, -90], [6.4, 39.5, -90], [-8, 56, 180], [8, 56, 180], [-10, 13, 130], [12.4, 10, -130]],
     "bandstand": {"offset_m": [5.2, -21]}
+  },
+  "arena": {
+    "about": "The evening as a place of its own (S6). Coming within enter_m on foot while the festival is open shows the Christmas card, and behind it the world is made lean (festival-arena.js); he comes out at the first gate, inside, and the camera shows him the evening: shots move from one [east, north, up] offset of the spot to the next, looking at `to`, for `seconds` each, the last to just behind him. A wall at radius_m keeps every walker in. Within gate_m of a gate he is asked whether to go; going, or the map's Exit festival, ends the festival and leaves him out_m beyond the first gate.",
+    "radius_m": 200, "enter_m": 190, "wall_cell_m": 4, "wall_height_m": 120, "gate_m": 4, "in_m": 8, "out_m": 8,
+    "intro": {"seconds": [4.5, 4.5, 3.5], "shots": [
+      {"from": [-60, -70, 26], "to": [0, 0, 4]},
+      {"from": [20, -40, 9], "to": [0, 2, 3]},
+      {"from": [44, -27, 3.2], "to": [37.6, -22.9, 1.2]}]}
   }
 }

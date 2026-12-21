@@ -49,6 +49,9 @@ const leg=(B,s,thigh,shin=thigh,w=1)=>{B[`thigh.${s}`]={aim:side(thigh,s),w};B[`
 const arms=(B,upper,fore,w=1)=>{arm(B,'L',upper,fore,w);arm(B,'R',upper,fore,w);};
 const legs=(B,thigh,shin,w=1)=>{leg(B,'L',thigh,shin,w);leg(B,'R',thigh,shin,w);};
 const crouchLegs=(B,k)=>{if(k>.001)legs(B,D.crouch,D.shinCrouch,k);};
+/** For a party (folk.js flourishes): both paws up over the head, and the knees bent to spring, `w` of the way. */
+export const pawsUp=(B,w)=>{if(w>.001)arms(B,[.62,.8,-.04],[.5,.88,-.04],w);};  // a V over the head: overhead's paws met in front of the face
+export const crouch=crouchLegs;
 /** A running stride (legs and counter-swinging arms) at `phase` radians, `w` of the way in. */
 function stride(B,phase,w){
   if(w<.001)return;

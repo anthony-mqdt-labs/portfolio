@@ -111,14 +111,14 @@ function flowers(x,y,count,r0,r1,palette,height,k0){
 /** A deadfall glade at a forest edge: a windthrown tree on its side with its root plate up, a broken limb, fireweed
  * (violet and red) in the light it let in, sedge along the trunk. The client raises the forest floor's ferns and
  * litter round it (main.js). Returns {logs, plants}; logs are solid, walkable and grabbed like boulders. */
-export function deadfallSite(site,height){
+export function deadfallSite(site,height,open=()=>true){
   const {x,y}=site,s=.85+hash(x,y,502)*.25,logs=[],plants=[];
   // A rigid trunk can only lie where the ground under its whole length is nearly even: of twelve headings take the
-  // flattest, bed it a little at its highest point, and leave the glade without a tree if none is even enough.
+  // flattest that runs through no standing tree (`open`), bed it a little at its highest point, and leave the glade without a tree if none is even enough.
   let best=null;
   for(let k=0;k<12;k++){
     const a=k*Math.PI/6+(hash(x,y,501)-.5)*.5;let lo=Infinity,hi=-Infinity;
-    for(let t=0;t<=22;t+=2){const v=height(x+Math.cos(a)*t*s,y+Math.sin(a)*t*s);if(v==null){hi=Infinity;break;}lo=Math.min(lo,v);hi=Math.max(hi,v);}
+    for(let t=0;t<=22;t+=2){const v=height(x+Math.cos(a)*t*s,y+Math.sin(a)*t*s);if(v==null||!open(x+Math.cos(a)*t*s,y+Math.sin(a)*t*s)){hi=Infinity;break;}lo=Math.min(lo,v);hi=Math.max(hi,v);}
     if(!best||hi-lo<best.range)best={a,range:hi-lo,hi};
   }
   if(!best||best.range>1.1)return {logs,plants};

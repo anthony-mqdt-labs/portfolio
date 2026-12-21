@@ -14,13 +14,16 @@
  * readSave never throws and never changes or drops what it was given. Refused, it says why in plain
  * words; the caller shows `message`, keeps the text, logs `detail`, and starts fresh beside it.
  */
-import {storyFault} from './state.js';
+import {storyFault,FEATS} from './state.js';
 
-export const FORMAT='tumbler-save',SAVE_VERSION=1;
+export const FORMAT='tumbler-save',SAVE_VERSION=2;
 
 /** `[n]` turns a version n save into version n+1. Change the save's shape, raise SAVE_VERSION and add
- * its step here, with a test. Version 1 is the first, so there are none. */
-export const MIGRATIONS=Object.freeze({});
+ * its step here, with a test. */
+export const MIGRATIONS=Object.freeze({
+  // S6: the festival's evening, and what he did elsewhere.
+  1:s=>({...s,story:{...s.story,festival_t:null,feats:{...FEATS}}}),
+});
 
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const partFault=s=>!(Number.isFinite(s.time_s)&&s.time_s>=0)?'time_s is not a time':['items','cats'].filter(k=>s[k]!==null&&!object(s[k])).map(k=>`${k} is not an object`)[0]??null;

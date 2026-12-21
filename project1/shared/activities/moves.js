@@ -8,10 +8,11 @@ import {stepWalk} from './walk.js';
 import {findTrunk,attachClimb,stepClimb,pushOffTree,trunkGap} from './climb.js';
 import {stepSwim} from './swim.js';
 import {stepStair,findStair,attachStair} from './stairs.js';
-import {wallMove,stepWall} from './wall.js';
+import {wallMove,stepWall,alongLog} from './wall.js';
 import {catchRope,stepSwing,towardRope} from './swing.js';
 import {createBalance,stepBalance,senseGround,DOWN} from './balance.js';
 
+const HELD_S=.4;  // how long a rock holds a roll still before he gets up
 /** Walking spent against a balance budget (balance.js), when the world gives one:
  * `world.balance = {config, surfaceAt(x, y) → 'grass'|'granite'|'snow'}`; on ice the surface is 'ice'. On the ground
  * the budget scales the legs' response; once he is down, the balance's velocity moves
@@ -36,7 +37,9 @@ export function stepGround(state,input,dt,config,world,height=world.height){
     // No traction: the legs neither push nor brake, so the balance's velocity carries
     // him and the swept collision (trunks, walls, steps) still has its say.
     const s=stepWalk({...state,vx:b.vx,vy:b.vy,jumpPhase:'grounded'},{x:0,y:0},dt,{...config,accel_mps2:0,decel_mps2:0},height,world.hitTest);
-    return {...s,balance:{...b,vx:s.vx,vy:s.vy}};
+    // Rolling on ground too steep to stand on ends where the slope eases. Held by a rock before that, he gets up there.
+    const held=b.phase==='roll'&&Math.hypot(s.x-state.x,s.y-state.y)<bal.config.phases.rest_mps*dt?(before.held??0)+dt:0;
+    return {...s,balance:{...b,vx:s.vx,vy:s.vy,held,...held>HELD_S&&{phase:'recover',t:0,held:0,auto:false}}};
   }
   const k=b.control;
   return {...stepWalk(state,{...input,x:(input.x??0)*k,y:(input.y??0)*k,jump:b.phase==='steady'&&input.jump,slide:b.phase==='steady'&&input.slide},dt,config,height,world.hitTest),balance:b};
@@ -68,7 +71,7 @@ export function stepMoves(state,input,dt,config,world){
   if(state.mode==='stair')return stepStair(state,input,dt,config,world);
   if(state.mode==='wall')return stepWall(state,input,dt,config,world);
   if(state.mode==='swing')return stepSwing(state,input,dt,config,world);
-  input=towardRope(state,input,config,world);
+  input=alongLog(state,towardRope(state,input,config,world),config,world);
   const s=stepWater(state,input,dt,config,world);
   if(s.mode==='swim')return s;
   const swing=catchRope(state,s,dt,config,world);if(swing)return swing;

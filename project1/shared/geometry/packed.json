@@ -312,9 +312,9 @@
       "mode": "float",
       "worst_mm": 0.998,
       "source_bytes": 3287968,
-      "source_sha256": "b7f1f319b738fb0184b6f04e0e336b160f89929eb4c956f2e600ec939fa15a8c",
-      "bytes": 260408,
-      "sha256": "3ac27aabc4b3112718778928be7fd13ae5de6a71abe94b28c702c0a1c44c0778"
+      "source_sha256": "40dd61a3534f0b52c7c614cd7157bba57d583025385a73ca9011d117fd56dbfc",
+      "bytes": 259928,
+      "sha256": "8f6bb941c19f728402a59dbde9aaf515c4da59f449fad85f2aaad426118f9eaf"
     },
     "dome/dome.glb": {
       "packed": "dome/dome.meshopt.glb",

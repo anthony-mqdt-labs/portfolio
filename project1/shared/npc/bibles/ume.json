@@ -80,6 +80,13 @@
   {"intent": "festival", "text": "Everyone's coming. Even Tobu. He doesn't know yet.", "when": "after the news, before the festival", "facts": ["news_told"]},
   {"intent": "winter", "text": "My knees said snow, and here it is. My knees are never wrong."},
   {"intent": "winter", "text": "Thyme won't grow under snow, dear, but it dries lovely. Take a bunch.", "when": "a second visit in winter", "facts": ["returning"]},
-  {"intent": "winter", "text": "Hollis stood on the ice last night, I heard. Just stood there. Good. Good.", "when": "after the festival", "facts": ["festival_over"]}
+  {"intent": "winter", "text": "Hollis stood on the ice last night, I heard. Just stood there. Good. Good.", "when": "after the festival", "facts": ["festival_over"]},
+  {"intent": "at_festival", "text": "There you are, dear. Everyone's come. Even Tobu. Don't look round, he'll go home.", "draft": true},
+  {"intent": "at_festival", "text": "Now, you didn't hear this from me, but Hollis has been smiling at that ice since sundown.", "draft": true},
+  {"intent": "at_festival", "text": "Every parcel where it should be. Hollis won't say it and Juno can't, so I will. Thank you, {name}.", "when": "every parcel arrived", "facts": ["all_delivered"], "tone": "warm", "draft": true},
+  {"intent": "at_festival", "text": "You and my parcel both rolled down that hill, and here you both are. Thyme for the bruises, dear.", "when": "her parcel tumbled with the player", "facts": ["parcel_rolled"], "draft": true},
+  {"intent": "at_festival", "text": "I told Clem about your tumble, dear, and Clem told Rowan, and it was a much bigger hill by then.", "when": "another cat told her about a tumble", "facts": ["heard_tumble"], "draft": true},
+  {"intent": "at_festival", "text": "Racing a ghost, Pip says. And it cheats! I'd have a word with its mother, dear.", "when": "the player finished the Ghost Run", "facts": ["ran_ghost"], "draft": true},
+  {"intent": "at_festival", "text": "Mabel saw a wing come off the mountain, and I told Clem, that's {name}, that is.", "when": "the player flew a guided course", "facts": ["flew_course"], "draft": true}
  ]
 }

@@ -56,7 +56,8 @@ function readAsset(key,asset,freeride,pitch_deg=0){
   // A leaning tree (world.js instanceMatrix): its shape is tipped here and then placed upright, which floors to stand on need.
   if(pitch_deg){const c=Math.cos(pitch_deg*Math.PI/180),n=Math.sin(pitch_deg*Math.PI/180);for(let k=0;k<tris.length;k+=3){const x=tris[k],y=tris[k+1];tris[k]=x*c-y*n;tris[k+1]=x*n+y*c;}}
   return {crown:tree?radialProfile(positions(prims.filter(foliage)),{band_m:1,percentile:.9}):null,walkable,
-    mesh:meshAsset(tris,2,{floors:walkable}),edges:freeride?grindEdges(tris,freeride):null,boxes:solid.map(p=>({box:p.geometry.boundingBox,matrix:p.local}))};
+    // The fallen trees are modelled finely (39,000 faces): smaller cells, so a step on one reads fewer of them.
+    mesh:meshAsset(tris,key.startsWith('deadfall/')?1:2,{floors:walkable}),edges:freeride?grindEdges(tris,freeride):null,boxes:solid.map(p=>({box:p.geometry.boundingBox,matrix:p.local}))};
 }
 
 /** `freeride` (freeride.json), when given, also collects every structure's grindable top edges

@@ -93,14 +93,27 @@ export function createTrailSampler(worldmap,cellM=8){
     const p=track.polyline,z=track.profile_z_m,tilt=track.bank,{bench_m:bench,shoulder_m:shoulder}=track.grading,half=(track.width_m??2.4)/2;
     reach=Math.max(reach,bench+shoulder);
     // Every cell a segment's box touches: a straight leg can run far past its ends' cells.
-    for(let k=0;k<p.length-1;k++){const [a,b]=[p[k],p[k+1]];
+    for(let k=0;k<p.length-1;k++){const [a,b]=[p[k],p[k+1]],leg=[a,b,z[k],z[k+1],half,bench,shoulder,tilt?.[k]??0,tilt?.[k+1]??0];
       for(let i=Math.floor(Math.min(a[0],b[0])/cellM);i<=Math.floor(Math.max(a[0],b[0])/cellM);i++)for(let j=Math.floor(Math.min(a[1],b[1])/cellM);j<=Math.floor(Math.max(a[1],b[1])/cellM);j++){
-        const key=`${i},${j}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push([a,b,z[k],z[k+1],half,bench,shoulder,tilt?.[k]??0,tilt?.[k+1]??0]);}}
+        const key=`${i},${j}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(leg);}}
   }
-  const span=Math.ceil(reach/cellM);
+  // Asked thousands of times a frame, mostly far from any track: each cell keeps its own list of the segments that can reach it, made the first
+  // time it is asked for, in the order the cells round it hold them (where two legs are equally near, the first one counts).
+  const span=Math.ceil(reach/cellM),near=new Map(),none=[],reached=new Set();
+  for(const key of cells.keys()){const [i,j]=key.split(',').map(Number);for(let b=j-span;b<=j+span;b++)for(let a=i-span;a<=i+span;a++)reached.add(a*1048576+b);}
+  const listFor=(cx,cy)=>{
+    const list=new Set(),x0=cx*cellM,y0=cy*cellM;
+    for(let j=cy-span;j<=cy+span;j++)for(let i=cx-span;i<=cx+span;i++)for(const s of cells.get(`${i},${j}`)??none){
+      const [a,b,,,,bench,shoulder]=s,r=bench+shoulder+1e-6;
+      if(Math.max(a[0],b[0])+r>=x0&&Math.min(a[0],b[0])-r<=x0+cellM&&Math.max(a[1],b[1])+r>=y0&&Math.min(a[1],b[1])-r<=y0+cellM)list.add(s);
+    }
+    return list.size?[...list]:none;
+  };
   return (x,y)=>{
-    const cx=Math.floor(x/cellM),cy=Math.floor(y/cellM);let best=null;
-    for(let j=cy-span;j<=cy+span;j++)for(let i=cx-span;i<=cx+span;i++)for(const [[ax,ay],[bx,by],az,bz,half,bench,shoulder,at,bt] of cells.get(`${i},${j}`)??[]){
+    const cx=Math.floor(x/cellM),cy=Math.floor(y/cellM),key=cx*1048576+cy;if(!reached.has(key))return null;
+    let best=null,list=near.get(key);
+    if(list===undefined)near.set(key,list=listFor(cx,cy));
+    for(const [[ax,ay],[bx,by],az,bz,half,bench,shoulder,at,bt] of list){
       const dx=bx-ax,dy=by-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1),d=Math.hypot(x-ax-dx*t,y-ay-dy*t);
       if(d<=bench+shoulder&&(!best||d<best.d)){
         const side=at||bt?Math.max(-bench,Math.min(bench,(dx*(y-ay)-dy*(x-ax))/(Math.hypot(dx,dy)||1))):0;

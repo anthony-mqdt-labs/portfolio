@@ -13,13 +13,13 @@ import {tag as tagRules,createFolkWorld,createFolk,stepFolk,observe,command,setC
 import {features} from '../../../shared/npc/mind.js';
 import {DOWN} from '../../../shared/activities/balance.js';
 import {createTumbleBody} from './tumble-body.js';
-import {act,place,createBoneLayer} from './tag-moves.js';
+import {act,place,createBoneLayer,pawsUp,crouch} from './tag-moves.js';
 
 const SRGB=Uint8Array.from({length:256},(_,v)=>{const c=v/255;return Math.round(255*(c<=.0031308?c*12.92:1.055*c**(1/2.4)-.055));});
 // Under RIG_DETAIL_PX tall on screen (the user's start, 2026-12-14) a flier's wing keeps its last shape and only moves:
 // its cloth, lines and harness are not worked out again. RIG_SPAN_M is about a paraglider's span.
 const RIG_DETAIL_PX=60,RIG_SPAN_M=11;
-const FADE_S=.3,LABEL_M=45,MAX_RIGS=3,DRAW_M=700,HEAD_YAW=1.1,HEAD_PITCH=.45,HEAD_TURN=7,EYE_PX=256;
+const FADE_S=.3,LABEL_M=45,MAX_RIGS=3,DRAW_M=700,PIECE_PX=2,LOCKS_PX=110,WHISKER_PX=60,HEAD_YAW=1.1,HEAD_PITCH=.45,HEAD_TURN=7,EYE_PX=256;
 
 const GUIDE_LIVERY={upper_coral:'#d89b2d',lower_coral:'#f3be53',upper_teal:'#373e89',lower_teal:'#616ac3'};
 
@@ -30,8 +30,16 @@ function basis(frame,out){
 
 function puppet(asset,model){
   const object=new T.Group();object.name=`folk_${model.id}`;
+  // A cat too far off to be drawn needs none of its several hundred bones placed; they are placed afresh the frame it is drawn again.
+  object.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force);};
   const root=buildAssetMeshes(asset);object.add(root);
   root.traverse(node=>{if(node.isMesh){node.castShadow=false;node.receiveShadow=true;}});
+  // Every piece of the model with its size, for drawing a far cat cheaply (see `detail`): a cat is some 80 meshes, a third of them
+  // stitching, buttons and eyelashes no wider than a pixel at ten metres.
+  root.updateMatrixWorld(true);
+  const pieces=[];root.traverse(node=>{if(node.isMesh)pieces.push({mesh:node,size:new T.Box3().setFromObject(node).getSize(new T.Vector3()).length(),whisker:/whisker/.test(`${node.name} ${node.parent?.name} ${node.material.name}`)});});
+  const height=new T.Box3().setFromObject(root).getSize(new T.Vector3()).y;
+  let shown=-1;
   const mixer=new T.AnimationMixer(root);
   const actions=Object.fromEntries(asset.animations.map(clip=>[clip.name,mixer.clipAction(clip)]));
   for(const name of model.clips)if(!actions[name])throw new Error(`${model.id} is missing clip ${name}`);
@@ -46,6 +54,16 @@ function puppet(asset,model){
   });
   let posed=false;
   return {object,root,mixer,actions,body:null,
+    /** Draw only what shows at `px` screen pixels a metre: pieces under PIECE_PX across, whiskers on a cat under WHISKER_PX
+     * tall, and the fur's standing locks (cat-fur.js, children named cat_fur) on a cat under LOCKS_PX tall are skipped. */
+    detail(px){
+      const step=Math.round(Math.log2(Math.max(px,1e-3))*4);if(step===shown)return;shown=step;  // quarter-octave steps: no work while the distance holds
+      const tall=height*px;
+      for(const {mesh,size,whisker} of pieces){mesh.visible=whisker?tall>=WHISKER_PX:size*px>=PIECE_PX;
+        for(const c of mesh.children)if(c.name==='cat_fur')c.visible=tall>=LOCKS_PX;}
+    },
+    /** The fur was put on again: its new locks follow the current distance. */
+    refresh(){shown=-1;},
     /** Clips may not key the head, so a turn from last frame must not carry into this one. */
     restoreHead(){gaze.restore();},
     restoreArms(){
@@ -126,7 +144,7 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
   const rigs=[],flying=new Map(),flightMatrix=new T.Matrix4(),pilotMatrix=new T.Matrix4(),pilotTransform=new T.Matrix4(),v=new T.Vector3(),up=new T.Vector3(0,1,0);
 
   let guideRig=null;
-  const viewFrustum=new T.Frustum(),viewProjection=new T.Matrix4(),flightBounds=new T.Sphere(new T.Vector3(),12);
+  const viewFrustum=new T.Frustum(),viewProjection=new T.Matrix4(),flightBounds=new T.Sphere(new T.Vector3(),12),catBounds=new T.Sphere(new T.Vector3(),2.5);
 
   function rigFor(cat){
     if(flying.has(cat.id))return flying.get(cat.id);
@@ -149,16 +167,28 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
     ...Object.fromEntries(cats.map(c=>[c.id,{height_m:c.height_m??1.4,hip_m:byModel[c.id]?.hip_m??.55}]))};
   const nearestRunner=session=>{const p=world.player;if(!p)return null;let best=null,d=Infinity;
     for(const id of session.cats){const c=cats.find(k=>k.id===id),e=Math.hypot(c.body.state.x-p.x,c.body.state.y-p.y);if(e<d){d=e;best=id;}}return best;};
+  // Party flourishes (festival-arena.js): per cat, {kind: 'hop'|'sway'|'cheer', at, dur} on this layer's own clock.
+  const flourishes=new Map();let clock=0;
+  /** One flourish's lift (m) and bone turns at k (0..1 through it), t seconds in. A hop crouches first, then springs;
+   * a cheer is a hop with both paws up; a sway rocks the body side to side with the head leaning against it. */
+  function flourish(f,k,t,B,seated){
+    const bell=Math.sin(Math.PI*Math.min(1,Math.max(0,k)));
+    if(f.kind==='sway'){const env=Math.min(1,k*5,(1-k)*5),w=Math.sin(t*Math.PI*2/1.15)*env;B.spine=[.04*env,0,.22*w];B.head=[-.06*env,0,-.17*w];return 0;}
+    const pre=.28,c=k<pre&&!seated?Math.sin(Math.PI*k/pre):0,u=k<pre?0:(k-pre)/(1-pre),h=seated?0:f.kind==='cheer'?.34:.26;  // seated: no spring, paws only
+    crouch(B,.7*c);if(f.kind==='cheer')pawsUp(B,Math.min(1,bell*1.6));
+    B.spine=[.18*c-.12*Math.sin(Math.PI*u),0,0];B.head=[-.2*Math.sin(Math.PI*u),0,0];
+    return h*4*u*(1-u)-.06*c;
+  }
   function update(dt,player=null,escort=false){
+    clock+=dt;
     if(!(dt>0))return;
     world.player=player&&{x:player.x,y:player.y,z:player.z,heading:player.heading,speed:player.speed??0};
     stepFolk(world,dt,[camera.position.x,-camera.position.z]);
     // A dev puppet (client/web/tools/camera-hunt.cjs) may then move cats where it wants them, before they are drawn.
     api.drive?.(world,dt);
-    if(escort){
-      camera.updateMatrixWorld();
-      viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    }
+    camera.updateMatrixWorld();
+    viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    const pixelsPerMetre=canvas.clientHeight/(2*Math.tan(camera.fov*Math.PI/360));
     for(const cat of cats){
       const p=puppets.get(cat.id),s=cat.body.state,model=byModel[cat.id];
       let visibleFlight=true;
@@ -194,9 +224,12 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
         if(over){p.object.quaternion.copy(goal).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),over));p.object.position.y+=model.hip_m*(1-Math.cos(over));}
         else p.object.quaternion.slerp(goal,1-Math.exp(-dt*8));
       }
-      // Skinned meshes are never frustum-culled (glb.js); a far cat is a speck, so skip its draw and its mixer.
-      p.object.visible=visibleFlight&&camera.position.distanceTo(p.object.position)<DRAW_M;
+      // Skinned meshes are never frustum-culled (glb.js); a far cat is a speck, and one behind the camera unseen, so skip its draw and its
+      // mixer. The sphere is generous: the camera here is last frame's.
+      const far=camera.position.distanceTo(p.object.position);catBounds.center.copy(p.object.position);catBounds.center.y+=.6;
+      p.object.visible=visibleFlight&&far<DRAW_M&&(api.fullDetail||viewFrustum.intersectsSphere(catBounds));
       if(p.object.visible){
+        p.detail(api.fullDetail?1e6:pixelsPerMetre/Math.max(far,.1));
         p.layer?.restore();p.restoreHead();p.restoreArms();p.body?.restore();p.play(cat.body.clip,cat.body.clipSpeed);p.mixer.update(dt);
         if(escort&&cat.id==='juno'&&cat.body.mode==='flight'&&!s.grounded)p.poseHandles(s.handleLeft,s.handleRight);
         if(api.tumbleMode==='s0'&&cat.body.mode!=='flight'){
@@ -210,6 +243,12 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
         // A tag move acted out (tag-moves.js) over its clip; a cat tuckered out pants where it sits.
         const pose=act(world.tag?.move,cat.id,moveInfo,height);
         if(pose){place(p.object,pose,model.hip_m);(p.layer??=createBoneLayer(p.root,p.object)).apply(pose.bones);}
+        else if(flourishes.has(cat.id)&&cat.body.mode==='walk'){
+          const B={},list=flourishes.get(cat.id).filter(f=>clock<f.at+f.dur);let lift=0;
+          for(const f of list)if(clock>=f.at)lift+=flourish(f,(clock-f.at)/f.dur,clock-f.at,B,cat.body.clip==='sit');
+          if(list.length)flourishes.set(cat.id,list);else flourishes.delete(cat.id);
+          p.object.position.y+=lift;if(Object.keys(B).length)(p.layer??=createBoneLayer(p.root,p.object)).apply(B);
+        }
         else if(cat.tuckered&&cat.activity==='rest'&&cat.step?.clip==='sit'){const b=world.time*24;(p.layer??=createBoneLayer(p.root,p.object)).apply({spine:[.09*Math.sin(b),0,0],head:[.07*Math.sin(b+.6),0,0]});}
       }
       const label=labels.get(cat.id),el=label.el,distance=camera.position.distanceTo(p.object.position);
@@ -224,8 +263,9 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
       // Only the one to watch is held at the screen's edge: the cat that is it, or the nearest one when he is.
       const talking=api.speaker===cat.id&&!!cat.said;
       const watch=talking||tag==='it'||tag==='coming'&&!session||tag==='running'&&itNow==='player'&&nearestRunner(session)===cat.id;
+      // While one of them speaks to him the others' labels wait: in a crowd they would lie over its words.
       // Hiding (hide.js): no label to give it away through the tree, unless it is saying something.
-      if(visibleFlight&&!(cat.hiding&&!cat.said)&&(tag||distance<LABEL_M||cat.said&&distance<LABEL_M*2)){
+      if(visibleFlight&&!(cat.hiding&&!cat.said)&&(talking||tag||!api.speaker)&&(tag||distance<LABEL_M||cat.said&&distance<LABEL_M*2)){
         // The anchor over the head is eased in the world (a running cat's stride and bob smoothed away), then projected
         // exactly, so a turning camera never leaves the label behind its cat.
         const top=label.top??=p.object.position.clone();
@@ -278,7 +318,13 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
   }
 
   const find=id=>{const cat=cats.find(c=>c.id===id);if(!cat)throw new Error(`No cat ${id}; try ${cats.map(c=>c.id).join(', ')}`);return cat;};
-  const api={world,cats,events,verbs:VERBS,listen(f){hear.on=f;},get moveInfo(){return moveInfo;},tag:tagRules,tumbleMode:new URLSearchParams(globalThis.location?.search??'').get('tumble')==='s0'?'s0':'s1',
+  const api={world,cats,events,verbs:VERBS,
+    /** Fur was changed (cat-fur.js): re-choose what far cats draw. */
+    refreshDetail(){for(const p of puppets.values())p.refresh();},
+    /** A party flourish for cat `id`: 'hop', 'cheer' (a hop, paws up) or 'sway', `delay` s from now, lasting `dur` s. */
+    flourish(id,kind,delay=0,dur=kind==='sway'?3:kind==='cheer'?.7:.5){const list=flourishes.get(id)??[];list.push({kind,at:clock+delay,dur});flourishes.set(id,list);},
+    /** For timing only: every cat drawn whole, as before far cats were drawn cheaply. */
+    fullDetail:false,listen(f){hear.on=f;},get moveInfo(){return moveInfo;},tag:tagRules,tumbleMode:new URLSearchParams(globalThis.location?.search??'').get('tumble')==='s0'?'s0':'s1',
     list:()=>cats.map(c=>({id:c.id,name:c.name,doing:c.activity,mode:c.body.mode,controller:c.controller})),
     observe:id=>observe(world,find(id)),command:(id,cmd)=>command(world,find(id),cmd),
     setController:(id,controller)=>setController(world,find(id),controller),suggest:id=>suggest(world,find(id)),

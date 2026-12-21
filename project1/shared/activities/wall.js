@@ -42,7 +42,7 @@ const defaults={reach_m:.3,min_clear_m:.5,face_m:1.6,run_min_mps:5,run_rise_mps:
   face_up_mps:2.2,face_down_mps:3,face_side_mps:1.8,face_hold_m:.08,
   leap_up_m:2.6,leap_side_m:3.2,leap_s:.42,hold_reach_m:4.2,hands_m:1.26,hang_reach_m:1.8,hang_drop_m:1.3,shimmy_mps:1.5,hang_settle_s:.22,
   bound_reach_m:8.5,bound_min_m:1.8,bound_up_m:2.4,bound_down_m:5,bound_mps:8.5,
-  vault_min_mps:5,vault_up_m:1.35,vault_far_m:6,vault_down_m:1.5,vault_look_m:2,mount_up_m:2.5,mount_mps:5,edge_drop_m:3};
+  vault_min_mps:5,vault_up_m:1.35,vault_far_m:6,vault_down_m:1.5,vault_look_m:2,mount_up_m:2.5,mount_mps:5,edge_drop_m:3,log_cone:.87,log_lead_m:1.5};
 const rules=config=>({...defaults,...config.wall});
 const gravity=config=>config.jump?.gravity_mps2??9.81;
 const smooth=t=>t*t*(3-2*t);
@@ -143,6 +143,17 @@ function ledgeGrab(s,input,world,config,c){
 }
 
 const NATURAL=shape=>shape?.kind==='boulder'||shape?.kind==='log';
+/** On top of a fallen log and pushing along it, his steps keep to its back: the stick (same strength) is bent toward a point on the
+ * trunk's centre line `log_lead_m` ahead. Pushed `log_cone` or more off its line he means to leave it, and the stick is his own; so is it for a jump. */
+export function alongLog(state,input,config,world){
+  const mag=Math.hypot(input.x??0,input.y??0);
+  if(!config.wall||!state.deck||!state.grounded||mag<.4||input.jump||state.sliding||state.dodging||!world.hitTest?.contact)return input;
+  const c=rules(config),log=world.hitTest.contact([state.x,state.y,state.z],config.radius_m)?.shape;if(log?.kind!=='log'||log.leaning||!log.mesh)return input;
+  // Both fallen-tree models lie along their own +x (build_fallen_tree.py), so the first column is the trunk's line.
+  const m=log.mesh.matrix,l=Math.hypot(m[0],m[1]),a=[m[0]/l,m[1]/l],along=(input.x*a[0]+input.y*a[1])/mag;if(Math.abs(along)<c.log_cone)return input;
+  const side=(state.y-m[13])*a[0]-(state.x-m[12])*a[1],ahead=Math.sign(along)*c.log_lead_m,tx=a[0]*ahead+a[1]*side,ty=a[1]*ahead-a[0]*side,t=Math.hypot(tx,ty);
+  return {...input,x:tx/t*mag,y:ty/t*mag};
+}
 /** The lip of a boulder or log in front of (x, y), whose face is turned toward `n`: {z, n, d} (d metres in from him) or
  * null. It is searched for inward from his chest, and is the rock nearest the height `near` within `slack` of it, so on a
  * sloping shoulder his hands keep their level. Holding on reaches a little farther in (`reach`) than catching, so a lip
@@ -326,7 +337,7 @@ function leap(s,n,t,right,forward,input,config,world,c){
   for(const {h} of marked){
     const z=h.z-c.hands_m,face=[0,.7,-.6].map(out=>graniteAt(world,h.x+n[0]*(hold+out),h.y+n[1]*(hold+out),z,n)).find(Boolean);if(!face||face.n[0]*n[0]+face.n[1]*n[1]<.2)continue;
     const to=[face.at[0]+face.n[0]*hold,face.at[1]+face.n[1]*hold,z];
-    if(world.height(to[0],to[1])>z+.3||bodyBlocked(world,r,[s.x+n[0]*.3,s.y+n[1]*.3,s.z],[to[0]+n[0]*.3,to[1]+n[1]*.3,z]))continue;
+    if(world.height(to[0],to[1])>z+.3||!leapClear(s,to,n,world)||bodyBlocked(world,r,[s.x+n[0]*.3,s.y+n[1]*.3,s.z],[to[0]+n[0]*.3,to[1]+n[1]*.3,z]))continue;
     return {...s,wallPhase:'leap',wallTime:0,leapFrom:[s.x,s.y,s.z],leapTo:to,leapN:face.n,vz:0,speed:0,jumpStyle:'push',jumpProgress:0,jumpCount:(s.jumpCount??0)+1};
   }
   for(const k of [1,.75,.5]){
@@ -337,17 +348,20 @@ function leap(s,n,t,right,forward,input,config,world,c){
     const to=[face.at[0]+face.n[0]*hold,face.at[1]+face.n[1]*hold,z],ground=world.height(to[0],to[1]);
     // A catch that gained little ground is the corner he is leaving, not the far side.
     if(Math.abs(a)>.4&&((to[0]-s.x)*t[0]+(to[1]-s.y)*t[1])*Math.sign(a)<.6*Math.abs(a)*c.leap_side_m*k)continue;
-    if(ground>z+.3||bodyBlocked(world,r,[s.x+n[0]*.3,s.y+n[1]*.3,s.z],[to[0]+n[0]*.3,to[1]+n[1]*.3,z]))continue;
+    if(ground>z+.3||!leapClear(s,to,n,world)||bodyBlocked(world,r,[s.x+n[0]*.3,s.y+n[1]*.3,s.z],[to[0]+n[0]*.3,to[1]+n[1]*.3,z]))continue;
     return {...s,wallPhase:'leap',wallTime:0,leapFrom:[s.x,s.y,s.z],leapTo:to,leapN:face.n,vz:0,speed:0,jumpStyle:'push',jumpProgress:0,jumpCount:(s.jumpCount??0)+1};
   }
   // Up with no rock left to catch: he is near the top, and climbing on finds the mantle.
   if(Math.abs(a)<.4)return s;
   return leave(s,[t[0]*a*c.out_mps+n[0]*1.2,t[1]*a*c.out_mps+n[1]*1.2],c.up_kick_mps*.6,c,{jumpStyle:'wall',jumpTier:1,jumpCount:(s.jumpCount??0)+1,jumpBuffer:0,jumpProgress:0});
 }
+/** Where his feet are k (0..1) through a leap: eased along the line, swung out from the rock in between. */
+function leapAt(a,b,n,k){const e=1-(1-k)**2,off=Math.sin(Math.PI*k)*.35;return [a[0]+(b[0]-a[0])*e+n[0]*off,a[1]+(b[1]-a[1])*e+n[1]*off,a[2]+(b[2]-a[2])*e];}
+/** A leap whose path stays out of the ground: a face that bulges between here and the catch would take him through it. */
+function leapClear(s,to,n,world){return [.2,.4,.6,.8].every(k=>{const [x,y,z]=leapAt([s.x,s.y,s.z],to,n,k);return !(world.height(x,y)>z+.3);});}
 function stepLeap(s,edge,dt,world,config,c){
   if(edge)s.leapNext=true;
-  const k=Math.min(1,s.wallTime/c.leap_s),e=1-(1-k)**2,a=s.leapFrom,b=s.leapTo,n=s.wallN,off=Math.sin(Math.PI*k)*.35;  // he swings out from the rock in between
-  const x=a[0]+(b[0]-a[0])*e+n[0]*off,y=a[1]+(b[1]-a[1])*e+n[1]*off,z=a[2]+(b[2]-a[2])*e,pace=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])/c.leap_s;
+  const k=Math.min(1,s.wallTime/c.leap_s),a=s.leapFrom,b=s.leapTo,n=s.wallN,[x,y,z]=leapAt(a,b,n,k),pace=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])/c.leap_s;
   if(k<1)return {...s,x,y,z,speed:pace,wallSpeed:pace,jumpProgress:k};
   const out=onFace({...s,x:b[0],y:b[1],z:b[2]},s.leapN);delete out.leapFrom;delete out.leapTo;delete out.leapN;return out;
 }
@@ -427,7 +441,8 @@ function vault(prev,s,input,dt,config,world,c){
   if(near===null||near>c.vault_look_m+r)return null;
   const top=floor[crest],rise=top-o[2];if(rise>c.mount_up_m)return null;
   const shape=[top-.15,o[2]+low].map(z=>world.hitTest.contact([...p(near+.1),z],r+.15)?.shape).find(Boolean);if(!NATURAL(shape))return null;
-  const close=caught||near<r+pace*Math.max(.05,dt*1.6),at=(d)=>floor[Math.min(floor.length-1,Math.max(0,Math.round(d/step)))];
+  // (Slowed by it already, as by a splinter sticking out low down: next step he would be too slow to spring at all.)
+  const close=caught||(s.speed??0)<pace*.8||near<r+pace*Math.max(.05,dt*1.6),at=(d)=>floor[Math.min(floor.length-1,Math.max(0,Math.round(d/step)))];
   const set={on:false,pace,at:[...p(crest*step),top]};
   const arcTo=(far,z,on)=>flow(s,o,[dx,dy],far,z,Math.max(rise,z-o[2]),close?[.1,.3,.55,.85]:[.1,.3],at,world,r,{...set,on,pace:on?Math.min(pace,c.mount_mps+1.5):pace});
   if(rise<=c.vault_up_m)for(let i=crest+1,tries=0;i+3<floor.length&&tries<4;i++){

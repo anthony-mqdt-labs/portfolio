@@ -12,15 +12,16 @@ export const FILES=['shared/npc/witness.json','shared/play/items.json','shared/s
 
 /** `playerRoot`: the drawn player. `sky()`: facts the sky knows. `onWinter()`: the story has brought winter.
  * `onRide()`: E chose to ride the wagon (navigation starts the ride). `onNotice(text)`: tell the player. `onToy(event)`: a toy was used (A7; courier.js `toy_used`), to draw and sound.
+ * `festival`: festival.json. `onFestival()`: he has just walked in to its evening (shared/story/festival.js).
  * `available()`: false while something else has the player (a lesson, the map, a scene). */
-export async function createNeighbours({fetchData,folk,placement,scene,playerRoot,sky,available,onWinter,onNotice,onToy,onRide,log=console}){
+export async function createNeighbours({fetchData,folk,placement,scene,playerRoot,sky,festival,available,onWinter,onFestival,onNotice,onToy,onRide,log=console}){
   const [rules,table,intro,reactions,wagon,...bibles]=await Promise.all(FILES.map(f=>fetchData(f)));
   const world=folk.api.world,saves=createSaves({intro,log});
   const note=(event,data)=>log.info?.(JSON.stringify({ts:new Date().toISOString(),level:'info',component:'neighbours',event,session_id:'web',pid:0,...data}));
   let due=SAVE_S,told=false,asked=0,body=null,mode=null,shown=null,bee=false,unsaid=saves.notice;
-  const courier=createCourier({world,rules,bibles,intro,table,reactions,wagon,sky,saved:saves.loaded,
+  const courier=createCourier({world,rules,bibles,intro,table,reactions,wagon,festival,sky,saved:saves.loaded,
     masts:placement.instances.filter(i=>i.kind==='mooring_mast').map(i=>i.position_m.slice(0,2)),
-    onEvent:({event,...data})=>{note(event,event==='toy_used'?{item:data.item,answers:data.answers.length}:data);due=0;if(event==='toy_used')onToy?.(data);if(event==='wagon_ride')onRide?.(data);}});
+    onEvent:({event,...data})=>{note(event,event==='toy_used'?{item:data.item,answers:data.answers.length}:data);due=0;if(event==='toy_used')onToy?.(data);if(event==='festival_began')onFestival?.();if(event==='wagon_ride')onRide?.(data);}});
   told=courier.winter;
   const deeds=createDeeds(),held=createHeldItems({scene,ids:Object.keys(table.items)});
   const cart=buildWagon();cart.visible=false;scene.add(cart);

@@ -58,6 +58,7 @@ import { createCharacter } from './character.js';
 import { createFolkLayer } from './folk.js';
 import { createGhostRace, loadRace } from './ghost-race.js';
 import { createNeighbours } from './neighbours.js';
+import { festivalOpen } from '../../../shared/story/festival.js';
 import { createToyEffects } from './toy-effects.js';
 import { createRunLog, watchPage } from './run-log.js';
 import { createTalkScene } from './talk-scene.js';
@@ -102,6 +103,9 @@ import {createFogSim} from './fog-sim.js';
 import {planRopeLights,buildRopeLights} from './rope-lights.js';
 import {nextHour,courseHour} from './journey-hours.js';
 import {createCoursePoints} from './course-points.js';
+import {createCatFur} from './cat-fur.js';
+import {createFurFrame,markCat} from './cat-fur-frame.js';
+import {createFestivalArena} from './festival-arena.js';
 
 const root = new URL('../../../', import.meta.url);
 const observed=new Map();
@@ -439,8 +443,10 @@ export async function main() {
     if([[0,0],[6,0],[-6,0],[0,6],[0,-6]].some(([dx,dy])=>surfaceAt(x+dx,y+dy)==='trail'))continue;
     edgeCandidates.push([x,y]);
   }
+  const atTree=new Set();for(const p of placement.instances){const [px,py]=p.position_m??[];if(px==null)continue;for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)atTree.add(`${Math.floor(px/2.5)+dx},${Math.floor(py/2.5)+dy}`);}
+  const clearOfTrees=(x,y)=>!atTree.has(`${Math.floor(x/2.5)},${Math.floor(y/2.5)}`);
   const deadfalls=chooseStoneSites(edgeCandidates,siteSoil,{score:edgeSoil,spacing:220,max:18,threshold:.5,avoid:[...sites,...seeps,...screes]}),logs=[];
-  for(const site of deadfalls){const made=deadfallSite(site,(x,y)=>ground.height(x,y));logs.push(...made.logs);sitePlants.push(...made.plants);deadfallFerns.push([site.x,site.y]);}
+  for(const site of deadfalls){const made=deadfallSite(site,(x,y)=>ground.height(x,y),clearOfTrees);logs.push(...made.logs);sitePlants.push(...made.plants);deadfallFerns.push([site.x,site.y]);}
   const gorge=gorgeCrossing((x,y)=>ground.height(x,y));logs.push(...gorge.logs);
   stones.push(...logs);
   // Granite outcrops (moraine.js) on knoll crowns: bedrock breaking through, solid and climbable.
@@ -449,8 +455,7 @@ export async function main() {
   for(const site of outcrops){const made=outcropSite(site,(x,y)=>ground.height(x,y));stones.push(...made.stones.filter(offTrail));sitePlants.push(...made.plants);}
   // The mountains: talus aprons (moraine.js) at the feet of the faces, junipers and wind-shorn pines
   // (mountain-plants.js) on their ledges. Never on a trail, in snow or water, or through a tree.
-  const atTree=new Set();for(const p of placement.instances){const [px,py]=p.position_m??[];if(px==null)continue;for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)atTree.add(`${Math.floor(px/2.5)+dx},${Math.floor(py/2.5)+dy}`);}
-  const groundAt=(x,y)=>ground.height(x,y),clearOfTrees=(x,y)=>!atTree.has(`${Math.floor(x/2.5)},${Math.floor(y/2.5)}`),clearOf=(x,y)=>clearOfTrees(x,y)&&surfaceAt(x,y)!=='trail'&&snowAt(x,y)<.05&&waterField(x,y).distance>6;
+  const groundAt=(x,y)=>ground.height(x,y),clearOf=(x,y)=>clearOfTrees(x,y)&&surfaceAt(x,y)!=='trail'&&snowAt(x,y)<.05&&waterField(x,y).distance>6;
   const talusCandidates=[],talusDown=new Map();
   for(let x=-2400;x<2400;x+=20)for(let y=-2400;y<2800;y+=20){
     const t=talusAt(x,y,groundAt);if(t.score>.3&&groundAt(x,y)<1000&&clearOf(x,y)){talusCandidates.push([x,y]);talusDown.set(`${x},${y}`,t);}
@@ -583,6 +588,7 @@ export async function main() {
   let tagPartner=()=>null;
   // The neighbours (neighbours.js), set once the rest of play is up: what E does beside a cat or a parcel.
   let neighbours=null,talkScene=null,toyEffects=null,folkUp=null;
+  let arena=null,enterFestival=()=>{},leaveFestival=()=>{},festivalGate=-1;  // the festival's evening as a place (festival-arena.js)
   const ropeSwings=buildRopeSwings(groundAt,hitTest,gorge.ropes);scene.add(ropeSwings.group);
   const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt:rideSurfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{tagPartner:()=>tagPartner(),holds:findHolds,ropes:ropeSwings.near,tops:rockTops(stones.filter(r=>!r.scree&&!r.hold&&(r.deadfall?false:r.scale[0]>=1.1)),hitTest,groundAt),wagon:wagonRules,solids:s=>playerSolids(s),onRideCrash:e=>neighbours?.courier.spill(e.at,e.v),claimInteract:()=>!!(ghostRace?.near&&ghostRace.press()||navigation.mode==='walk'&&neighbours?.press()),freeride:{config:freerideConfig,rig:freerideRig,world:{height:rideHeight,traction:freeTraction,grind,hitTest,balance:balanceConfig,flight:flightConfig}},cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},skate:skateRules.skate,skateRig:createSkates(character),firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>document.getElementById('haptics').checked});
   const yardPlayer=()=>{
@@ -699,7 +705,7 @@ export async function main() {
   const tutor=stageOrganoidTutor({config:organoidConfig,organoid,soundscape,clip:organoidCues[organoidConfig.tutor.call.clip],
     panel:document.getElementById('organoid-tip'),navigation,characterScale:()=>characterConfig.scale,
     anchors:{'tumble-hill':tumbleHill.fall_line_xy_m,gondola:gondolaLine.stations.map(s=>s.xy_m)}});
-  boltzman=createBoltzmanGuide({scene,organoid,soundscape,points:createCoursePoints(),env:{ground:(x,y)=>navigation.sampleFloor(x,y),
+  boltzman=createBoltzmanGuide({scene,organoid,soundscape,onFinish:()=>neighbours?.courier.did({event:'course_flown'}),points:createCoursePoints(),env:{ground:(x,y)=>navigation.sampleFloor(x,y),
     clear:(x,y,z,r=3)=>!hitTest([x,y,z],[x,y,z],r)&&!hitTest.soft?.([x,y,z],r).length}});
   // A failed run on a course is over at once: no fall to sit through. One soft blink hides the cut.
   const respawnVeil=Object.assign(document.createElement('div'),{className:'respawn-veil'});document.body.append(respawnVeil);
@@ -899,6 +905,20 @@ export async function main() {
   // Clouds march a quarter of their pixels a frame and reproject the rest; `?cloudMarch=full` marches every pixel, as before.
   // Edge smoothing is 4 samples everywhere (the user's verdict, 2026-12-14): grass suffers without it.
   const cloudPass=createCloudPass(renderer,scene,camera,worldmap.atmosphere,ground,{march:new URLSearchParams(location.search).get('cloudMarch')==='full'?'full':'reproject',samples:4});
+  // Cat fur (cat-fur.js): a combed nap and locks that stand at the outline, on every cat; arms, legs, paws, feet and tails fray
+  // in the finished frame instead (cat-fur-frame.js). '' is the old fur (four shells on the Ronin), kept for comparison.
+  markCat(character.object);markCat(scene.getObjectByName('cat_folk'));
+  const furFrame=createFurFrame(renderer,scene,camera,cloudPass.opaque),furSubject=new T.Vector3();
+  const catFur=createCatFur([character.object,...scene.getObjectByName('cat_folk').children],{ronin:character.object});
+  const setFur=kind=>{catFur.set(kind);folk.api.refreshDetail();};setFur('fins');
+  // Strands are fixed to the cat being played, or to where the orbit camera looks.
+  const furFocus=()=>{const s=navigation.state;return navigation.mode==='orbit'||navigation.mode==='fly'||!s?furSubject.copy(controls.target):furSubject.set(s.x,s.z+.7,-s.y);};
+  /** The world, with the fur's frayed outline when the cats wear it. A `target` (para-pass.js) takes the picture before tone mapping. */
+  function renderWorld(options){
+    if(catFur.kind!=='fins'||!furFrame.supported||options.submerged){cloudPass.render(options);return;}
+    const hdr=furFrame.begin();try{cloudPass.render({...options,target:hdr});}finally{furFrame.end();}
+    furFrame.render(furFocus(),options.target,!!options.target);
+  }
   // The lake mirrors what stands around it. Field notes chooses how: off (the painted
   // reflection), Mirror (the world redrawn upside down, mirror.js) or Layered (reflections.js).
   const lakeMesh=water.getObjectByName('lake'),lakeLevel=worldmap.water.bodies.find(b=>b.kind==='lake')?.surface_z_m;
@@ -928,7 +948,7 @@ export async function main() {
   document.getElementById('save-view').addEventListener('click',()=>{
     const presentation=paraSignals.sample,para=paraPass.supported&&presentation.active&&Number(motionSelect.value)>0&&(presentation.smear>.001||presentation.lens>.001);
     if(para)paraPass.prepare();
-    cloudPass.render({strength:Number(motionSelect.value),submerged:underwater.active,sun,target:para?paraPass.target:null});
+    renderWorld({strength:Number(motionSelect.value),submerged:underwater.active,sun,target:para?paraPass.target:null});
     if(para)paraPass.render(cloudPass.opaque.depthTexture,presentation);
     canvas.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`tumbler-${navigation.mode}.png`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');
   });
@@ -1255,6 +1275,7 @@ export async function main() {
   // chose (panHolding), so a choice for the ground view here would be thrown away. Shadows are set once, at the end.
   function arriveAt(place,{passesTime=true,pan=false}={}){
     if(organoid.active)return;
+    if(arena?.inside){playerUI.notice('Leave the festival first: Exit festival, on this map.');return;}
     // Gone across the valley with no time passing: any game of tag he was in plays on without him. A hop within
     // the game's reach (play.near_m) keeps him in it; a trip that passes time ends it long ago (passTime).
     const was=navigation.state,[ax,ay]=place.arrive_xy_m;
@@ -1287,6 +1308,7 @@ export async function main() {
   // the scenic route's launch, if none is named: capture tools use that); the paramotor unfolds wherever he stands, if the ground there will take it.
   const parakiteSite=String(flightConfig.launches.findIndex(l=>l.id===speedflying.courses[0].launch_id));
   function startParakite(id){
+    if(arena?.inside){playerUI.notice('Leave the festival first: Exit festival, on this map.');return;}
     const site=id?String(playerFlight.launches.findIndex(l=>l.id===id)):parakiteSite;if(site==='-1')throw new Error(`Unknown parakite launch ${id}`);
     if(navigation.mode!=='orbit')setActivity('orbit');showStarts('parakite');siteSelect.value=site;setActivity('parakite');if(navigation.mode!=='parakite')return false;
     passTime(id?.startsWith('course-')?courseHour(timeOfDay):undefined);return true;}
@@ -1310,8 +1332,17 @@ export async function main() {
       if(spawn)navigation.placeOnFoot(spawn[0],spawn[1],pose.heading);else navigation.select('walk');
       navigation.cancelShot();syncFlightUI('walk','here',navigation.weather);
     }});
+  // The festival's evening falls once, as he walks in (S6): a slow blink, and the lights come into their own. Only the
+  // light changes: passTime would send every cat home. A load part-way through the evening starts in it.
+  const EVENING='dusk',NIGHT='#161b2b',evening=()=>{timeOfDay=EVENING;setLight(EVENING);document.getElementById('light').value=EVENING;};
+  const eveningFalls=()=>{
+    if(['twilight','bluehour','dusk'].includes(lightName))return;
+    respawnVeil.getAnimations().forEach(a=>a.cancel());
+    const shut=respawnVeil.animate([{opacity:0,background:NIGHT},{opacity:1,background:NIGHT}],{duration:700,easing:'ease-in',fill:'forwards'});
+    shut.finished.then(()=>{evening();respawnVeil.animate([{opacity:1,background:NIGHT},{opacity:0,background:NIGHT}],{duration:1600,easing:'ease-out'});shut.cancel();},()=>{});
+  };
   toyEffects=createToyEffects({scene,ground:(x,y)=>ground.height(x,y),butterfly:ecology.butterfly});
-  neighbours=await createNeighbours({fetchData,folk,placement,scene,playerRoot:character.object,sky:()=>lightName==='day'?['morning']:[],
+  neighbours=await createNeighbours({fetchData,folk,placement,scene,playerRoot:character.object,festival:festivalRules,onFestival:eveningFalls,sky:()=>lightName==='day'?['morning']:[],
     // Juno's lesson has its own E and its own scenes; so has the Organoid.
     available:()=>!ghostRace?.near&&!navigation.suspended&&!organoid.active&&(parakiteTour.phase==='idle'||parakiteTour.phase==='offering'&&document.querySelector('[data-tour-talk]').hidden),
     onWinter:()=>winter.set(true,{source:'story'}),onNotice:text=>playerUI.notice(text),log:runLog,
@@ -1321,13 +1352,17 @@ export async function main() {
     onToy:e=>{const s=navigation.state;if(s){soundscape.toy(e.sound,{x:s.x,y:s.y,z:s.z});toyEffects?.show({...e,hand:[s.x,s.y,s.z]});}leaveGesture={kind:'up',t:0};}});  // a paw up as he uses it
   window.addEventListener('keydown',e=>{if(e.code==='KeyU'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))neighbours.useToy();});
   ghostRace=createGhostRace({race:raceCourse,fetchData,assets,characterConfig,freeride:freerideConfig,scene,navigation,folk,sound:soundscape,notice:text=>playerUI.notice(text),log:runLog,
+    onFinish:({won})=>neighbours.courier.did({event:'ghost_run',won}),
     busy:()=>navigation.suspended||organoid.active||parakiteTour.phase!=='idle'&&parakiteTour.phase!=='offering'||!!talkScene?.cinematic||!!document.body.dataset.menu});
+  // What he did before the story kept count of it.
+  if(ghostRace.best)neighbours.courier.did({event:'ghost_run',won:false});
+  if(boltzman.finished)neighbours.courier.did({event:'course_flown'});
   // Pip plays near the opening until someone has brought the player to hollis; it leads one who skips the lesson there.
   talkScene=createTalkScene({camera,canvas,navigation,world:folk.api.world,courier:neighbours.courier,press:()=>neighbours.press(),soundscape,meow:at=>soundscape.meow(at),...filming,figure:id=>folk.group.getObjectByName(`folk_${id}`)});
   if(!metGiver(neighbours.courier.story))stageAtOpening('pip',[[20,1.1],[20,-1.1],[24,.9],[24,-.9],[16,1.4],[16,-1.4]],stageOnFoot);
   // A saved game already in winter; `?winter=` still decides for a page that asks.
   if(neighbours.courier.winter&&!winter.on&&!new URLSearchParams(location.search).has('winter'))winter.set(true,{source:'story'});
-  const playerUI=createPlayerUI({savedGame:neighbours.panel,places:places.places,arriveAt,startParakite,navigation,ground,snowAt,
+  const playerUI=createPlayerUI({festivalExit:()=>arena?.inside&&!arena.busy?{label:'Exit festival',about:'The evening ends, and you are left outside the gate.',go:()=>leaveFestival()}:null,savedGame:neighbours.panel,places:places.places,arriveAt,startParakite,navigation,ground,snowAt,
     learnParakite:()=>parakiteTour.offer({force:true}),
     flightStatsDock:()=>parakitePractice.statsDock??parakiteTour.statsDock,
     trees:placement.instances.filter(i=>i.asset.startsWith('redwood/')).map(i=>i.position_m),worldmap,courses:guided.courses,
@@ -1369,6 +1404,22 @@ export async function main() {
     if(site>=0){showStarts(mode);siteSelect.value=String(site);navigation.setWeather('calm');setActivity(mode);document.body.dataset.ui='';}
   }
   setLight('golden');
+  {const s=neighbours.courier.story;if(resumeAt&&s.festival_t!==null&&festivalOpen(s)&&Math.hypot(resumeAt[0]-festX,resumeAt[1]-festY)<festivalRules.guests.ground_m)evening();}
+  // The evening as a place of its own (festival-arena.js): a Christmas card as he walks in, a lean world behind it, a wall, and
+  // the camera's look round. Leaving by a gate or the map ends the festival; he is put outside the first gate in the light he came in.
+  arena=createFestivalArena({rules:festivalRules,renderer,scene,camera,cloudPass,ground:(x,y)=>ground.height(x,y),hitTest,navigation,soundscape,hide:[sky,horizonRange],cats:()=>folk.api.world.cats.map(c=>({id:c.id,x:c.body.state.x,y:c.body.state.y,z:c.body.state.z,speed:c.body.state.speed})),flourish:(...a)=>folk.api.flourish(...a),
+    face:(id,at,seconds)=>folk.api.command(id,{verb:'face',at,seconds}),log:runLog});
+  let lightBefore=null;
+  enterFestival=()=>arena.enter(async stand=>{
+    lightBefore=lightName;leaveTag('travel');
+    navigation.placeOnFoot(stand.x,stand.y,stand.heading);evening();updateShadow(true);
+  });
+  leaveFestival=()=>arena.leave(async out=>{
+    neighbours.courier.did({event:'festival_over'});
+    if(lightBefore&&lightBefore!==lightName){setLight(lightBefore);document.getElementById('light').value=lightBefore;timeOfDay=lightBefore;}
+    navigation.placeOnFoot(out.x,out.y,out.heading);updateShadow(true);
+  });
+  addEventListener('keydown',e=>{if(e.code==='KeyE'&&festivalGate>=0&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();leaveFestival();}},true);
 
   const player=()=>navigation.mode==='orbit'?null:navigation.mode==='fly'?{x:camera.position.x,y:-camera.position.z,z:camera.position.y}:navigation.state;
   // Grass pressed aside by the player and springing back behind them (MEADOW_PUSH_GLSL): where they
@@ -1426,7 +1477,7 @@ export async function main() {
   // Read-only inspection hook used for repeatable visual/performance checks.
   const visibilityToggle=document.getElementById('visibility-spotlight'),adaptiveToggle=document.getElementById('adaptive');
   const playerVisibility=createPlayerVisibility(camera,renderer,[placements.group,forest.group,geology?.group,riverGranite.group,gorgeGranite.group,gondola.group].filter(Boolean),[placements.group,gondola.group]);
-  window.tumbler = { ghostRace, raceCourse, ropeSwings, rockBake, neighbours, talkScene, folkLayer:folk, winter, festival, fogSim, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
+  window.tumbler = { get arena(){return arena;}, catFur, setFur, ghostRace, raceCourse, ropeSwings, rockBake, neighbours, talkScene, folkLayer:folk, winter, festival, fogSim, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
     get mode(){return reflectionSelect.value;},set mode(v){if(['off','mirror','layered'].includes(v))reflectionSelect.value=v;},layered,movers,probes:probeData,keep:mirrorKeep,get stats(){return reflectionSelect.value==='layered'?layered?.stats:mirror?.stats;},get target(){return mirror?.target;},get scale(){return mirror?.scale;},set scale(v){if(mirror)mirror.scale=v;},get reach(){return mirror?.reach;},set reach(v){if(mirror)mirror.reach=v;}},falls,organoid,tutor,boltzman,guided,parakiteTour,playerUI,setUiMode,arriveAt,places,startParakite,startParamotor,passTime,mountainMapStats,play,toTumbleHill,setTumbleMode, folk:folk.api,gondola,airCues,riverGranite,gorgeGranite,walkHeight,meadowAir,meadowWind,generators,startup,begin:beginGame,flightRig, distantTreeShadows, scene, camera, renderer, controls, navigation, character, firstPerson, paraSignals, paraPass, paraStreaks, soundscape, salvage, ride: { config: rideConfig, snowAt, surfaceAt, height: rideHeight, hitTest, worldmap, setActivity }, freeride: { config: freerideConfig, rig: freerideRig, grind, traction: freeTraction }, forest, treeShadows, cloudPass, actorShadows, ground, terrain, geology, speedflying, transition, forestFloor, forestSoil, ecology, closeMeadow, cornLilies, meadow, metrics, views, setView, setLight, provenance: {files:verifiedFiles}, stats: { terrain:terrain.stats,forest: forest.stats, meadow: meadow.stats, placements: placements.stats } };
   async function prepareFirstView(){
     presenting=false;startup.ready=false;startup.rendered=false;startup.playing=false;
@@ -1455,7 +1506,7 @@ export async function main() {
         actorFocus.set(pilot?.x??camera.position.x,pilot?.z??camera.position.y,-(pilot?.y??-camera.position.z));
         actorShadows.update(actorFocus,style.sun.value);
         renderMirror();
-        cloudPass.render({strength:Number(motionSelect.value),submerged:underwater.active,sun,target:paraPass.supported?paraPass.target:null});
+        renderWorld({strength:Number(motionSelect.value),submerged:underwater.active,sun,target:paraPass.supported?paraPass.target:null});
         if(paraPass.supported)paraPass.render(cloudPass.opaque.depthTexture,{smear:0,lens:0,velocity:[0,0,0]});
       },
       signature:()=>JSON.stringify([renderer.info.memory,renderer.info.programs.length,forest.stats.adopted.lodCounts,meadow.stats.tiles,forestFloor.stats.plants]),
@@ -1644,6 +1695,7 @@ export async function main() {
     folk.update(Math.min(delta,50)/1000,onFoot,!!guide);
     neighbours?.update(Math.min(delta,50)/1000,navigation.mode,navigation.state,{flying:!!flightConfig.modes[navigation.mode]&&navigation.state?.grounded===false,onHead:ecology.visits.bee.v.state==='perch',
       lesson:['idle','offering'].includes(parakiteTour.phase)?lessonEnd:'active',hold:parakiteTour.cinematic?'scene':parakiteTour.phase!=='idle'?'lead':null});
+    if(arena){const s=navigation.state;if(arena.shouldEnter(festivalOpen(neighbours.courier.story),s))enterFestival();festivalGate=arena.update(Math.min(delta,50)/1000,s);}
     talkScene?.update(Math.min(delta,50)/1000);
     toyEffects?.update(Math.min(delta,50)/1000,performance.now()/1000);
     const game=navigation.mode==='walk'?tagView():null,watch=game?.partner;
@@ -1741,7 +1793,7 @@ export async function main() {
       const presentation=paraSignals.sample,para=paraPass.supported&&airborne&&presentation.active&&Number(motionSelect.value)>0&&(presentation.smear>.001||presentation.lens>.001);
       if(para)paraPass.prepare();
       renderMirror();
-      cloudPass.render({strength:Number(motionSelect.value),submerged:underwater.active,sun,target:para?paraPass.target:null});
+      renderWorld({strength:Number(motionSelect.value),submerged:underwater.active,sun,target:para?paraPass.target:null});
       if(para)paraPass.render(cloudPass.opaque.depthTexture,presentation);
     }
     catch (error) { stopped = true;presenting=false;loading.fail(error);status.textContent = `Render error: ${error.message}`; console.error(error); return; }
