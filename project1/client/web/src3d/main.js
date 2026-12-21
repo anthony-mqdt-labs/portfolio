@@ -104,7 +104,7 @@ import {planRopeLights,buildRopeLights} from './rope-lights.js';
 import {nextHour,courseHour} from './journey-hours.js';
 import {createCoursePoints} from './course-points.js';
 import {createCatFur} from './cat-fur.js';
-import {createFurFrame,markCat} from './cat-fur-frame.js';
+import {createFurFrame,keepCoverage,markCat} from './cat-fur-frame.js';
 import {createFestivalArena} from './festival-arena.js';
 
 const root = new URL('../../../', import.meta.url);
@@ -907,7 +907,7 @@ export async function main() {
   const cloudPass=createCloudPass(renderer,scene,camera,worldmap.atmosphere,ground,{march:new URLSearchParams(location.search).get('cloudMarch')==='full'?'full':'reproject',samples:4});
   // Cat fur (cat-fur.js): a combed nap and locks that stand at the outline, on every cat; arms, legs, paws, feet and tails fray
   // in the finished frame instead (cat-fur-frame.js). '' is the old fur (four shells on the Ronin), kept for comparison.
-  markCat(character.object);markCat(scene.getObjectByName('cat_folk'));
+  markCat(character.object);markCat(scene.getObjectByName('cat_folk'));for(const layer of meadow.layers)keepCoverage(layer.material);
   const furFrame=createFurFrame(renderer,scene,camera,cloudPass.opaque),furSubject=new T.Vector3();
   const catFur=createCatFur([character.object,...scene.getObjectByName('cat_folk').children],{ronin:character.object});
   const setFur=kind=>{catFur.set(kind);folk.api.refreshDetail();};setFur('fins');

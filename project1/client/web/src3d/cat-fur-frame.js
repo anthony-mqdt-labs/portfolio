@@ -9,6 +9,7 @@
  * The code is written only while `begin` holds the fog's far distance at 10,000 km (past 1000 m the game's fog reads only
  * the near distance, so nothing moves); every other pass (lake movers, impostor bakes, probes) sees alpha as coverage. */
 import * as T from '../vendor/three.module.min.js';
+import {MOVER_ORDER} from './reflections.js';
 
 const CODE=`
 #if defined( USE_FOG ) && defined( OPAQUE ) && ! defined( FOG_EXP2 )
@@ -26,7 +27,7 @@ const CODE=`
       gl_FragColor.a=.53+styleLight*.44;
     #endif
   }
-#elif defined( USE_FOG ) && defined( ALPHA_TO_COVERAGE ) && ! defined( FOG_EXP2 )
+#elif defined( USE_FOG ) && defined( ALPHA_TO_COVERAGE ) && ! defined( TUMBLER_SOFT ) && ! defined( FOG_EXP2 )
   // Here alpha is coverage, and half-covered samples would resolve into the codes above. All or nothing, while fur is drawn.
   if(fogFar>.5e7){if(gl_FragColor.a<.5)discard;gl_FragColor.a=1.;}
 #endif
@@ -38,11 +39,20 @@ if(!T.ShaderChunk.opaque_fragment.includes('styleLight'))T.ShaderChunk.opaque_fr
 const soft=new Set();
 function holdCode(on){for(const m of soft){
   if(on){m.userData.styleBlending=m.blending;m.blendSrc=T.SrcAlphaFactor;m.blendDst=m.blending===T.AdditiveBlending?T.OneFactor:T.OneMinusSrcAlphaFactor;m.blendSrcAlpha=T.ZeroFactor;m.blendDstAlpha=T.OneFactor;m.blending=T.CustomBlending;}
-  else m.blending=m.userData.styleBlending;}}
+  else m.blending=m.userData.styleBlending;}
+  // Coverage is taken from the shader's alpha before blending, so these keep their soft edges and still write no alpha.
+  for(const m of covered){
+    if(on){m.userData.styleBlending=m.blending;m.blendSrc=T.OneFactor;m.blendDst=T.ZeroFactor;m.blendSrcAlpha=T.ZeroFactor;m.blendDstAlpha=T.OneFactor;m.blending=T.CustomBlending;}
+    else m.blending=m.userData.styleBlending;}}
+
+const covered=new Set();
+/** Grass is mostly less than half covered: cut to all or nothing, far blades vanish and near ones turn hard and dark. These
+ * materials keep their coverage and leave the code beneath them as it is, so cats must be drawn after them (markCat). */
+export function keepCoverage(m){covered.add(m);(m.defines??={}).TUMBLER_SOFT='';m.needsUpdate=true;}
 
 /** Every material under `root` is a cat: the surface code says so. Call before the material first compiles. */
 export function markCat(root){
-  root.traverse(node=>{for(const m of node.isMesh?[node.material].flat():[]){if(m.transparent)soft.add(m);if(m.defines?.TUMBLER_CAT===undefined){(m.defines??={}).TUMBLER_CAT='';if(/^fur/.test(m.name))m.defines.TUMBLER_FUR='';m.needsUpdate=true;}}});
+  root.traverse(node=>{for(const m of node.isMesh?[node.material].flat():[]){if(m.transparent)soft.add(m);else node.renderOrder=Math.max(node.renderOrder,MOVER_ORDER);if(m.defines?.TUMBLER_CAT===undefined){(m.defines??={}).TUMBLER_CAT='';if(/^fur/.test(m.name))m.defines.TUMBLER_FUR='';m.needsUpdate=true;}}});
 }
 
 const PRELUDE=`
