@@ -18,7 +18,7 @@ export function hemisphereDirection(u,v){
   return new T.Vector3(x,Math.max(0,1-Math.abs(x)-Math.abs(z)),z).normalize();
 }
 
-export function bakeOctahedralImpostor(renderer,source,captureMaterial,recipe=null){
+export function bakeOctahedralImpostor(renderer,source,captureMaterial,recipe=null,alphaRange=null){
   const bounds=new T.Box3(),point=new T.Vector3();
   const position=source.attributes.position,index=source.index;
   const count=index?.count??position.count;
@@ -73,11 +73,17 @@ export function bakeOctahedralImpostor(renderer,source,captureMaterial,recipe=nu
   const material=new T.MeshBasicMaterial({map:atlas.texture,alphaTest:.19,alphaToCoverage:true,fog:true});
   const depthUniform={value:atlas.depthTexture},normalUniform=recipe?{value:atlas.textures[1]}:null;
   material.defaultAttributeValues={...material.defaultAttributeValues,forestInterval:[0,1]};
-  material.onBeforeRender=updateTreeSunShadow;
+  const screenSamples=renderer.getContextAttributes?.()?.antialias,multisampling={value:0};
+  material.onBeforeRender=renderer=>{
+    updateTreeSunShadow();
+    const target=renderer.getRenderTarget();
+    multisampling.value=Number(target?target.samples>1:Boolean(screenSamples));
+  };
   material.onBeforeCompile=shader=>{
     sunShadowShader(shader);
     shader.uniforms.uOctCenter={value:center};
     shader.uniforms.uOctDepth=depthUniform;
+    shader.uniforms.uOctMultisampling=multisampling;
     shader.uniforms.uOctSun=style.sun;
     if(recipe)Object.assign(shader.uniforms,{
       uOctNormal:normalUniform,uOctSunTint:treeLighting.sun,uOctSkyTint:treeLighting.fill,uOctGroundTint:treeLighting.ground,
@@ -124,6 +130,7 @@ export function bakeOctahedralImpostor(renderer,source,captureMaterial,recipe=nu
     `);
     shader.fragmentShader=TREE_ATLAS_GLSL+`
       uniform sampler2D uOctDepth;
+      uniform float uOctMultisampling;
       ${normalVaryings}
       ${recipe?`uniform sampler2D uOctNormal;
       uniform vec3 uOctSunTint,uOctSkyTint,uOctGroundTint;
@@ -191,7 +198,13 @@ export function bakeOctahedralImpostor(renderer,source,captureMaterial,recipe=nu
       diffuseColor*=color;
     `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`
-      #include <alphatest_fragment>
+      ${alphaRange?`// Thin sprays average to little alpha at this size. Fill them as the sliced stage before this one does.
+      if(uOctMultisampling>.5){
+        diffuseColor.a=smoothstep(${alphaRange.map(v=>v.toFixed(4)).join(',')},diffuseColor.a);
+        if(diffuseColor.a<=0.)discard;
+      }else{
+        #include <alphatest_fragment>
+      }`:'#include <alphatest_fragment>'}
       float threshold=fract(dot(floor(gl_FragCoord.xy),vec2(.754877666,.569840296)));
       if(threshold<vOctInterval.x||threshold>=vOctInterval.y)discard;
     `);
@@ -200,7 +213,9 @@ export function bakeOctahedralImpostor(renderer,source,captureMaterial,recipe=nu
         vec3 transformed=mat3(vOctNormalX,vOctNormalY,vOctNormalZ)*local;
         vec3 N=normalize(transformed+vec3(0.,1e-7,0.)),L=normalize(uOctSun);
         vec3 V=isOrthographic?vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]):normalize(cameraPosition-vOctWorld);
-        float nl=dot(N,L),leaf=step(.5,octSurface.a),ao=clamp(mix(octSurface.a/.49,(octSurface.a-.5)*2.,leaf),0.,1.);
+        // The bake codes wood as 0-.49 and leaf as .5-1, both rising with openness. A small mip averages the two, so split
+        // the value smoothly: a hard cut at .5 read every even mix of twig and needle as a fully shaded leaf, near black.
+        float nl=dot(N,L),coded=octSurface.a*2.,leaf=clamp(coded-.75,0.,1.),ao=clamp(coded-leaf,0.,1.);
         vec3 fill=mix(uOctGroundTint,uOctSkyTint,N.y*.5+.5);
         float sunlight=cloudObjectLight(vOctWorld,L)*actorSunLight(vOctWorld)*scenerySunLight(vOctWorld,N*sign(nl));
         float diffuse=nl*.5+.5,scaled=diffuse*(uOctBands-1.);
@@ -216,7 +231,7 @@ export function bakeOctahedralImpostor(renderer,source,captureMaterial,recipe=nu
   };
   // These fit constants are embedded in GLSL and vary by source.
   const fitKey=[side,boleTop,center.x,center.z].map(value=>value.toFixed(8)).join(':');
-  material.customProgramCacheKey=()=> 'octahedral-hemisphere-depth-'+Boolean(recipe)+'-'+fitKey;
+  material.customProgramCacheKey=()=> 'octahedral-hemisphere-depth-'+Boolean(recipe)+'-'+(alphaRange??'')+'-'+fitKey;
   return {geometry,material,target:atlas,depthUniform,normalUniform,textureBytes:atlas.width*atlas.height*(4*4/3*atlas.textures.length+2),
     detail:{views:VIEWS*VIEWS,resolution:RESOLUTION,triangles:2,depth:true,normals:!!recipe}};
 }

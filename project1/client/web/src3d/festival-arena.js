@@ -87,6 +87,9 @@ function createBackdrop(){
   return {mesh,targets,dispose(){targets.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());geometry.dispose();}};
 }
 
+/** Catmull-Rom from b to c, for the opening shots. */
+export const spline=(a,b,c,d,t,out)=>{const t2=t*t,t3=t2*t;return out.set(0,0,0).addScaledVector(a,-.5*t3+t2-.5*t).addScaledVector(b,1.5*t3-2.5*t2+1).addScaledVector(c,-1.5*t3+2*t2+.5*t).addScaledVector(d,.5*t3-.5*t2);};
+
 /** {rules, spot (scene point of the festival, Vector3), renderer, scene, camera, cloudPass, ground(x,y), hitTest,
  * navigation, soundscape, hide: [objects drawn only far off: sky, horizon], root (DOM), cats() → the guests' {id, x, y, z},
  * flourish(id, kind, delay_s, dur_s): a guest hops, cheers or sways (folk.js); face(id, at, seconds): a standing guest turns to
@@ -134,7 +137,6 @@ export function createFestivalArena({rules,renderer,scene,camera,cloudPass,groun
     const times=[0];for(const s of A.intro.seconds)times.push(times.at(-1)+s);
     navigation.suspend(true);document.body.classList.add('festival-intro');intro={shots,times,t:0,look:new T.Vector3()};
   }
-  const spline=(a,b,c,d,t,out)=>{const t2=t*t,t3=t2*t;return out.set(0,0,0).addScaledVector(a,-.5*t3+t2-.5*t).addScaledVector(b,1.5*t3-2.5*t2+1).addScaledVector(c,-1.5*t3+2*t2+.5*t).addScaledVector(d,.5*t3-.5*t2);};
   function stepIntro(dt){
     const {shots,times}=intro,end=times.at(-1);intro.t=Math.min(end,intro.t+dt);
     // Eased overall, so it leaves and arrives at rest; Catmull-Rom between the shots.

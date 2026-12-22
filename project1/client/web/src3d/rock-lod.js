@@ -19,7 +19,7 @@ function deadfallBark(material,[length,radius,taper]){
  const original=material.onBeforeCompile;
  material.onBeforeCompile=shader=>{
   original.call(material,shader);
-  shader.uniforms.uTreeRedBark={value:1};
+  shader.uniforms.uTreeBarkKind={value:3};
   shader.vertexShader='varying vec3 vDeadfall,vDeadfallUp;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvDeadfall=position;vDeadfallUp=normal;');
   shader.fragmentShader='varying vec3 vDeadfall,vDeadfallUp;\n'+TREE_WOOD_GLSL+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    float deadRelief=0.;

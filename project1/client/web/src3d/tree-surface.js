@@ -15,7 +15,7 @@ export function createTreeSurface(recipe,{sun,winter=null,shadowShader=null,inte
   const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:!inspection&&!mask,alphaToCoverage:Boolean(sprayMap)});
   const sideCutoff=sprayMap&&recipe.spraySideCutoff!==undefined;
   if(inspection||mask)material.toneMapped=false;
-  material.userData.treeRedBark=recipe.leafProfile==='redwood';
+  material.userData.treeBarkKind=({redwood:1,pine:2})[recipe.leafProfile]??0;material.userData.treeBarkFlutes=recipe.barkFlutes==='village'?1:0;
   material.defaultAttributeValues={[interval]:[0,1],leafKind:[0],canopyAO:[1]};
   material.onBeforeCompile=shader=>{
     shadowShader?.(shader);Object.assign(shader.uniforms,forestUniforms());
@@ -23,7 +23,7 @@ export function createTreeSurface(recipe,{sun,winter=null,shadowShader=null,inte
       uNeedleEnabled:needleSwap.enabled,uNeedleOrigin:needleSwap.origin});
     if(sprayMap){shader.uniforms.uTreeSprayMap={value:sprayMap};shader.uniforms.uTreePalette={value:palette.map(rgb=>new T.Vector3(...rgb))};shader.uniforms.uTreeCutoff={value:recipe.sprayCutoff??(recipe.leafProfile==="redwood"?.37:.3)};}
     if(sideCutoff)shader.uniforms.uTreeSideCutoff={value:recipe.spraySideCutoff};
-    Object.assign(shader.uniforms,{uVisibilityFeather:visibilityFeather,uTreePlayFocus:inspection||mask||capture?{value:new T.Vector4()}:treePlayFocus,uTreeRedBark:{value:+material.userData.treeRedBark},uTreeSun:sun,uTreeWinter:winter??{value:0},uTreeSunTint:treeLighting.sun,uTreeSkyTint:treeLighting.fill,uTreeGroundTint:treeLighting.ground,uTreeBands:{value:recipe.toonBands},uTreeRim:{value:recipe.rimStrength},
+    Object.assign(shader.uniforms,{uVisibilityFeather:visibilityFeather,uTreePlayFocus:inspection||mask||capture?{value:new T.Vector4()}:treePlayFocus,uTreeBarkKind:{value:material.userData.treeBarkKind},uTreeBarkFlutes:{value:material.userData.treeBarkFlutes},uTreeSun:sun,uTreeWinter:winter??{value:0},uTreeSunTint:treeLighting.sun,uTreeSkyTint:treeLighting.fill,uTreeGroundTint:treeLighting.ground,uTreeBands:{value:recipe.toonBands},uTreeRim:{value:recipe.rimStrength},
       uTreeOcclusion:{value:recipe.canopyShade},uTreeTransmission:{value:recipe.transmission*Math.exp((.4-recipe.leafThickness)*1.4)}});
     shader.vertexShader=`attribute float leafKind,canopyAO;attribute vec2 ${interval};varying float vTreeLeaf,vTreeAO;varying vec2 vTreeInterval,vTreeUV;varying vec3 vTreeNormal,vTreeWorld,vTreeLocal;\n`+shader.vertexShader;
     if(needleSwap)shader.vertexShader='attribute float needleCard;uniform vec3 uNeedleOrigin;varying vec2 vNeedleCard;\n'+shader.vertexShader;
@@ -106,7 +106,7 @@ export function createTreeSurface(recipe,{sun,winter=null,shadowShader=null,inte
       #include <opaque_fragment>
     `);
   };
-  material.customProgramCacheKey=()=> `tree-surface-v12-${interval}-${Boolean(shadowShader)}-${Boolean(sprayMap)}-${Boolean(sideCutoff)}-${inspection}-${mask}-${capture}-${needleSwap?.detail??"none"}-${octSurface}`;
+  material.customProgramCacheKey=()=> `tree-surface-v13-${interval}-${Boolean(shadowShader)}-${Boolean(sprayMap)}-${Boolean(sideCutoff)}-${inspection}-${mask}-${capture}-${needleSwap?.detail??"none"}-${octSurface}`;
   if(!mask)material.studioMaskMaterial=createTreeSurface(recipe,{sun,winter,shadowShader,interval,sprayMap,palette,mask:true,capture,needleSwap});
   return material;
 }

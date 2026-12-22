@@ -73,7 +73,7 @@
     "about": "The evening as a place of its own (S6). Coming within enter_m on foot while the festival is open shows the Christmas card, and behind it the world is made lean (festival-arena.js); he comes out at the first gate, inside, and the camera shows him the evening: shots move from one [east, north, up] offset of the spot to the next, looking at `to`, for `seconds` each, the last to just behind him. A wall at radius_m keeps every walker in. Within gate_m of a gate he is asked whether to go; going, or the map's Exit festival, ends the festival and leaves him out_m beyond the first gate.",
     "radius_m": 200, "enter_m": 190, "wall_cell_m": 4, "wall_height_m": 120, "gate_m": 4, "in_m": 8, "out_m": 8,
     "intro": {"seconds": [4.5, 4.5, 3.5], "shots": [
-      {"from": [-60, -70, 26], "to": [0, 0, 4]},
+      {"from": [-60, -70, 40], "to": [0, 0, 4]},
       {"from": [20, -40, 9], "to": [0, 2, 3]},
       {"from": [44, -27, 3.2], "to": [37.6, -22.9, 1.2]}]}
   }

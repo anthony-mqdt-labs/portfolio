@@ -106,7 +106,7 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
     if(here_now&&lineFor(cat,said))return [said];
     if(hello.length&&lineFor(cat,hello[0]))return hello;
     const topics=[...(cat.id===giver&&(has('parcel_dropped')||has('parcel_wet'))?['parcel_tumbled']:[]),...(cat.id===giver&&has('very_late')?['parcel_late']:[]),
-      ...(has('news_told')&&!here_now?['festival']:[]),...(has('winter')?['winter']:[])];
+      ...(has('news_told')&&!has('festival_over')&&!here_now?['festival']:[]),...(has('winter')?['winter']:[])];
     const topic=topics.map(intent=>({intent,fresh:true})).find(t=>lineFor(cat,t));
     return [topic??{intent:'farewell'}];
   }

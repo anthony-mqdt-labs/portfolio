@@ -78,10 +78,13 @@ const HALF_SLICE_WOOD={giant:317,redwood:291,pine:347,fir:310,village:300};
 // An upper-hemisphere atlas can extrapolate a few degrees around the
 // horizon. Keep spatial coverage when the eye sees appreciable underside.
 const MIN_IMPOSTOR_ELEVATION_Y=-.17;
+// Fir sprays average to little alpha in the far picture. This fills it to the cover of the sliced stage before it
+// (measured in the scene over 1,000-1,600 far firs a view; a wider range thins them, a narrower one fattens them).
+const FAR_FIR_ALPHA=[.04,.35];
 export function climbTreeStages(stages,kind){
   const [,mid,spatial,far]=browserTreeStages(stages,kind);
   const cards={...spatial.cards,layers:6,woodTriangles:HALF_SLICE_WOOD[kind]};
-  return [{...mid,lod:0},{...spatial,lod:1,cards},{...far,lod:2,cards},{...mid,lod:3,representation:'octahedral'}];
+  return [{...mid,lod:0},{...spatial,lod:1,cards},{...far,lod:2,cards},{...mid,lod:3,representation:'octahedral',alphaRange:kind==='fir'?FAR_FIR_ALPHA:undefined}];
 }
 
 /** Retain every spray and the rooted bole; spend remaining faces on complete
@@ -317,7 +320,7 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
           const sourceMaterial=treeMaterial(stage.recipe,{sprayMap,palette:g.userData.treePalette,shadowShader:null,capture:true,octSurface});
           let kept=false;
           try{
-            if(stage.representation==='octahedral')return bakeOctahedralImpostor(renderer,g,sourceMaterial,octSurface?stage.recipe:null);
+            if(stage.representation==='octahedral')return bakeOctahedralImpostor(renderer,g,sourceMaterial,octSurface?stage.recipe:null,stage.alphaRange);
             if(stage.representation==='slices'){
               // A relight keeps drawing with this capture material, so the kit owns it from here.
               const sliced=bakeTreeSlices(renderer,g,sourceMaterial,stage.cards),release=sliced.dispose;kept=true;

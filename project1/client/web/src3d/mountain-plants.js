@@ -149,7 +149,7 @@ function fern(near){
 
 export function buildMountainPlants(plants){
   const group=new T.Group();group.name='mountain_plants';
-  const material=treeMaterial({toonBands:4,rimStrength:.2,canopyShade:.8,transmission:.45,leafThickness:.3,sprayCutoff:.4},{sprayMap:boughTexture(),palette:['#182820','#324631','#5b7046'].map(x=>new T.Color(x).toArray())});
+  const material=treeMaterial({toonBands:4,rimStrength:.2,canopyShade:.8,transmission:.45,leafThickness:.3,sprayCutoff:.4,leafProfile:'pine'},{sprayMap:boughTexture(),palette:['#182820','#324631','#5b7046'].map(x=>new T.Color(x).toArray())});
   const shapes={juniper:[juniper(true),juniper(false),juniper(false,true)],pine:[pine(true),pine(false),pine(false,true)],fern:[fern(true),fern(false)]},tiles=new Map(),dummy=new T.Object3D(),batches=[];
   const stats={plants:plants.length,near:0,triangles:0};
   for(const p of plants){const key=`${p[3]},${Math.floor(p[0]/TILE)},${Math.floor(p[1]/TILE)}`;if(!tiles.has(key))tiles.set(key,[]);tiles.get(key).push(p);}
