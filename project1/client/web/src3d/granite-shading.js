@@ -7,16 +7,6 @@ let minerals;
 const neutralMap=new DataTexture(new Uint8Array([0,128,128,128]),1,1,RGBAFormat);neutralMap.needsUpdate=true;
 export const mountainUniforms={uMountainMap:{value:neutralMap},uMountainGrid:{value:new Vector4(0,0,0,0)}};
 export const mountainMapStats={ms:0,size:0};
-const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
-/** Value noise on a lattice, for x and y from 0 to `span`: deterministic, and each lattice point's value is made once for the million samples
- * that share it. */
-function latticeNoise(span,seed){
- const n=Math.floor(span)+2,points=new Float64Array(n*n);for(let b=0;b<n;b++)for(let a=0;a<n;a++)points[b*n+a]=random(a+seed,b-seed*.7);
- const at=(a,b)=>points[b*n+a];
- return (x,y)=>{
- const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
- const top=at(ix,iy)*(1-u)+at(ix+1,iy)*u,bottom=at(ix,iy+1)*(1-u)+at(ix+1,iy+1)*u;return top*(1-v)+bottom*v;};
-}
 export const MOUNTAIN_SLOPE_RANGE=1.5;
 let creases;
 import {groundLayers} from './turf-texture.js';
@@ -66,8 +56,20 @@ export const graniteTextures=()=>({uGraniteMinerals:{value:graniteMinerals()},uG
  * the heights plus a little noise, so gullies follow each face's true fall line
  * and cannot detach from the terrain. Presentation only: ground and collision
  * never see it, and mips filter it across every distance and terrain LOD.
+ * Everything it uses is inside it: setMountainMap sends its source to a worker.
  */
-export function bakeMountainMap({values,resolution:n,quad}){
+export function bakeMountainMap({values,resolution:n,quad,range=MOUNTAIN_SLOPE_RANGE}){
+ const random=(x,y)=>{const v=Math.sin(x*127.1+y*311.7)*43758.5453;return v-Math.floor(v);};
+ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+ /** Value noise on a lattice, for x and y from 0 to `span`: deterministic, and each lattice point's value is made once for the million samples
+  * that share it. */
+ function latticeNoise(span,seed){
+  const n=Math.floor(span)+2,points=new Float64Array(n*n);for(let b=0;b<n;b++)for(let a=0;a<n;a++)points[b*n+a]=random(a+seed,b-seed*.7);
+  const at=(a,b)=>points[b*n+a];
+  return (x,y)=>{
+  const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
+  const top=at(ix,iy)*(1-u)+at(ix+1,iy)*u,bottom=at(ix,iy+1)*(1-u)+at(ix+1,iy+1)*u;return top*(1-v)+bottom*v;};
+ }
  const count=n*n,height=new Float64Array(count),base=values,slopeAt=(r,c)=>Math.hypot(base[r*n+Math.min(n-1,c+1)]-base[r*n+Math.max(0,c-1)],base[Math.min(n-1,r+1)*n+c]-base[Math.max(0,r-1)*n+c])/(2*quad);
  // Each cell's slope, read three times below.
  const slope=new Float64Array(count);for(let r=0,i=0;r<n;r++)for(let c=0;c<n;c++,i++)slope[i]=slopeAt(r,c);
@@ -120,13 +122,23 @@ export function bakeMountainMap({values,resolution:n,quad}){
   const h=carved[i],exposure=.5+(h-mean(r,c,near))/9*.14+(h-mean(r,c,mid))/30*.3+(h-mean(r,c,far))/120*.3;
   const relief=.7*smooth(.35,.8,slope[i]);
   const dx=(addedAt(r,c+1)-addedAt(r,c-1))/(2*quad)+relief*((fine(r,c+1)-fine(r,c-1))/(2*quad)-(mean(r,c+wide,wide)-mean(r,c-wide,wide))/(2*wide*quad)),dy=(addedAt(r+1,c)-addedAt(r-1,c))/(2*quad)+relief*((fine(r+1,c)-fine(r-1,c))/(2*quad)-(mean(r+wide,c,wide)-mean(r-wide,c,wide))/(2*wide*quad));
-  data[i*4]=encode(gully[i]);data[i*4+1]=encode(exposure);data[i*4+2]=encode(dx/MOUNTAIN_SLOPE_RANGE*.5+.5);data[i*4+3]=encode(dy/MOUNTAIN_SLOPE_RANGE*.5+.5);
+  data[i*4]=encode(gully[i]);data[i*4+1]=encode(exposure);data[i*4+2]=encode(dx/range*.5+.5);data[i*4+3]=encode(dy/range*.5+.5);
  }
  return data;
 }
-/** Bake the map for this landscape and publish it to every granite material. */
-export function setMountainMap(grid){
- const start=performance.now(),n=grid.resolution,data=bakeMountainMap({values:grid.values,resolution:n,quad:grid.quad});
+/** The bake off the page's thread: two seconds of arithmetic that nothing else in the loading waits for. Here, if a worker cannot run. */
+function bakeAside(job){
+ const here=()=>bakeMountainMap(job);
+ if(typeof Worker==='undefined')return Promise.resolve().then(here);
+ return new Promise(resolve=>{
+  const url=URL.createObjectURL(new Blob([`const bake=${bakeMountainMap};onmessage=e=>{const d=bake(e.data);postMessage(d,[d.buffer]);};`],{type:'text/javascript'}));
+  let worker;const done=data=>{worker?.terminate();URL.revokeObjectURL(url);resolve(data);};
+  try{worker=new Worker(url);worker.onmessage=e=>done(e.data);worker.onerror=e=>{e.preventDefault();done(here());};worker.postMessage(job);}catch{done(here());}
+ });
+}
+/** Bake the map for this landscape and publish it to every granite material; settles when it is there. */
+export async function setMountainMap(grid){
+ const start=performance.now(),n=grid.resolution,data=await bakeAside({values:grid.values,resolution:n,quad:grid.quad,range:MOUNTAIN_SLOPE_RANGE});
  const texture=new DataTexture(data,n,n,RGBAFormat);texture.wrapS=texture.wrapT=ClampToEdgeWrapping;
  texture.generateMipmaps=true;texture.minFilter=LinearMipmapLinearFilter;texture.magFilter=LinearFilter;texture.anisotropy=8;texture.needsUpdate=true;
  mountainUniforms.uMountainMap.value=texture;

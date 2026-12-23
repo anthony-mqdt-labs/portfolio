@@ -285,6 +285,10 @@ export function onRock(ground,x,y,hash){
   if(ground.underStone?.(x,y))return true;
   const h=ground.height(x,y);if(h===null)return false;
   const e=ground.height(x+1,y)??h,w=ground.height(x-1,y)??h,n=ground.height(x,y+1)??h,s=ground.height(x,y-1)??h;
+  return tooSteep(h,e,w,n,s,hash);
+}
+/** onRock's slope rule, from heights already read: at the point, and a metre east, west, north and south. */
+export function tooSteep(h,e,w,n,s,hash){
   const steep=Math.hypot((e-w)*.5,(n-s)*.5);
   return h>60?steep>.42+.36*hash:steep>.65+.45*hash;
 }

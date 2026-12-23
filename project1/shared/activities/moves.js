@@ -55,8 +55,11 @@ export function stepWater(state,input,dt,config,world){
   const swims=config.swim&&world.waterAt,bed=(x,y)=>world.waterAt(x,y)?world.floorHeight(x,y):world.height(x,y);
   let s=stepGround(state,input,dt,config,world,swims?bed:world.height);
   const water=swims&&world.waterAt(s.x,s.y);
-  if(water&&water.depth>=config.swim.exit_depth_m&&(s.grounded||s.z<=water.surface_z+1e-6||s.jumpPhase==='bounce'))
-    s={...s,sliding:false,mode:'swim',balance:undefined,grounded:false,jumpPhase:'grounded',jumpTime:0,jumpBuffer:0,chainLeft:0,vz:0,swimPhase:'wade'};
+  if(water&&water.depth>=config.swim.exit_depth_m&&(s.grounded||s.z<=water.surface_z+1e-6||s.jumpPhase==='bounce')){
+    // A fall into deep water goes on into it (swim.js): `plunge` is the speed he broke the surface at.
+    const c=config.swim,fall=Math.max(0,-(state.vz??0)),plunges=c.plunge_mps&&fall>=c.plunge_mps&&water.depth>=c.plunge_depth_m;
+    s={...s,sliding:false,mode:'swim',balance:undefined,grounded:false,jumpPhase:'grounded',jumpTime:0,jumpBuffer:0,chainLeft:0,vz:plunges?-fall:0,plunge:plunges?fall:undefined,swimPhase:plunges?'dive':'wade'};
+  }
   return s;
 }
 

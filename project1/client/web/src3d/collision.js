@@ -104,7 +104,7 @@ export function buildWorldCollision(placement,assets,treePlan=null,branchData=nu
       shapes.push({id:id(k),min:[b.min.x,-b.max.z,b.min.y],max:[b.max.x,-b.min.z,b.max.y],kind});
     });
   });
-  // Trunks for decoration (rope lights wrap the village trunks): each with its bark profile [[z, radius], ...].
+  // Trunks for decoration (rope lights wrap the village trunks): each with its species' bark profile [[height, radius], ...] and `scale`.
   const trunks=shapes.filter(s=>s.type==='trunk').map(s=>s.trunk);
   return Object.assign(createCollisionIndex(shapes),{branchesNear:createBranchIndex(branchTrees),stairs,grindLines,trunks});
 }

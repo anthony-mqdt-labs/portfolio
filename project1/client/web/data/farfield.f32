@@ -1,2 +1,2 @@
 TUMBLER_ASSET_PARTS_V1
-{"byteLength":36216324,"parts":[{"path":"client/web/data/farfield.part-000.f32","byteLength":16777216},{"path":"client/web/data/farfield.part-001.f32","byteLength":16777216},{"path":"client/web/data/farfield.part-002.f32","byteLength":2661892}]}
+{"byteLength":17548920,"parts":[{"path":"client/web/data/farfield.part-000.f32","byteLength":16777216},{"path":"client/web/data/farfield.part-001.f32","byteLength":771704}],"grid":{"width":3009,"byteLength":36216324}}

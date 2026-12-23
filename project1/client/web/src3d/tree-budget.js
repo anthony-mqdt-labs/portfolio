@@ -39,10 +39,18 @@ export function allocateTreeLods(trees,budgets=TREE_BUDGETS,{promoted=false}={})
   const competing=[];
   for(const tree of trees){
     const lod=wanted(tree);
-    if(lod<farthest)competing.push({tree,lod});else{used[lod]+=tree.costs[lod];result.push({tree,lod});}
+    if(lod<farthest)competing.push({tree,lod,rank:priority(tree)});else{used[lod]+=tree.costs[lod];result.push({tree,lod});}
   }
-  competing.sort(({tree:a},{tree:b})=>(promoted?Number(!!b.climbing)-Number(!!a.climbing):0)||Number(b.clearance<14)-Number(a.clearance<14)||
-    (a.clearance<14&&b.clearance<14?a.clearance-b.clearance:0)||priority(b)-priority(a)||a.id-b.id);
+  // Whole-number answers: a decimal one makes a throwaway object, tens of thousands of them a frame.
+  competing.sort((p,q)=>{
+    const a=p.tree,b=q.tree;
+    if(promoted&&!!a.climbing!==!!b.climbing)return a.climbing?-1:1;
+    const near=a.clearance<14;
+    if(near!==b.clearance<14)return near?-1:1;
+    if(near&&a.clearance!==b.clearance)return a.clearance<b.clearance?-1:1;
+    if(p.rank!==q.rank)return p.rank>q.rank?-1:1;
+    return a.id<b.id?-1:a.id>b.id?1:0;
+  });
   for(const entry of competing){
     const tree=entry.tree;let lod=entry.lod;
     while(lod<farthest&&remaining[lod]<tree.costs[lod])lod++;

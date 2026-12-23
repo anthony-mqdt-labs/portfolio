@@ -13,6 +13,7 @@ import {command,setController,seeOff} from '../npc/folk.js';
 import {remember} from '../npc/mind.js';
 import {record,saveMinds,loadMinds} from '../npc/memory.js';
 import {authoredLine} from '../npc/voice.js';
+import {perform} from '../npc/visemes.js';
 import {createWitness} from '../npc/witness.js';
 import {claim} from '../npc/claims.js';
 import {setInfluence,storyInfluences} from '../npc/influence.js';
@@ -31,7 +32,11 @@ import {createDirector,stepDirector} from './director.js';
 /** late_s: a press this soon after an offer slipped away still does it, if the cat is within late_m. No ride is offered
  * ride_gap_s after any other offer, nor within owed_m of someone whose parcel he has. */
 const PRESS={late_s:.5,late_m:5,ride_gap_s:1.5,owed_m:8};
+/** The one cat noise of a scene, before the words of its line: seconds. */
+export const MEOW_S=.75;
 const LEAVE_M=9,NOTICE_S=.2,BLIMP_M=40,THANKS=.4,READ_S=1.6,READ_CPS=15;
+/** How long a line stays up: to be read, and to be said. */
+export const holdOf=(text,extra=0)=>Math.max(READ_S+text.length/READ_CPS,perform(text).seconds+extra+.5);
 /** A cat with something for the player sets off once they are between near_m and far_m, stops at the folk's
  * arrive_m from them, and comes again only after they have been away_m off. */
 const MEET={near_m:8,far_m:25,away_m:30,hold_s:30,give_up_s:40};
@@ -120,20 +125,20 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
   /** `scene`: 'ask', 'take', 'give' or 'news' (the news an interrupted delivery still owes) for the conversations the client films, else null. */
   function begin(cat,script,scene=null,more={}){talk={cat,script:[...script],text:null,tone:null,until:0,scene,said:[],peak:false,peaked:false,...more};next();}
   /** Say a line to the player himself, up for `hold` seconds. This is what counts as having met, unlike a remark (witness.js). */
-  function speak(cat,text,hold=READ_S+text.length/READ_CPS){
-    if(!ears.tell(cat,text))return false;
+  function speak(cat,line,hold=holdOf(line.text)){
+    if(!ears.tell(cat,line.text,line))return false;
     cat.said.until=world.time+hold;lastTalk[cat.id]=world.time;cat.mind.memory.first.talked??=world.time;
     return true;
   }
   function next(){
     for(let beat;beat=talk.script.shift();){
       const line=lineFor(talk.cat,beat);if(!line)continue;
-      const cat=talk.cat,hold=READ_S+line.text.length/READ_CPS;
+      // One cat noise a scene, on the first of its most felt lines that has words; the words come after it.
+      const peak=!!beat.peak&&!!talk.scene&&!talk.peaked,cat=talk.cat,hold=holdOf(line.text,peak?MEOW_S:0);
       // Stand and face him for as long as it takes to read.
       command(world,cat,{verb:'wait',seconds:hold+1,talking:true});command(world,cat,{verb:'face',at:'player',seconds:hold+1});
-      if(!speak(cat,line.text,hold))continue;
-      // One cat noise a scene, on the first of its most felt lines that has words.
-      const peak=!!beat.peak&&!!talk.scene&&!talk.peaked;
+      if(!speak(cat,line,hold))continue;
+      if(peak)cat.said.lead=MEOW_S;
       Object.assign(talk,{beat:beat.beat??null,text:line.text,tone:line.tone,until:world.time+hold,peak,peaked:talk.peaked||peak});talk.said.push(line);beat.done?.();
       return;
     }
@@ -185,7 +190,7 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
     for(const o of r.out){
       if(o.event){happened([{event:o.event,by:o.by}]);continue;}
       const cat=world.cats.find(c=>c.id===o.cat);if(!cat)continue;
-      if(o.say){const line=lineFor(cat,{intent:o.say,beat:o.beat??null});if(line)speak(cat,line.text);continue;}
+      if(o.say){const line=lineFor(cat,{intent:o.say,beat:o.beat??null});if(line)speak(cat,line);continue;}
       if(o.command.verb==='stop'&&cat.id===led){command(world,cat,o.command);setController(world,cat,'auto');led=null;continue;}
       if(o.cat===intro.lead.by&&o.command.verb==='go_to'&&!led){led=cat.id;setController(world,cat,'agent');}
       command(world,cat,o.command);

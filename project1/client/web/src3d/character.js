@@ -2,6 +2,9 @@
 import {createWallPose} from './wall-pose.js';
 import {createGaze,boneNamed} from './gaze.js';
 import {createBoneLayer} from './tag-moves.js';
+import {createFace} from './face.js';
+import {createActor} from './acting.js';
+import {diverTurns,pathPitch} from './diver.js';
 import * as T from '../vendor/three.module.min.js';
 import { buildAssetMeshes } from './glb.js';
 import { installCharacterSurfaces } from './character-surface.js';
@@ -12,13 +15,15 @@ import { createKatanaFx } from './katana-fx.js';
 import { createTumbleBody, createGauge } from './tumble-body.js';
 // fall_tumble (author_moves.py) keys the hips' pitch at frames 2, 10, 18: 20°, 360°, 720°, tucked between.
 const TUMBLE_FRAMES=20,tumbleFrame=spin=>{const a=20+(((spin*180/Math.PI-20)%360)+360)%360;return a<=360?2+(a-20)/340*8:10+(a-360)/360*8;};
-const PAW_RADIUS=.05,FOOT_REACH_M=.2,PLANTED_M=.03,BODY_RISE_S=.07,BODY_DROP_S=.006,FLIP_PIVOT_M=.85,FLIP_START=.42,FLIP_END=.85,ROLL_PIVOT_M=.42,ROLL_START=.12,ROLL_END=.78,STRETCH=.1,SQUASH=.16;
+const PAW_RADIUS=.05,FOOT_REACH_M=.2,PLANTED_M=.03,BODY_RISE_S=.07,BODY_DROP_S=.006,FLIP_PIVOT_M=.85,PRONE_PIVOT_M=.55,FLIP_START=.42,FLIP_END=.85,ROLL_PIVOT_M=.42,ROLL_START=.12,ROLL_END=.78,STRETCH=.1,SQUASH=.16;
 
 export function createCharacter(asset, config) {
   const object = new T.Group();
   object.name = 'player_cat_ronin';
   const model = buildAssetMeshes(asset);
   const textures=new Set(),skeletons=new Set(),geometries=new Set();
+  // His face (face.js), cut before the fur shells are made over it; and the actor that plays it (acting.js), on his own clock.
+  const visage=createFace(model),actor=createActor({energy:.9,seed:3});if(visage)visage.skin.userData.face=visage;
   model.traverse(node=>{if(node.isMesh){geometries.add(node.geometry);if(node.material.map)textures.add(node.material.map);if(node.isSkinnedMesh)skeletons.add(node.skeleton);}});
   model.scale.setScalar(config.scale);
   model.position.y = -config.sole_y_m * config.scale;
@@ -35,6 +40,9 @@ export function createCharacter(asset, config) {
   let lookTarget=null;
   // Extra bone turns for one frame at a time (a tag move acted out: tag-moves.js), laid on last and undone first.
   const extraLayer=createBoneLayer(model,object);let extraTurns=null;
+  const playLayer=createBoneLayer(model,object);
+  // Diving and swimming under water (diver.js), about his own body, however it is pitched. `prone` 0..1: how far he is in it.
+  const diveLayer=createBoneLayer(model,model);let prone=0,stroke=0,carrying=null,divePhase='swim';
   const gestureBase=new Map();
   function restoreGesture(){for(const [bone,q] of gestureBase)bone.quaternion.copy(q);gestureBase.clear();}
   function applyGesture(){
@@ -91,7 +99,7 @@ export function createCharacter(asset, config) {
   // Leg rotations as the clip left them, put back before the mixer runs so IK
   // never accumulates on a channel the playing clip does not animate.
   const legPose=[];
-  const v=()=>new T.Vector3(),q=()=>new T.Quaternion();
+  const v=()=>new T.Vector3(),q=()=>new T.Quaternion();let acting=false;
   /** Turn a bone by a world-space rotation. */
   function turnWorld(bone,rotation){
     const parent=bone.parent.getWorldQuaternion(q()).invert(),world=bone.getWorldQuaternion(q());
@@ -225,7 +233,8 @@ export function createCharacter(asset, config) {
   function update(dt, pose, speed = 0, context = {}) {
     tumbleBody.restore();
     lastSpeed=speed;
-    const jump=context.jump;
+    // context.dive {phase:'air'|'plunge', vx, vy, vz, speed, height_m}: falling head first over deep water, or still carried by the fall under it.
+    const swimming=pose==='swim'?context.swim:null,dive=context.dive??(swimming?.plunge?{...swimming,phase:'plunge'}:null),under=!dive&&['dive','hover'].includes(swimming?.swimPhase),jump=dive?null:context.jump;
     const dodging=context.slide?.dodging;
     const sliding=(context.slide?.sliding||dodging)&&config.slide_clip;
     // A big drop lands in a deep crouch over the (longer) shared landing phase.
@@ -247,7 +256,8 @@ export function createCharacter(asset, config) {
     const pivoting=pivotLeft>0&&!jump;
     // Into and out of the water: a one-off wade-in or scramble-out before the next loop.
     const swims=config.swim_clips;swimShotLeft-=dt;
-    if(swims&&(pose==='swim')!==(lastPose==='swim')&&lastPose!==null){swimShot=pose==='swim'?swims.enter:swims.exit;swimShotLeft=actions[swimShot].getClip().duration;actions[swimShot].reset();}
+    if(dive||prone>.5)swimShotLeft=0;  // he went in head first: no wading in
+    else if(swims&&(pose==='swim')!==(lastPose==='swim')&&lastPose!==null){swimShot=pose==='swim'?swims.enter:swims.exit;swimShotLeft=actions[swimShot].getClip().duration;actions[swimShot].reset();}
     const shot=swimShotLeft>0?swimShot:null;
     // context.bodyClip / context.tailClip audition a named clip on that layer (studio).
     // Down on the slope (shared/activities/balance.js): authored clips scrubbed by the
@@ -256,7 +266,7 @@ export function createCharacter(asset, config) {
     const bal=context.balance,down=pose==='balance'&&bal;
     const balanceClip=!down?null:bal.phase==='trip'?config.fall_clips?.bounce:['tumble','roll'].includes(bal.phase)?config.fall_clips?.tumble
       :bal.phase==='slide'?(config.idle_sequence??[]).find(step=>step.hold)?.clip:config.landing?.heavy;
-    const name = context.bodyClip??balanceClip??(sliding?config.slide_clip:null)??shot??authoredJump??(pivoting?pivotClip:null)??(pose==='idle'?idleExtra():null)??(pose==='climb'?climbClip(context.climb):null)??(pose==='swim'?swimClip(context.swim):null)??config.clips[runOut?gaitFor(speed,config.walk,config.clips):['jump','climb','swim'].includes(pose)?'idle':pose];
+    const name = context.bodyClip??(dive?config.swim_clips?.dive:null)??balanceClip??(sliding?config.slide_clip:null)??shot??authoredJump??(pivoting?pivotClip:null)??(pose==='idle'?idleExtra():null)??(pose==='climb'?climbClip(context.climb):null)??(pose==='swim'?swimClip(context.swim):null)??config.clips[runOut?gaitFor(speed,config.walk,config.clips):['jump','climb','swim'].includes(pose)?'idle':pose];
     const action = actions[name];
     if (!action) throw new Error(`Unknown Ronin pose ${pose}`);
     if (action !== current) {
@@ -315,13 +325,14 @@ export function createCharacter(asset, config) {
     const leanGoal=['stroll','walk','run'].includes(pose)||context.pedalYaw?Math.max(-.3,Math.min(.3,Math.atan(speed*(context.turnRate??0)/9.81)+knocked)):0;
     // A stumble wobbles; a tumble flails a little sideways as it goes over.
     const wobble=bal?.phase==='stumble'?Math.sin(elapsed*9)*.22:down&&bal.phase==='tumble'?Math.sin(bal.spin*.5)*.45:0;
-    lean+=(leanGoal+wobble-lean)*(1-Math.exp(-dt*8));model.rotation.z=-lean;
+    const bank=dive||under?Math.max(-.7,Math.min(.7,(context.turnRate??0)*.22)):0;
+    lean+=(leanGoal+bank+wobble-lean)*(1-Math.exp(-dt*8));model.rotation.z=-lean;
     // Starts and stops: pitch into acceleration (forward), back against braking.
     // Running with the blade drawn, he leans his whole body into it.
     const pitchGoal=['idle','stroll','walk','run'].includes(pose)?Math.max(-.18,Math.min(.22,.7*Math.atan((context.accel??0)/9.81)))+(bal?.phase==='stumble'?.18:0)+(pose==='run'&&katanaState==='run'?.14:0)
       // A dive points his (prone) body along its path: nose down going down.
       :down?(bal.phase==='trip'?1.1*Math.min(1,bal.progress??0)**2:bal.phase==='slide'?-.35:bal.phase==='recover'?.5*(1-(bal.progress??0)):0)
-      :pose==='swim'&&context.swim?.swimPhase==='dive'?Math.max(-1.2,Math.min(1.2,Math.atan2(-(context.swim.vz??0),Math.max(.1,context.swim.speed??0)))):0;
+      :dive?pathPitch(dive):under?Math.max(-1.35,pathPitch(swimming)):0;
     // The moving triple somersaults forward from just before the apex until
     // early in the drop. It is a presentation of the core's `flip` jump style;
     // a contract without that clip keeps the authored tuck untouched.
@@ -379,7 +390,7 @@ export function createCharacter(asset, config) {
     for(const [bone,rotation] of legPose.reverse())bone.quaternion.copy(rotation);legPose.length=0;
     // Hit-stop: on a landed blow the animation all but freezes for a beat; physics does not.
     // Undone in reverse of how they were laid on: extra, expression, then gaze, then gesture.
-    extraLayer.restore();
+    diveLayer.restore();extraLayer.restore();playLayer.restore();visage?.restore();
     for(const [bone,rotation] of expressionBase)bone.quaternion.copy(rotation);expressionBase.clear();
     gaze.restore();restoreGesture();
     if(chargeActive&&chargeHeld&&katanaState==='attack'&&katanaAction.time>=.45){katanaAction.time=.45;katanaAction.paused=true;}
@@ -396,6 +407,15 @@ export function createCharacter(asset, config) {
     expression=intent.name;
     for(const k of ['lid','lower','ear','eye'])face[k]+=(intent[k]-face[k])*(1-Math.exp(-dt*12));
     expressionNodes.forEach((bone,i)=>{if(!bone)return;expressionBase.set(bone,bone.quaternion.clone());const angle=eyePose&&i<2?0:i===0?face.lid:i===1?face.lower:i===4?face.eye:face.ear;bone.quaternion.multiply(q().setFromAxisAngle(v().set(1,0,0),angle));});
+    const play=actor.idle&&!acting?null:actor.update(elapsed,dt);acting=false;
+    if(visage){visage.set(carrying?{...play?.face,open:.34+.12*carrying.struggle,wide:.5}:play?.face);if(play)visage.turn(play);}
+    prone+=((dive||under?1:0)-prone)*(1-Math.exp(-dt*(dive?9:5)));
+    if(prone>.01){
+      const way=dive??swimming??{},v=dive?.speed??Math.hypot(way.vx??0,way.vy??0,way.vz??0);if(dive||under)divePhase=dive?dive.phase:swimming.swimPhase==='hover'?'hover':'swim';
+      stroke+=dt*(divePhase==='hover'?3.2:4.5+Math.min(6,v)*1.5);model.updateWorldMatrix(true,true);
+      diveLayer.apply(diverTurns({phase:divePhase,speed:v,t:elapsed,w:prone,turn:context.turnRate??0,stroke,struggle:carrying?.struggle??0}));
+    }
+    if(play&&pose==='idle'&&!extraTurns){object.updateMatrixWorld(true);playLayer.apply(play.bones);}
     if(extraTurns){extraLayer.apply(extraTurns);extraTurns=null;}
     if(katana){
       const events=katanaAction.getClip().userData?.events??[];
@@ -427,6 +447,8 @@ export function createCharacter(asset, config) {
       if(gaps.length)barkFit=Math.max(-.6,Math.min(.6,barkFit+gaps.reduce((a,b)=>a+b)/gaps.length*(1-Math.exp(-dt*15))));
       model.position.z=barkFit;
     }else barkFit=0;
+    // Head down he turns about his hips: state.z stays his feet's height when level, and his middle does not swing.
+    if(prone>.01){const k=prone*PRONE_PIVOT_M*config.scale;model.position.y+=k*(1-Math.cos(pitch));model.position.z-=k*Math.sin(pitch);}
     // Turn the somersault about his middle rather than his soles.
     if(flip){model.position.y+=FLIP_PIVOT_M*config.scale*(1-Math.cos(flip));model.position.z-=FLIP_PIVOT_M*config.scale*Math.sin(flip);}
     if(rollTurn){model.position.y+=ROLL_PIVOT_M*config.scale*(1-Math.cos(rollTurn));model.position.z-=ROLL_PIVOT_M*config.scale*Math.sin(rollTurn);}
@@ -529,7 +551,16 @@ export function createCharacter(asset, config) {
     model.updateWorldMatrix(true,true);const head=gestureBones.head;if(!head)return out;
     head.localToWorld(out.top.copy(TOP_LOCAL));head.localToWorld(out.nose.copy(NOSE_LOCAL));return out;
   }
-  const api = { object, model, update, wallPose, /** Look at a core-frame point {x, y, z} (head, then eye), or null to look ahead. */ lookAt(target){lookTarget=target?{x:target.x,y:target.y,z:target.z}:null;}, /** Extra bone turns for the next update only ({bone: [x, y, z]}, tag-moves.js). */ pose(turns){extraTurns=turns;}, setScale, spike, wake, toggleKatana, attack, interruptAttack, setCharge, onCue:null, onStrike:null, mixer, actions, gesture, anchors,
+  const MOUTH_LOCAL=new T.Vector3(0,.118,.252),across=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI/2);
+  const api = { object, model, update, wallPose, face:visage,
+    /** Where a thing held in his mouth is, in the scene: its middle and its turn, lying across his jaw. */
+    mouth(at,turn){const head=gestureBones.head;head.updateWorldMatrix(true,false);head.localToWorld(at.copy(MOUTH_LOCAL));if(turn)head.getWorldQuaternion(turn).multiply(across);return at;},
+    /** Something in his mouth, {struggle 0..1}, or null: his jaw holds it and his head goes with its struggles. */
+    carry(held){carrying=held;},
+    /** Someone is saying `line` (shared/npc/visemes.js) to him, `ago` s into it: he listens, awake. hear(null): they are done. */
+    hear(line,ago=0){if(line){wake();actor.hear(line,elapsed-ago);acting=true;}else actor.hush();},
+    /** A cat noise of his own: his mouth goes with it. */
+    meow(seconds,delay=0){actor.meow(elapsed+delay,seconds);acting=true;}, /** Look at a core-frame point {x, y, z} (head, then eye), or null to look ahead. */ lookAt(target){lookTarget=target?{x:target.x,y:target.y,z:target.z}:null;}, /** Extra bone turns for the next update only ({bone: [x, y, z]}, tag-moves.js). */ pose(turns){extraTurns=turns;}, setScale, spike, wake, toggleKatana, attack, interruptAttack, setCharge, onCue:null, onStrike:null, mixer, actions, gesture, anchors,
     /** Animated planted feet measured before IK, for contact-driven presentation. */
     get footContacts(){return footContacts;},
     /** True while the idle sequence holds a seated pose (he has stood still long enough to sit). */
@@ -543,6 +574,8 @@ export function createCharacter(asset, config) {
     get attacking(){return katanaState==='attack';},
     get charging(){return chargeActive;},
     get expression(){return expression;},
+    /** The sun on his blade, seen from `eye` (scene), once the camera is placed (katana-fx.js). */
+    glint(eye,dt,flashes){fx?.glint(eye,dt,flashes);},get flare(){return fx?.flare??0;},
     /** Camera shake amplitude (m) a landed blow asks for; decays by itself. */
     get shake(){return shake;},
     /** Paws the playing body clip has planted now: [{bone, target}] (from glTF extras.contacts). */

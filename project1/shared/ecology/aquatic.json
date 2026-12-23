@@ -44173,6 +44173,80 @@
    "seed": 356258
   }
  ],
+ "shoals": [
+  {
+   "id": "shoal_0",
+   "centre_m": [
+    -378.0,
+    75.0,
+    30.0
+   ],
+   "radius_m": 26.0,
+   "depth_range_m": [
+    1.5,
+    7.0
+   ],
+   "count": 420,
+   "form": "ball",
+   "size": 0.3,
+   "look": "silver",
+   "seed": 71
+  },
+  {
+   "id": "shoal_1",
+   "centre_m": [
+    -455.0,
+    115.0,
+    30.0
+   ],
+   "radius_m": 34.0,
+   "depth_range_m": [
+    1.5,
+    8.0
+   ],
+   "count": 300,
+   "form": "ribbon",
+   "size": 0.34,
+   "look": "silver",
+   "seed": 84
+  },
+  {
+   "id": "shoal_2",
+   "centre_m": [
+    -318.0,
+    25.0,
+    30.0
+   ],
+   "radius_m": 20.0,
+   "depth_range_m": [
+    1.5,
+    8.0
+   ],
+   "count": 90,
+   "form": "ball",
+   "size": 0.38,
+   "look": "perch",
+   "seed": 97
+  },
+  {
+   "id": "shoal_3",
+   "centre_m": [
+    548.95,
+    200.19,
+    30.0
+   ],
+   "radius_m": 22.0,
+   "depth_range_m": [
+    1.5,
+    7.0
+   ],
+   "count": 120,
+   "form": "ball",
+   "size": 0.28,
+   "look": "silver",
+   "seed": 110
+  }
+ ],
  "rafts": [
   {
    "centre_m": [

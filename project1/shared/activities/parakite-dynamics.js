@@ -5,8 +5,9 @@ import { rotateFlightVector, rotationalFlightSnapshot, stepRotationalFlight } fr
 const G = 9.81;
 const DYNAMIC_PRESSURE = 1.225 / 2;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
-const add = (a, b, scale = 1) => a.map((value, i) => value + scale * b[i]);
-const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+// Written out, not map and reduce: these run tens of thousands of times a second while anyone flies.
+const add = (a, b, scale = 1) => [a[0] + scale * b[0], a[1] + scale * b[1], a[2] + scale * b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],

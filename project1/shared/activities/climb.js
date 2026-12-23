@@ -2,16 +2,20 @@
  * can be climbed from the trunk records clients attach to tree colliders.
  */
 
-/** Trunk radius at height z: linear in the profile's [z, r] rows, held at its ends. */
-export function trunkRadiusAt(trunk,z){
-  const p=trunk.profile;
+/** Radius at height z of a profile's [z, r] rows, linear between them and held at the ends. */
+function radiusIn(p,z){
   if(z<=p[0][0])return p[0][1];
   for(let i=1;i<p.length;i++)if(z<=p[i][0]){const [z0,r0]=p[i-1],[z1,r1]=p[i];return r0+(r1-r0)*(z-z0)/(z1-z0);}
   return p.at(-1)[1];
 }
+// Rows are world heights and radii, unless the record has a `scale`: then they are its species' own, shared by
+// every tree of it, up from `base_z` (colliders.js).
+const placedRadius=(t,rows,z)=>t.scale?radiusIn(rows,(z-t.base_z)/t.scale)*t.scale:radiusIn(rows,z);
+/** Radius of a trunk's bark, or of a crown, at world height z. */
+export const trunkRadiusAt=(trunk,z)=>placedRadius(trunk,trunk.profile,z);
 
 const chest=.9,body=.5;
-export const climbRadiusAt=(trunk,z)=>trunkRadiusAt({profile:trunk.climb_profile??trunk.profile},z);
+export const climbRadiusAt=(trunk,z)=>placedRadius(trunk,trunk.climb_profile??trunk.profile,z);
 const holdRadius=(trunk,z,c)=>climbRadiusAt(trunk,z)+c.hold_m;
 
 /** How far his body is from the bark, at whichever of his collision heights is

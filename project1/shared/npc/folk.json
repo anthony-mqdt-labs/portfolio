@@ -31,9 +31,9 @@
       "time_out": ["Aww, already?", "Time out? Fine…"], "bye": ["Bye! Come play again!", "See you later!"],
       "waved_off": ["Oh… maybe later then."], "ran_off": ["You ran off in the middle of tag!"],
       "played_on": ["You missed a great game of tag!", "We played till we dropped after you left!"], "seek": ["Wanna play tag?", "Tag? Come on!"], "seek_no": ["Not now.", "Maybe later."]}},
-  "routines": {"note": "B5: hours a cat keeps. world.hour is the journey's light (client journey-hours.js: golden late afternoon, amber golden hour, dusk twilight, bluehour, twilight dusk); an activity named here for this cat and hour gets habit added to its score, and with no entry for the cat, evening's does. No hour (tools, tests): no habits.",
+  "routines": {"note": "B5: hours a cat keeps. world.hour is the journey's light (client journey-hours.js: golden late afternoon, amber golden hour, dusk twilight, bluehour, twilight dusk, moon full moon, fog morning fog); an activity named here for this cat and hour gets habit added to its score, and with no entry for the cat, evening's does. No hour (tools, tests): no habits.",
     "habit": 0.5,
-    "evening": {"bluehour": "sit", "twilight": "nap"},
+    "evening": {"bluehour": "sit", "twilight": "nap", "moon": "nap"},
     "cats": {
       "tobu": {"golden": "fish", "amber": "fish"}, "hollis": {"amber": "fish", "dusk": "fish"}, "ash": {"golden": "tend", "dusk": "gaze", "bluehour": "gaze"},
       "saffi": {"golden": "fly"}, "sable": {"golden": "fly"}, "kiri": {"amber": "fly"}, "juno": {"golden": "tinker", "amber": "fly"},

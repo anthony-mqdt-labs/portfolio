@@ -28,6 +28,21 @@ const FACES={
   original:{eye:[.12,1.34,.224],eyeRadii:[.092,.088,.078],eyeFront:.20,reach:false,
     bare:[[[0,1.196,.315],[.082,.043,.065]],[[-.118,1.348,.23],[.118,.092,.09]]]},
 };
+// The katana's blade, in its bones' frame (Y runs to the tip): which way the cutting edge faces.
+export const BLADE_EDGE=new T.Vector3(.735,0,.678).normalize();
+/** Per vertex: how near the cutting edge (0 at the ridge and the spine .. 1) and how far along the blade (m). Also the
+ * blade's axis and edge directions in the mesh's own frame, for its glint. */
+function bladeSurface(mesh,part){
+  let bone=mesh;while(bone&&!bone.isBone)bone=bone.parent;
+  const local=new T.Matrix4().copy(bone.matrixWorld).invert().multiply(mesh.matrixWorld),back=local.clone().invert(),g=mesh.geometry,P=g.attributes.position,n=P.count;
+  const p=Array.from({length:n},(_,i)=>new T.Vector3().fromBufferAttribute(P,i).applyMatrix4(local)),keen=p.map(q=>q.dot(BLADE_EDGE)>.004?1:0),data=new Float32Array(n*2);
+  // The point belongs to the edge on the faces that carry the edge to it.
+  const index=g.index?.array??[...p.keys()],long=Math.max(...p.map(q=>q.y)),point=part==='blade.4';
+  for(let i=0;i<index.length;i+=3){const f=[index[i],index[i+1],index[i+2]];if(point&&f.some(k=>keen[k]))for(const k of f)if(p[k].y>long-.001)keen[k]=1;}
+  p.forEach((q,i)=>data.set([keen[i],q.y+Number(part.at(-1))*.15],i*2));
+  g.setAttribute('aBlade',new T.BufferAttribute(data,2));
+  return {axis:new T.Vector3(0,1,0).transformDirection(back),edge:BLADE_EDGE.clone().transformDirection(back)};
+}
 const vec3=values=>`vec3(${values.map(value=>value.toFixed(3)).join(',')})`;
 
 export function installCharacterSurfaces(model, faceName='ronin') {
@@ -70,6 +85,9 @@ export function installCharacterSurfaces(model, faceName='ronin') {
       }`});
   for(const mesh of meshes){
     const source=mesh.material,name=source.name,part=mesh.parent.name;
+    // The model's glowing edge strips are straight bars on a tapering blade: they never lay along its edge.
+    if(/^blade_edge/.test(part)||/^blade_edge/.test(mesh.name)){mesh.removeFromParent();mesh.geometry.dispose();source.dispose();continue;}
+    const blade=name==='steel'?bladeSurface(mesh,part):null;
     const fur=/^fur/.test(name),knit=name==='beanie',cloth=/hakama|sash|flannel/.test(name);
     const rest=new T.Matrix4().multiplyMatrices(inverse,mesh.matrixWorld),scale=new T.Vector3();rest.decompose(new T.Vector3(),new T.Quaternion(),scale);
     const length=part==='head' ? .013 : part==='cat_tail' || part.startsWith('cheek') ? .014 : /^chest_ruff/.test(part) ? .02 : .009;
@@ -117,6 +135,32 @@ export function installCharacterSurfaces(model, faceName='ronin') {
           vec3 sunView=normalize((viewMatrix*vec4(uSun,0.)).xyz);
           float glint=pow(max(dot(normal,normalize(sunView+normalize(vViewPosition))),0.),40.);
           reflectedLight.directSpecular+=vec3(glint*3.5*directSun);`);
+        // The blade: darker polished flats, a pale tempered band with a wavy line, and a bright cutting edge. It mirrors the
+        // sky a little, and the sun runs along the edge as a line of light when the blade lies square to it.
+        if(blade){
+          shader.uniforms.uBladeAxis={value:blade.axis};shader.uniforms.uBladeEdge={value:blade.edge};
+          shader.vertexShader='attribute vec2 aBlade;uniform vec3 uBladeAxis,uBladeEdge;varying vec2 vBlade;varying vec3 vBladeAxis,vBladeEdge;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+            vBlade=aBlade;vBladeAxis=(modelViewMatrix*vec4(uBladeAxis,0.)).xyz;vBladeEdge=(modelViewMatrix*vec4(uBladeEdge,0.)).xyz;`);
+          shader.fragmentShader='varying vec2 vBlade;varying vec3 vBladeAxis,vBladeEdge;\n'+shader.fragmentShader
+            .replace('#include <color_fragment>',`#include <color_fragment>
+              float bladeAA=max(.03,fwidth(vBlade.x)),temperAt=.45+.07*sin(vBlade.y*190.)+.04*sin(vBlade.y*83.);
+              float temper=smoothstep(temperAt-bladeAA,temperAt+bladeAA,vBlade.x),keen=smoothstep(.80,.96,vBlade.x);
+              diffuseColor.rgb=mix(diffuseColor.rgb*mix(.62,1.2,temper),vec3(.95,.97,1.),keen);`)
+            .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+              roughnessFactor=mix(.26,.13,temper);`)
+            .replace(/(float directSun=[^\n]*)/,`$1
+              vec3 bladeView=normalize(vViewPosition),bladeSun=normalize((viewMatrix*vec4(uSun,0.)).xyz),bladeHalf=normalize(bladeSun+bladeView);
+              float along=dot(normalize(vBladeAxis),bladeHalf),square=1.-along*along;
+              float faces=smoothstep(-.98,-.8,dot(normalize(vBladeEdge),bladeHalf));
+              float glint=(pow(square,60.)*.5+pow(square,900.)*5.)*faces*mix(temper*.25,1.,keen);
+              #if NUM_DIR_LIGHTS > 0
+                reflectedLight.directSpecular+=directionalLights[0].color*glint*directSun;
+              #endif
+              #if NUM_HEMI_LIGHTS > 0
+                float mirrorUp=(vec4(reflect(-bladeView,normal),0.)*viewMatrix).y;
+                reflectedLight.indirectSpecular+=mix(hemisphereLights[0].groundColor*.25,hemisphereLights[0].skyColor,smoothstep(-.12,.3,mirrorUp))*mix(.12,.3,max(temper*.6,keen));
+              #endif`);
+        }
         // Ears are thin: low sun behind one glows warm through it, strongest
         // where the pinna is thinnest, toward the tip.
         if(/^ear/.test(part))shader.fragmentShader=shader.fragmentShader.replace(/(float directSun=[^\n]*)/,`$1

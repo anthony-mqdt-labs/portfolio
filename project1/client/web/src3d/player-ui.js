@@ -35,15 +35,15 @@ const CONTROLS={
   paraglider:{title:'Paraglider',rows:[
     ['Steer',['A','D'],['L stick']],['Speed bar, brakes',['W','S'],['L stick']],['Brake handles, left and right',['J','K'],['LT','RT']],
     ['Wingovers',['Shift','A','D'],['B','L stick']],['View',['V'],['Y']],
-    ['Look',['Drag','Arrows'],['R stick']],['After landing, unhook',['E'],['X']],['Map',['Esc','M'],['Menu']]]},
+    ['Look',['Drag','Arrows'],['R stick']],['Let go: dive, high over deep water; unhook, after landing',['E'],['X']],['Map',['Esc','M'],['Menu']]]},
   paramotor:{title:'Paramotor',rows:[
     ['Steer',['A','D'],['L stick']],['Speed bar, brakes',['W','S'],['L stick']],['Brake handles, left and right',['J','K'],['LT','RT']],
     ['Motor up, down',['R','F'],['RB','LB']],['Wingovers',['Shift','A','D'],['B','L stick']],['View',['V'],['Y']],
-    ['Look',['Drag','Arrows'],['R stick']],['After landing, unhook',['E'],['X']],['Map',['Esc','M'],['Menu']]]},
+    ['Look',['Drag','Arrows'],['R stick']],['Let go: dive, high over deep water; unhook, after landing',['E'],['X']],['Map',['Esc','M'],['Menu']]]},
   parakite:{title:'Speedflying',rows:[
     ['Steer',['A','D'],['L stick']],['Dive, flare',['W','S'],['L stick']],['Handles, left and right',['J','K'],['LT','RT']],
     ['Wingovers',['Shift','A','D'],['B','L stick']],['View',['V'],['Y']],['Look',['Drag','Arrows'],['R stick']],
-    ['After landing, unhook',['E'],['X']],['Map',['Esc','M'],['Menu']]]},
+    ['Let go: dive, high over deep water; unhook, after landing',['E'],['X']],['Map',['Esc','M'],['Menu']]]},
   gondola:{title:'Gondola',rows:[['Fast travel to the far station',['T'],['RB']],['View',['V'],['Y']],['Look',['Drag','Arrows'],['R stick']],['Map',['Esc','M'],['Menu']]]},
 };
 const MENU_CONTROLS={
@@ -96,7 +96,11 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   const perchRows=PERCH_MODES.map(([mode,label],i)=>el('li',{},el('button',{type:'button',className:'perch-option',onclick:()=>navigation.launchFromTree(mode)},glyph(String(i+1),'key'),el('span',{textContent:label}))));
   const perch=el('aside',{className:'perch-launch',hidden:true,ariaLabel:'Launch from the crown'},el('h3',{textContent:'Crown perch · take to the air'}),el('ol',{},...perchRows),
     el('p',{className:'perch-pad'},glyph('D-pad','pad'),' choose ',glyph('X','pad'),' launch ',glyph('B','pad'),' close'));
-  root.append(card,flightStats,perch,toast,menu);document.body.append(root);
+  // Over deep water with the fall clear: let go of the wing and dive (navigation.canLetGo, the rule E itself keeps).
+  const letGoKeys=el('span',{},glyph('E','key'));
+  const letGo=el('aside',{className:'perch-launch let-go',hidden:true,ariaLabel:'Let go of the wing'},
+    el('button',{type:'button',className:'perch-option',onclick:e=>{e.currentTarget.blur();if(navigation.canLetGo)navigation.changeHarness();}},letGoKeys,el('span',{textContent:'Let go and dive'})));
+  root.append(card,flightStats,perch,letGo,toast,menu);document.body.append(root);
 
   // ---- the map, drawn once from the world
   // The sheet keeps framing the whole valley (every named place), as it did when all of them could be travelled to.
@@ -307,6 +311,14 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
     if(edge(1))sleepPerch();
   }
 
+  // Put away the moment it is no longer safe; shown again only after half a second of it, so a shoreline does not make it blink.
+  let safeSince=null,letGoPad=false;
+  function renderLetGo(now){
+    if(!(active()&&!open&&navigation.canLetGo)){safeSince=null;letGo.hidden=true;return;}
+    safeSince??=now;letGo.hidden=now-safeSince<500;
+    const pad=padConnected();if(pad!==letGoPad){letGoPad=pad;letGoKeys.replaceChildren(pad?glyph('X','pad'):glyph('E','key'));}
+  }
+
   let nextStats=0,shownTouchdown=null;
   function renderFlightStats(now){
     const host=flightStatsDock?.()??root;
@@ -352,7 +364,7 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   const held=new Set();let stickReady=true;
   function poll(now){
     renderCard();
-    renderFlightStats(now);
+    renderFlightStats(now);renderLetGo(now);
     if(active()){
       const pad=[...(navigator.getGamepads?.()??[])].find(p=>p?.connected);
       const edge=i=>{const now=!!pad?.buttons[i]?.pressed,was=held.has(i);now?held.add(i):held.delete(i);return now&&!was;};

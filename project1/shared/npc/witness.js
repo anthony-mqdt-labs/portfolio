@@ -49,8 +49,8 @@ export function createWitness({world,rules,bibles,facts=()=>[]}){
 
   /** Say this and remember having said it. False if the cat could not. A remark is not a meeting: only the
    * courier, which knows who is talking to the player, marks `first.talked`. */
-  function tell(cat,text){
-    if(!command(world,cat,{verb:'say',text}).ok)return false;
+  function tell(cat,text,{tone,act}={}){
+    if(!command(world,cat,{verb:'say',text,tone,act}).ok)return false;
     cat.mind.lastBark=world.time;  // Shared with folk.js barks, so neither talks over the other.
     noteSaid(cat.mind.memory,text);
     return true;
@@ -73,7 +73,7 @@ export function createWitness({world,rules,bibles,facts=()=>[]}){
     if(rule.intent&&world.time-(spoken[event.kind]??-Infinity)>=rule.again_s)for(const cat of saw){
       if(!bible.has(cat.id)||cat.controller!=='auto'||world.time-cat.mind.lastBark<world.config.mind.bark_gap_s)continue;
       const line=authoredLine(bible.get(cat.id),rule.intent,contextFor(cat,{at:event,flying:event.kind==='fly_over',more:event.facts}));
-      if(line&&tell(cat,line.text)){spoke=cat.id;text=line.text;spoken[event.kind]=world.time;break;}
+      if(line&&tell(cat,line.text,line)){spoke=cat.id;text=line.text;spoken[event.kind]=world.time;break;}
     }
     for(const cat of saw){
       record(cat.mind.memory,{t:world.time,kind:event.kind,subject:'player',weight:rule.weight});

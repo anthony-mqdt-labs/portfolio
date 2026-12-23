@@ -5,13 +5,14 @@
  * The placeholder screen is the seam a diegetic transition replaces later.
  */
 import {block,creep,frame,pickShot} from './scene-shots.js';
+import {perform} from '../../../shared/npc/visemes.js';
 import {safeWalkGround} from '../../../shared/activities/walk.js';
 
 const SUMMARY_S=2,SKIP_S=.6,now=()=>performance.now()/1000;
 
-/** `courier`: the courier (shared/story/courier.js). `press()`: neighbours.press. `meow(at)`: a cat noise there.
+/** `courier`: the courier (shared/story/courier.js). `press()`: neighbours.press. `meow(at)`: a cat noise there. `listener`: the player's character (character.js), who hears each line.
  * `figure(id)`: a cat's model. `sun()`: [x, y] toward the sun, or null. `cover(x, y, z)`: how deep in ferns a spot is, 0..1. `playerHeight`: his, metres. */
-export function createTalkScene({camera,canvas,navigation,world,courier,press,meow,soundscape,sun=()=>null,cover=()=>0,figure=()=>null,playerHeight=1.25}){
+export function createTalkScene({camera,canvas,navigation,world,courier,press,meow,soundscape,sun=()=>null,cover=()=>0,figure=()=>null,listener=null,playerHeight=1.25}){
   const box=Object.assign(document.createElement('div'),{className:'talk-scene',hidden:true});
   box.innerHTML='<div class="bar"></div><div class="bar low"></div><div class="line"><strong></strong><p aria-live="polite"></p><small>E / X to go on · Esc to leave <button type="button">Leave</button></small></div><div class="cut"></div>';
   const who=box.querySelector('strong'),words=box.querySelector('p'),cut=box.querySelector('.cut');
@@ -40,7 +41,7 @@ export function createTalkScene({camera,canvas,navigation,world,courier,press,me
     cut.classList.remove('go');void cut.offsetWidth;cut.classList.add('go');
   }
   function close(){
-    navigation.faceToward(null);for(const o of tackle)o.visible=true;
+    navigation.faceToward(null);listener?.hear(null);for(const o of tackle)o.visible=true;
     camera.fov=saved.fov;camera.updateProjectionMatrix();
     const s=navigation.state;navigation.placeOnFoot(s.x,s.y,s.heading);  // the chase camera starts again behind him
     saved=cat=shot=null;box.hidden=true;soundscape?.setDialogueActive(false);
@@ -49,7 +50,7 @@ export function createTalkScene({camera,canvas,navigation,world,courier,press,me
   function film(t,dt){
     if(t.line!==lines){
       lines=t.line;since=0;shot=frame(pickShot({n:lines-1,beat:t.beat,peak:t.peak},shot?.kind),...pair(),side);
-      who.textContent=cat.name;words.textContent=t.text;
+      who.textContent=cat.name;words.textContent=t.text;if(cat.said)listener?.hear(perform(cat.said.text,cat.said),-(cat.said.lead??0));
     }
     since+=dt;
     const [x,y,z]=creep(shot,since),floor=navigation.sampleFloor(x,y)+.6,[ax,ay,az]=shot.aim;

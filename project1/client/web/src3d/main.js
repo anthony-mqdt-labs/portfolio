@@ -62,6 +62,7 @@ import { festivalOpen } from '../../../shared/story/festival.js';
 import { createToyEffects } from './toy-effects.js';
 import { createRunLog, watchPage } from './run-log.js';
 import { createTalkScene } from './talk-scene.js';
+import { meowSpan } from './acting.js';
 import { createTagPresentation } from './tag-presentation.js';
 import { act, place } from './tag-moves.js';
 import { createOrganoid } from './organoid-material.js';
@@ -88,6 +89,8 @@ import { createFreerideRig } from './freeride-rig.js';
 import { createWalkHeight, walkSpawn } from '../../../shared/activities/walk.js';
 import { createWaterContacts, pawSource, meshSource } from './water-contact.js';
 import { createWaterRipples } from './water-ripples.js';
+import { createWaterWaves } from './water-waves.js';
+import { createPlungeFx, plungeSize } from './plunge-fx.js';
 import { setController, stageFlightGuide, stageOnFoot, command, skipAhead } from '../../../shared/npc/folk.js';
 import { wagonDiscs } from '../../../shared/play/contact.js';
 import { metGiver } from '../../../shared/story/director.js';
@@ -99,12 +102,13 @@ import {createWinter,loadWinter,markSnowCaps,winterLight,GROUND_BOUNCE} from './
 import {buildIce} from './ice.js';
 import {createSkates} from './skates.js';
 import {buildFestival} from './festival-decor.js';
-import {createFogSim} from './fog-sim.js';
+import {createFogFlow} from './fog-flow.js';
+import {createFogWake} from './fog-wake.js';
 import {planRopeLights,buildRopeLights} from './rope-lights.js';
-import {nextHour,courseHour} from './journey-hours.js';
+import {JOURNEY,nextHour,courseHour} from './journey-hours.js';
 import {createCoursePoints} from './course-points.js';
 import {createCatFur} from './cat-fur.js';
-import {createFurFrame,keepCoverage,markCat} from './cat-fur-frame.js';
+import {createFurFrame,keepCode,keepCoverage,markCat} from './cat-fur-frame.js';
 import {createFestivalArena} from './festival-arena.js';
 
 const root = new URL('../../../', import.meta.url);
@@ -230,7 +234,7 @@ export async function main() {
   loading.phase('Unpacking the meadow, homes and trees…',1);
   // Bounded parallel loading avoids a serial network waterfall and limits peak
   // parsing memory. Source bytes fall out of scope as each asset is decoded.
-  const paths = [...new Set([...placement.instances.map(i => i.asset),...habitats.plantings.map(i=>i.asset),...aquatic.plantings.map(i=>i.asset),'waterside/duck.glb',...meadowData.species.map(i=>i.asset),'waterside/river_fish.glb','waterside/fish_tail.glb','waterside/frog.glb','waterside/dragonfly_wings.glb',flightConfig.wing_asset,flightConfig.motor_asset,...Object.values(flightConfig.modes).map(m=>m.wing_asset).filter(Boolean),...Object.values(rideConfig.modes).map(m=>m.asset),freerideConfig.unicycle.asset,freerideConfig.wing.asset])];
+  const paths = [...new Set([...placement.instances.map(i => i.asset),...habitats.plantings.map(i=>i.asset),...aquatic.plantings.map(i=>i.asset),'waterside/duck.glb',...meadowData.species.map(i=>i.asset),'waterside/frog.glb','waterside/dragonfly_wings.glb',flightConfig.wing_asset,flightConfig.motor_asset,...Object.values(flightConfig.modes).map(m=>m.wing_asset).filter(Boolean),...Object.values(rideConfig.modes).map(m=>m.asset),freerideConfig.unicycle.asset,freerideConfig.wing.asset])];
   for(const path of [characterConfig.asset,...treePlan.stages.map(stage=>stage.asset),...Object.values(treePlan.profiles??{}).flatMap(p=>p.stages.map(s=>s.asset))])if(!paths.includes(path))paths.push(path);
   // Stone sites (moraine.js) place these after loading, so they must be fetched up front.
   for(const path of ['waterside/river_rock.glb','waterside/sedge.glb','waterside/gravel.glb','waterside/reeds.glb','waterside/split_rock.glb','climb/hold.glb','deadfall/fallen_redwood.glb','deadfall/fallen_limb.glb','meadow/flower_cluster_white.glb','meadow/flower_cluster_violet.glb','meadow/flower_cluster_red.glb','meadow/flower_cluster_orange.glb'])if(!paths.includes(path))paths.push(path);
@@ -263,7 +267,7 @@ export async function main() {
   loading.phase('Sketches into sunlight. Growing the world…',3);
   await nextPaint();await nextPaint();
   const landscapeGrid=landscapeHeightGrid(blockGrid,farGrid);
-  setMountainMap(landscapeGrid);
+  const mountainMap=setMountainMap(landscapeGrid);  // baked in a worker; the first view waits for it
   const horizonData=await fetchData('shared/world/out/horizon_range.json');
   const horizonMap=new T.CanvasTexture(await createImageBitmap(new Blob([await fetchData(horizonData.map.file,false)],{type:'image/png'}),{imageOrientation:'none',colorSpaceConversion:'none'}));
   horizonMap.flipY=false;horizonMap.colorSpace=T.SRGBColorSpace;horizonMap.anisotropy=8;
@@ -316,9 +320,9 @@ export async function main() {
       moon: { direction: [.60,.58,-.55], color: '#b6c6ec', fill: '#2a3962', intensity: .5, ambient: .42, exposure: 1.45, warmth: 0, fog: '#121a2e', windPhase: 'night',
         skySun: [-.55,-.5,.67], twilight: [1,.32,1,1], sky: 'dusk', probes: 'dusk', probeGain: .06, cloudTint: [.05,.055,.08], waterLight: [.07,.09,.15], selfLight: .12, rays: .5, rayTint: [.55,.68,1],
         ropeLights: true, air: { haze: .00016, scale: 600, g: .75, sun: .9, ambient: .25, mist: .004 } },
-      fog: { direction: [.72,.26,.64], color: '#ffe0b0', fill: '#b4c3cf', intensity: 1.75, ambient: 1.55, exposure: 1.08, warmth: .55, fog: '#c6cdcd', windPhase: 'night',
+      fog: { direction: [.72,.26,.64], color: '#ffd29a', fill: '#a9c0d6', intensity: 2.0, ambient: 1.2, exposure: 1.1, warmth: .7, fog: '#cdd6da', windPhase: 'night',
         sky: 'golden', probes: 'day', probeGain: .85, cloudTint: [1,.96,.9], rays: 1.4, rayTint: [1,.93,.8],
-        air: { haze: .00028, scale: 380, g: .8, sun: .9, ambient: .5, mist: .02, fog: .024, top: 17, heave: 10, edge: 9, rollIn: 150 } },
+        air: { haze: .00012, scale: 380, g: .78, sun: 1.5, ambient: .5, mist: .006, fog: .025, age_s: 3600, make: .04, last_s: 1500 } },
     };
   setTreeLighting({...lightPresets.golden,sun:lightPresets.golden.color,ground:'#7a8452'});
   style.sun.value.set(-.64,.48,-.55).normalize();
@@ -363,7 +367,7 @@ export async function main() {
   snowTexture.minFilter=snowTexture.magFilter=T.LinearFilter;snowTexture.needsUpdate=true;style.snow.value=snowTexture;
   // Deadfall glades (placed below) bring ferns and litter out round their fallen trees: within 9 m of one the floor
   // reads as forest. The list fills before the floor's first update.
-  const deadfallFerns=[],fernBoost=(x,y,v)=>{for(const [fx,fy] of deadfallFerns){const d=Math.hypot(x-fx,y-fy);if(d<9)v=Math.max(v??0,.9*(1-d/9)**.7);}return v;};
+  const deadfallFerns=[],fernBoost=(x,y,v)=>{for(let i=0;i<deadfallFerns.length;i++){const dx=x-deadfallFerns[i][0],dy=y-deadfallFerns[i][1];if(Math.abs(dx)>=9||Math.abs(dy)>=9)continue;const d=Math.hypot(dx,dy);if(d<9)v=Math.max(v??0,.9*(1-d/9)**.7);}return v;};
   const floorField={sample:(x,y)=>fernBoost(x,y,forestSoil.sample(x,y)),sampleCover:forestSoil.sampleCover?(x,y)=>fernBoost(x,y,forestSoil.sampleCover(x,y)):undefined};
   let underLog=()=>false;  // set once the deadfall logs are placed, before the floor's first update
   const forestFloor=buildForestFloor(forestCover,floorField,ground,snowAt,(x,y)=>surfaceAt(x,y)==='trail'||underLog(x,y));scene.add(forestFloor.group);
@@ -489,12 +493,12 @@ export async function main() {
   // Nor does grass grow up through a trail's tread: the cover's cells are far coarser than a path.
   ground.underStone=(x,y)=>underStoneOnly(x,y)||underLog(x,y)||(trail(x,y)?.beyond??1)<.2;
   style.cover.value.userData.stoneSites={linked:linked.map(l=>({stones:l.stones.map(r=>[...r.position_m.map(v=>+v.toFixed(1)),+r.scale[0].toFixed(2)]),logs:l.logs.map(r=>[...r.position_m.map(v=>+v.toFixed(1)),+r.yaw_deg.toFixed(0)])})),sites:sites.map(s=>[s.x,s.y,+s.score.toFixed(2)]),seeps:seeps.map(s=>[s.x,s.y,+s.score.toFixed(2)]),screes:screes.map(s=>[s.x,s.y]),deadfalls:deadfalls.map(s=>[s.x,s.y]),solids:stones.filter(r=>!r.scree&&!r.hold).map(r=>({kind:r.deadfall?'log':'boulder',at:r.position_m.slice(0,2),yaw_deg:r.yaw_deg})),deadfallLogs:logs.filter(l=>l.asset.endsWith('fallen_redwood.glb')).map(l=>[...l.position_m.map(v=>+v.toFixed(2)),+l.yaw_deg.toFixed(1),+l.scale[0].toFixed(2)]),outcrops:outcrops.map(s=>[s.x,s.y]),taluses:taluses.map(s=>[s.x,s.y]),mountainPlants:mountainPlants.stats,runs:runs.map(r=>r.map(b=>[...b.position_m.map(v=>+v.toFixed(1)),+b.scale[0].toFixed(2)])),routes:routes.map(r=>({foot:r.path[0].map(v=>+v.toFixed(1)),top:r.path.at(-1).map(v=>+v.toFixed(1)),rise:+r.rise.toFixed(0),holds:r.holds.map(h=>[+h.x.toFixed(2),+h.y.toFixed(2),+h.z.toFixed(2)])})),rills:rills.map(l=>l.filter((_,i)=>i%6===0||i===l.length-1).map(p=>[+p.x.toFixed(1),+p.y.toFixed(1),+p.z.toFixed(2)])),stones:stones.length,plants:sitePlants.length,ms:performance.now()-siteStart};
-  const meadow = buildGrassCanopy(grassCover,ground,{samples:Math.min(4,renderer.capabilities.maxSamples),batchTiles:6});
+  const meadow = buildGrassCanopy(grassCover,ground,{samples:Math.min(4,renderer.capabilities.maxSamples),batchTiles:6,dress:keepCode});
   scene.add(meadow.group);
   const closeMeadow = buildCloseMeadow(grassCover,ground,{flowerMix:stampData.density.flower_colour_mix});scene.add(closeMeadow.mesh);
   // Corn lilies stand over the grass in the wet ground by the water (wet-meadow.js).
   const cornLilies=buildCornLilies(grassCover,ground);scene.add(cornLilies.mesh);
-  const ecology=buildEcology({...habitats,plantings:[...habitats.plantings,...aquatic.plantings,...stones,...sitePlants],deep_schools:aquatic.deep_schools,rafts:aquatic.rafts},meadowData,assets,ground,closeMeadow,renderer,(x,y,z)=>navigation.sampleEnvironment(x,y,z));scene.add(ecology.group);
+  const ecology=buildEcology({...habitats,plantings:[...habitats.plantings,...aquatic.plantings,...stones,...sitePlants],deep_schools:aquatic.deep_schools,shoals:aquatic.shoals,rafts:aquatic.rafts},meadowData,assets,ground,closeMeadow,renderer,(x,y,z)=>navigation.sampleEnvironment(x,y,z));scene.add(ecology.group);
   ecology.group.getObjectByName('water_rings').visible=false;  // the live ripples draw the rings now
   // A footbridge's length is its asset's extent along its own +Z (shared/geometry/footbridge/build.py).
   const spans=placement.instances.filter(i=>i.kind==='footbridge').map(i=>{
@@ -590,7 +594,7 @@ export async function main() {
   let neighbours=null,talkScene=null,toyEffects=null,folkUp=null;
   let arena=null,enterFestival=()=>{},leaveFestival=()=>{},festivalGate=-1;  // the festival's evening as a place (festival-arena.js)
   const ropeSwings=buildRopeSwings(groundAt,hitTest,gorge.ropes);scene.add(ropeSwings.group);
-  const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt:rideSurfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{tagPartner:()=>tagPartner(),holds:findHolds,ropes:ropeSwings.near,tops:rockTops(stones.filter(r=>!r.scree&&!r.hold&&(r.deadfall?false:r.scale[0]>=1.1)),hitTest,groundAt),wagon:wagonRules,solids:s=>playerSolids(s),onRideCrash:e=>neighbours?.courier.spill(e.at,e.v),claimInteract:()=>!!(ghostRace?.near&&ghostRace.press()||navigation.mode==='walk'&&neighbours?.press()),freeride:{config:freerideConfig,rig:freerideRig,world:{height:rideHeight,traction:freeTraction,grind,hitTest,balance:balanceConfig,flight:flightConfig}},cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},skate:skateRules.skate,skateRig:createSkates(character),firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>document.getElementById('haptics').checked});
+  const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt:rideSurfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{huntPull:(p,dir)=>ecology.hunt.nearest(p,dir)?.pull,tagPartner:()=>tagPartner(),holds:findHolds,ropes:ropeSwings.near,tops:rockTops(stones.filter(r=>!r.scree&&!r.hold&&(r.deadfall?false:r.scale[0]>=1.1)),hitTest,groundAt),wagon:wagonRules,solids:s=>playerSolids(s),onRideCrash:e=>neighbours?.courier.spill(e.at,e.v),claimInteract:()=>!!(ghostRace?.near&&ghostRace.press()||navigation.mode==='walk'&&neighbours?.press()),freeride:{config:freerideConfig,rig:freerideRig,world:{height:rideHeight,traction:freeTraction,grind,hitTest,balance:balanceConfig,flight:flightConfig}},cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},skate:skateRules.skate,skateRig:createSkates(character),firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>document.getElementById('haptics').checked});
   const yardPlayer=()=>{
     const s=navigation.state;
     return navigation.mode==='walk'&&(!s?.mode||s.mode==='ground')?s:null;
@@ -693,7 +697,9 @@ export async function main() {
   const wingContacts=[...Object.entries(flightRig.wings).map(([name,w])=>meshSource(w.mesh,'wing.'+name)),
     ...freerideRig.wing.children.filter(c=>c.isMesh).map(m=>meshSource(m,'wing.speed',{radius:.1}))];
   // The contacts' live ripples and trails (water-ripples.js); they replace the ecology's drawn rings.
-  const waterRipples=createWaterRipples(renderer);
+  const waterRipples=createWaterRipples(renderer),waterWaves=createWaterWaves(renderer),plungeFx=createPlungeFx(scene);let wasPlunging=false,breathIn=3;
+  // The catch: a puff of bubbles where it is taken, and the water breaking as he brings it up.
+  ecology.hunt.onEvent=e=>{const s=navigation.state;if(e.event==='fish_caught')plungeFx.breath(e.at[0],e.at[2],-e.at[1],style.waterSurface.value);else if(e.event==='fish_surfaced')waterContacts.splash(s.x,s.y,style.waterSurface.value,{radius:.35,strength:e.big?.8:.5,kind:'fish'});};
   const soundscape=createSoundscape(habitats,treeSpots(placement.instances),chargeBytes,organoidVoice,{worldmap,rafts:aquatic.rafts,rills,riverSurface,contacts:waterContacts}),cameraShake=new T.Vector3();
   // Tumble Hill: its props answer a katana blow (on the blade's swish) and a body running,
   // tumbling or rolling into them (shared/play/reactions.json).
@@ -722,6 +728,9 @@ export async function main() {
   // Tag, voiced: the cat's own call (the accepted Meow Cat #2 recording, varied per moment), his breath, and a soft signal.
   // The spotlight's second opening, to the cat playing tag.
   let tagSight=null;const tagSightAt=new T.Vector3();
+  // A cat that is heard is seen to do it: its mouth goes with every meow (acting.js).
+  const mouthMeow=(at,voice)=>{const {delay,seconds}=meowSpan(voice);if(at===navigation.state)character.meow(seconds,delay);else folk.api.meow(at,seconds,delay);};
+  {const play=soundscape.meow;soundscape.meow=(at,voice)=>{const heard=play(at,voice);if(heard)mouthMeow(at,voice);return heard;};}
   // Tag voices: every one is the accepted Meow Cat #2 recording, sliced, bent and warbled (audio.js meow), and Ronin's
   // own effort cues. The scuffles are played for comedy. Not yet reviewed by ear: docs/design/CHARACTER-AUDIO.md.
   // Etiquette (shared/npc/etiquette.js): run straight at a cat and it gives the startled call as it hops back.
@@ -1019,13 +1028,14 @@ export async function main() {
     renderer.shadowMap.needsUpdate = true;
   }
   // Under the water's surface (underwater.js): fog by depth and light, shafts, motes, the bed's caustics.
-  let lightName='golden';
+  let lightName=JOURNEY[0];
   // The air you can see (atmosphere-volume.js) and what lives in it at night: the rope lights from the lake's
-  // island to the tree village, and the player's own wake through the fog bank (fog-sim.js).
-  const airUniforms=cloudPass.air.uniforms,fogSim=createFogSim();airUniforms.uSim.value=fogSim.texture;airUniforms.uSimGrid.value=fogSim.grid;
-  // The bank rolls up the valley from the west gorge (places.json west-gorge).
-  airUniforms.uArrival.value.set(1,-4200,-500,0);
-  let airRoll=0,ropeLights=null;
+  // island to the tree village, the cold air that carries the fog down the valley (fog-flow.js)
+  // and what bodies stir in it (fog-wake.js).
+  const airUniforms=cloudPass.air.uniforms,fogWake=createFogWake(renderer);airUniforms.uWakeArea.value=fogWake.area.value;
+  const fogFlow=createFogFlow(renderer,{height:(x,y)=>ground.height(x,y),water:(x,y)=>Math.abs(x)<2040&&Math.abs(y)<2040?waterField(x,y):null,forest:(x,y)=>forestSoil.sample(x,y)});
+  airUniforms.uFlow.value=fogFlow.display.texture;airUniforms.uSunHeight.value=fogFlow.sunHeight.texture;
+  let fogAge=0,ropeLights=null;
   try{
     // The island's conifers, wrapped like Christmas trees: each one's height and lower crown radius from its model.
     const islandXY=worldmap.water.form.island_xy_m,islandTrees=placement.instances
@@ -1054,20 +1064,22 @@ export async function main() {
     const a=p.air;cloudPass.air.amount.value=a?1:0;if(!a)return;
     const lake=lakeLevel??30,c=new T.Color(p.color),f=new T.Color(p.fill),fc=new T.Color(p.fog);
     airUniforms.uHaze.value.set(a.haze,lake,a.scale,a.g);
-    airUniforms.uFog.value.set(a.fog??0,lake+(a.top??0),a.heave??0,a.edge??20);
+    // The night's fog: how long the slopes have been draining cold air (`age_s`), how much they make, how long it lasts.
+    airUniforms.uFog.value.x=a.fog??0;airUniforms.uFlowSpan.value=a.fog?fogFlow.span:0;
+    if(a.fog){const key=`${a.age_s},${a.make},${a.last_s}`;if(fogAge!==key){fogAge=key;fogFlow.begin(a);}fogFlow.setSun(style.sun.value);}
     airUniforms.uSunColour.value.set(c.r,c.g,c.b).multiplyScalar(p.intensity*a.sun);
     airUniforms.uAmbient.value.set(f.r,f.g,f.b).multiplyScalar(p.ambient*a.ambient);
     airUniforms.uFogColour.value.set(fc.r,fc.g,fc.b);airUniforms.uMist.value=a.mist??0;
     // The bulbs' light scattered in the air takes the palette's mean colour.
     airUniforms.uGlowColour.value.fromArray(ropeLights?.glowColour?.()??[1,.55,.22]).multiplyScalar(Number(p.ropeLights)||0);
-    airRoll=a.rollIn??0;airUniforms.uArrival.value.x=airRoll?.45:1;
   }
-  const fogPlayer={x:0,y:0,z:0,vx:0,vy:0,vz:0,radius:1.1,heightAboveGround:0},fogWind={x:0,z:0};
+  const fogWind={x:0,z:0},fogBodies=[];
   // How much of the key light's disc stands above the skyline from the eye (0 hidden, 1 clear). The far ranges
   // write no depth and lie beyond the shadow map, so the haze would otherwise glow with a sun set behind a ridge.
   // Marches the terrain toward the light; the sun's disc (~0.5°) gives a soft edge rather than a switch.
   function sunSeen(){
-    const d=style.sun.value,e=camera.position;let seen=1;
+    // Under water it is the surface the sun must reach, not the eye down in the basin.
+    const d=style.sun.value,at=camera.position,e={x:at.x,y:underwater.active?Math.max(at.y,style.waterSurface.value+1):at.y,z:at.z};let seen=1;
     if(d.y<=-.02)return 0;
     for(let t=30;t<30000;t*=1.06){
       const x=e.x+d.x*t,z=e.z+d.z*t,h=ground.height(x,-z);
@@ -1077,23 +1089,22 @@ export async function main() {
     return seen;
   }
   function updateAir(dt){
+    ecology.fishFlash.value=airUniforms.uFog.value.x&&cloudPass.air.amount.value?.08:1;
     if(!cloudPass.air.amount.value)return;
-    if(airRoll)airUniforms.uArrival.value.x=Math.min(1,airUniforms.uArrival.value.x+dt*.55/airRoll);
     // The screen-space shafts also take open sky from depth, which the painted ranges do not write: a sun set
     // behind them would still shine. The new hours (all with air) dim them with the skyline test; the originals keep theirs.
     const seen=sunSeen();airUniforms.uSunSeen.value=seen;style.rayGain.value=(lightPresets[lightName].rays??1)*seen;
     if(!airUniforms.uFog.value.x)return;
-    const s=navigation.state,onFoot=navigation.mode!=='orbit'&&navigation.mode!=='fly'&&s;
-    // Orbit and free flight have no body in the air: the camera stands in for nobody, and the bank stays whole.
-    if(onFoot){fogPlayer.x=s.x;fogPlayer.y=s.z;fogPlayer.z=-s.y;fogPlayer.vx=s.vx??0;fogPlayer.vy=s.vz??0;fogPlayer.vz=-(s.vy??0);
-      fogPlayer.heightAboveGround=s.z-(ground.height(s.x,s.y)??s.z);}
-    else{fogPlayer.x=camera.position.x;fogPlayer.y=camera.position.y;fogPlayer.z=camera.position.z;fogPlayer.vx=fogPlayer.vy=fogPlayer.vz=0;fogPlayer.heightAboveGround=999;}
-    fogWind.x=style.wind.value.x*1.6;fogWind.z=style.wind.value.y*1.6;
-    // The billows' travel is integrated here: a drift that changes with the local wind would jump them otherwise.
-    airUniforms.uDrift.value.x+=fogWind.x*dt;airUniforms.uDrift.value.y+=fogWind.z*dt;
-    fogSim.step(dt,fogPlayer,fogWind);airUniforms.uSimY.value=fogPlayer.y;
+    fogWind.x=style.wind.value.x*1.6;fogWind.z=style.wind.value.y*1.6;airUniforms.uFogWind.value.set(fogWind.x,fogWind.z);
+    fogFlow.update(dt,fogWind);
+    // Orbit and free flight have no body in the air; everyone else stirs it, and so does a friend close by.
+    const s=navigation.state,onFoot=navigation.mode!=='orbit'&&navigation.mode!=='fly'&&s;fogBodies.length=0;
+    if(onFoot){fogBodies.push({x:s.x,y:s.z+.8,z:-s.y,vx:s.vx??0,vz:-(s.vy??0),r:navigation.mode==='walk'?.9:2.2});
+      for(const cat of folk.api.world.cats??[]){const c=cat.body?.state;if(c&&Math.hypot(c.x-s.x,c.y-s.y)<45)fogBodies.push({x:c.x,y:(c.z??s.z)+.8,z:-c.y,vx:c.vx??0,vz:-(c.vy??0),r:.9});}}
+    fogWake.update(dt,onFoot?{x:s.x,y:s.z,z:-s.y}:{x:camera.position.x,y:camera.position.y,z:camera.position.z},fogBodies);
+    airUniforms.uWake.value=fogWake.carried;airUniforms.uWakeBase.value=fogWake.base.value;
   }
-  const underwater=createUnderwater({scene,camera,waterAt:walkHeight.waterAt,sky,overlayAfter:renderer.domElement});
+  const underwater=createUnderwater({scene,camera,waterAt:walkHeight.waterAt,sky});
   // What the tree pictures are baked under (redwood-rendering lightKey): the tree colours and the sun's direction.
   function treeLight(p){setTreeLighting({...p,sun:p.color,ground:GROUND_BOUNCE[winter?.on?'winter':'summer']});style.sun.value.fromArray(p.direction).normalize();}
   // The next hour's tree pictures, baked ahead (forest.bakeAhead) so the map opens on them without a stall.
@@ -1261,9 +1272,9 @@ export async function main() {
     updateShadow(true);
   }
   document.querySelectorAll('button[data-view]').forEach(button => button.addEventListener('click', () => setView(button.dataset.view)));
-  // Time moves on with every journey, down the sun's afternoon: late afternoon (~30° up), golden hour (~14°),
-  // twilight (~7°), blue hour, dusk, and round again (journey-hours.js). Moon, fog and morning are dev-menu lights only.
-  let timeOfDay='golden';
+  // Time moves on with every journey: the fog of early morning, where the game starts, late afternoon (~30° up), golden hour
+  // (~14°), twilight (~7°), blue hour, dusk, the full moon, and round again (journey-hours.js). Clear morning is a dev-menu light only.
+  let timeOfDay=JOURNEY[0];
   // The open map already shows the next hour's light (player-ui.js syncLight): travelling into it must not rebuild the
   // tree pictures and redraw the distant tree shadows a second time, at the first frame of the pan.
   // The village lives the hour too (folk.json skip): any game of tag ended long ago, and every cat has moved on.
@@ -1336,7 +1347,7 @@ export async function main() {
   // light changes: passTime would send every cat home. A load part-way through the evening starts in it.
   const EVENING='dusk',NIGHT='#161b2b',evening=()=>{timeOfDay=EVENING;setLight(EVENING);document.getElementById('light').value=EVENING;};
   const eveningFalls=()=>{
-    if(['twilight','bluehour','dusk'].includes(lightName))return;
+    if(['twilight','bluehour','dusk','moon'].includes(lightName))return;
     respawnVeil.getAnimations().forEach(a=>a.cancel());
     const shut=respawnVeil.animate([{opacity:0,background:NIGHT},{opacity:1,background:NIGHT}],{duration:700,easing:'ease-in',fill:'forwards'});
     shut.finished.then(()=>{evening();respawnVeil.animate([{opacity:1,background:NIGHT},{opacity:0,background:NIGHT}],{duration:1600,easing:'ease-out'});shut.cancel();},()=>{});
@@ -1358,7 +1369,7 @@ export async function main() {
   if(ghostRace.best)neighbours.courier.did({event:'ghost_run',won:false});
   if(boltzman.finished)neighbours.courier.did({event:'course_flown'});
   // Pip plays near the opening until someone has brought the player to hollis; it leads one who skips the lesson there.
-  talkScene=createTalkScene({camera,canvas,navigation,world:folk.api.world,courier:neighbours.courier,press:()=>neighbours.press(),soundscape,meow:at=>soundscape.meow(at),...filming,figure:id=>folk.group.getObjectByName(`folk_${id}`)});
+  talkScene=createTalkScene({camera,canvas,navigation,world:folk.api.world,courier:neighbours.courier,press:()=>neighbours.press(),soundscape,listener:character,meow:(at,voice)=>{if(!soundscape.meow(at,voice))mouthMeow(at,voice);},...filming,figure:id=>folk.group.getObjectByName(`folk_${id}`)});
   if(!metGiver(neighbours.courier.story))stageAtOpening('pip',[[20,1.1],[20,-1.1],[24,.9],[24,-.9],[16,1.4],[16,-1.4]],stageOnFoot);
   // A saved game already in winter; `?winter=` still decides for a page that asks.
   if(neighbours.courier.winter&&!winter.on&&!new URLSearchParams(location.search).has('winter'))winter.set(true,{source:'story'});
@@ -1403,7 +1414,7 @@ export async function main() {
     const site=flightConfig.launches.findIndex(l=>l.id===requestedCourse.launch_id);
     if(site>=0){showStarts(mode);siteSelect.value=String(site);navigation.setWeather('calm');setActivity(mode);document.body.dataset.ui='';}
   }
-  setLight('golden');
+  setLight(JOURNEY[0]);document.getElementById('light').value=JOURNEY[0];
   {const s=neighbours.courier.story;if(resumeAt&&s.festival_t!==null&&festivalOpen(s)&&Math.hypot(resumeAt[0]-festX,resumeAt[1]-festY)<festivalRules.guests.ground_m)evening();}
   // The evening as a place of its own (festival-arena.js): a Christmas card as he walks in, a lean world behind it, a wall, and
   // the camera's look round. Leaving by a gate or the map ends the festival; he is put outside the first gate in the light he came in.
@@ -1477,12 +1488,13 @@ export async function main() {
   // Read-only inspection hook used for repeatable visual/performance checks.
   const visibilityToggle=document.getElementById('visibility-spotlight'),adaptiveToggle=document.getElementById('adaptive');
   const playerVisibility=createPlayerVisibility(camera,renderer,[placements.group,forest.group,geology?.group,riverGranite.group,gorgeGranite.group,gondola.group].filter(Boolean),[placements.group,gondola.group]);
-  window.tumbler = { get arena(){return arena;}, catFur, setFur, ghostRace, raceCourse, ropeSwings, rockBake, neighbours, talkScene, folkLayer:folk, winter, festival, fogSim, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
+  window.tumbler = { waterWaves, underwater, get arena(){return arena;}, catFur, setFur, ghostRace, raceCourse, ropeSwings, rockBake, neighbours, talkScene, folkLayer:folk, winter, festival, fogFlow, fogWake, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
     get mode(){return reflectionSelect.value;},set mode(v){if(['off','mirror','layered'].includes(v))reflectionSelect.value=v;},layered,movers,probes:probeData,keep:mirrorKeep,get stats(){return reflectionSelect.value==='layered'?layered?.stats:mirror?.stats;},get target(){return mirror?.target;},get scale(){return mirror?.scale;},set scale(v){if(mirror)mirror.scale=v;},get reach(){return mirror?.reach;},set reach(v){if(mirror)mirror.reach=v;}},falls,organoid,tutor,boltzman,guided,parakiteTour,playerUI,setUiMode,arriveAt,places,startParakite,startParamotor,passTime,mountainMapStats,play,toTumbleHill,setTumbleMode, folk:folk.api,gondola,airCues,riverGranite,gorgeGranite,walkHeight,meadowAir,meadowWind,generators,startup,begin:beginGame,flightRig, distantTreeShadows, scene, camera, renderer, controls, navigation, character, firstPerson, paraSignals, paraPass, paraStreaks, soundscape, salvage, ride: { config: rideConfig, snowAt, surfaceAt, height: rideHeight, hitTest, worldmap, setActivity }, freeride: { config: freerideConfig, rig: freerideRig, grind, traction: freeTraction }, forest, treeShadows, cloudPass, actorShadows, ground, terrain, geology, speedflying, transition, forestFloor, forestSoil, ecology, closeMeadow, cornLilies, meadow, metrics, views, setView, setLight, provenance: {files:verifiedFiles}, stats: { terrain:terrain.stats,forest: forest.stats, meadow: meadow.stats, placements: placements.stats } };
   async function prepareFirstView(){
     presenting=false;startup.ready=false;startup.rendered=false;startup.playing=false;
     loading.show();status.textContent='Letting the light settle…';
     paraPass.warm();
+    await mountainMap;
     loading.meter(.63,'Waking the light…');
     await firstPerson.prewarm();
     loading.meter(.66,'Finding Cat Ronin…');
@@ -1526,7 +1538,7 @@ export async function main() {
     // so opening the map does not stall. The camera goes back before the view below is warmed.
     {
       const pose={position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov};
-      playerUI.prepare();playerUI.mapPose(camera);warmOptions.prepare();await renderer.compileAsync(scene,camera);
+      playerUI.prepare();playerUI.mapPose(camera);warmOptions.prepare();cloudPass.air.prepare();fogFlow.prepare();await renderer.compileAsync(scene,camera);
       camera.position.copy(pose.position);camera.quaternion.copy(pose.quaternion);camera.fov=pose.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld();
       if(contextLost||stopped)return;
       while(!forest.bakeAhead(underNextLight));aheadFor=timeOfDay;
@@ -1706,17 +1718,29 @@ export async function main() {
     const quake=navigation.mode==='walk'?character.shake??0:0;
     cameraShake.set((Math.random()-.5)*quake,(Math.random()-.5)*quake,(Math.random()-.5)*quake);camera.position.add(cameraShake);
     if(!organoid.active&&!parakiteTour.cinematic&&!talkScene?.cinematic&&navigation.mode!=='orbit'&&navigation.view==='chase')navigation.constrainCamera();
+    character.glint(camera.position,Math.min(delta,50)/1000,Number(motionSelect.value)>0);
     tutor.update(Math.min(delta,150)/1000,onFoot);
     if(navigation.mode==='parakite'&&boltzman.failed(navigation.state,Math.min(delta,150)/1000))retryCourse();
     boltzman.update(Math.min(delta,150)/1000,navigation.state,!!flightConfig.modes[navigation.mode]&&!navigation.state?.launching);
     organoid.update(Math.min(delta,150)/1000,onFoot);
     playerVisibility.update(character.object.position.clone().add(new T.Vector3(0,1.1*characterConfig.scale,0)),spotlight&&!organoid.active&&navigation.mode!=='orbit'&&navigation.mode!=='fly'&&navigation.view==='chase',characterConfig.scale,treePlay,tagSight);
-    underwater.update(Math.min(delta,50)/1000,{...lightPresets[lightName],name:lightName},canvas.height);soundscape.setUnderwater(underwater.depth);airCues.update(camera,Math.min(delta,50)/1000);meadowAir.update(Math.min(delta,50)/1000);
+    underwater.update(Math.min(delta,50)/1000,{...lightPresets[lightName],name:lightName},canvas.height,airUniforms.uSunSeen.value);soundscape.setUnderwater(underwater.depth);airCues.update(camera,Math.min(delta,50)/1000);meadowAir.update(Math.min(delta,50)/1000);
     generators.update(Math.min(delta,50)/1000);
-    terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);mountainPlants.update(camera);ropeSwings.update(Math.min(delta,50)/1000,navigation.mode==='walk'?navigation.state:null,camera.position);updateShadow(false,true);meadowViewFocus(camera,ground,meadowFocus,player());pressMeadow(player(),Math.min(delta,50)/1000);updateMeadows(meadowFocus);visitors.update(Math.min(delta,50)/1000);stepLeave(Math.min(delta,50)/1000);play.update(Math.min(delta,50)/1000,camera,[...(onFoot?[onFoot]:[]),...folk.api.world.cats.filter(c=>c.body.mode==='walk').map(c=>({...c.body.state,radius:.25}))]);waterContacts.begin(Math.min(delta,50)/1000);ecology.update(camera,elapsed,waterContacts);festival.update(Math.min(delta,50)/1000,camera,canvas.height);
+    terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);mountainPlants.update(camera);ropeSwings.update(Math.min(delta,50)/1000,navigation.mode==='walk'?navigation.state:null,camera.position);updateShadow(false,true);meadowViewFocus(camera,ground,meadowFocus,player());pressMeadow(player(),Math.min(delta,50)/1000);updateMeadows(meadowFocus);visitors.update(Math.min(delta,50)/1000);stepLeave(Math.min(delta,50)/1000);play.update(Math.min(delta,50)/1000,camera,[...(onFoot?[onFoot]:[]),...folk.api.world.cats.filter(c=>c.body.mode==='walk').map(c=>({...c.body.state,radius:.25}))]);waterContacts.begin(Math.min(delta,50)/1000);ecology.setDiver(navigation.mode==='walk'?navigation.state:null,character);ecology.update(camera,elapsed,waterContacts);festival.update(Math.min(delta,50)/1000,camera,canvas.height);
     if(navigation.mode!=='orbit'&&navigation.mode!=='fly'&&character.object.visible)pawContacts.report(waterContacts,characterConfig.scale);
     for(const wing of wingContacts)wing.report(waterContacts);
-    waterContacts.end();waterRipples.update(Math.min(delta,50)/1000,camera,waterContacts.contacts);soundscape.update(camera,navigation,(kind,maxM,limit)=>ecology.nearby(kind,camera,maxM,limit),paraSignals.sample);updateFoley(Math.min(delta,50)/1000);
+    {
+      // A dive's splash, the air it drags down, and now and then a breath let go under the water.
+      const s=navigation.mode==='walk'?navigation.state:null,step=Math.min(delta,50)/1000,pool=s?.mode==='swim'?walkHeight.waterAt(s.x,s.y):null;
+      if(pool){
+        const v={x:s.vx??0,y:s.vz??0,z:-(s.vy??0)},at={x:s.x,y:s.z,z:-s.y};
+        if(s.plunge&&!wasPlunging){const size=plungeSize(s.plunge);plungeFx.enter(at.x,pool.surface_z,at.z,s.plunge,v);waterContacts.splash(s.x,s.y,pool.surface_z,{radius:.6+.7*size,strength:.35+.65*size,kind:'plunge'});}
+        plungeFx.trail(at,v,step,pool.surface_z);
+        if(s.under&&(breathIn-=step)<0){breathIn=2.6+Math.random()*2.4;const h=s.heading??0;plungeFx.breath(at.x+Math.cos(h)*.5,at.y+1.1*characterConfig.scale,at.z-Math.sin(h)*.5,pool.surface_z);}
+      }
+      wasPlunging=!!(pool&&s.plunge);plungeFx.update(step,camera,canvas.height);
+    }
+    waterContacts.end();waterRipples.update(Math.min(delta,50)/1000,camera,waterContacts.contacts);waterWaves.update(Math.min(delta,50)/1000,style.wind.value);soundscape.update(camera,navigation,(kind,maxM,limit)=>ecology.nearby(kind,camera,maxM,limit),paraSignals.sample);updateFoley(Math.min(delta,50)/1000);
 
     // The canopy owns its view-focused tile budget and conservative wind bounds.
     const flight=navigation.state;
@@ -1782,7 +1806,7 @@ export async function main() {
     // The opening shot is held out: its frames are not steady play, so the gate also restarts the sample window.
     const next=qualityGate.decide(time,samples,adaptiveToggle.checked,navigation.shotActive||organoid.active);
     if(next!==null&&Math.abs(next-qualityScale)>.001){qualityScale=next;adoptedForest.setQuality(qualityScale);samples.length=0;}
-    updateAir(Math.min(delta,50)/1000);ropeLights?.update(style.time.value,style.wind.value);
+    fogFlow.warm(lightPresets.fog.air);updateAir(Math.min(delta,50)/1000);ropeLights?.update(style.time.value,style.wind.value);
     sky.position.copy(camera.position);
     const start = performance.now();
     try {

@@ -4,11 +4,11 @@
  */
 import {BufferGeometry,Float32BufferAttribute,InstancedBufferAttribute,InstancedMesh,Group,Matrix4,Quaternion,Vector3,Color,DoubleSide,Frustum,Sphere,DynamicDrawUsage} from '../vendor/three.module.min.js';
 import {toonMaterial} from './style.js';
-import {deterministicTurn,meadowViewFocus,onRock} from './groundcover.js';
+import {deterministicTurn,meadowViewFocus,tooSteep} from './groundcover.js';
 import {coverAmount} from './heights.js';
 import {GRASS_DARK,GRASS_LIGHT} from './turf-texture.js';
 
-const TILE=24,PITCH=.8;
+const TILE=24,PITCH=.8,AHEAD_MS=1.5;
 const random=(x,y)=>deterministicTurn(x,y)/(Math.PI*2);
 
 /** Two curved crossed surfaces, with blade detail evaluated in the fragment
@@ -71,7 +71,8 @@ export function grassBladeGeometry({simplified=false}={}){
   g.computeBoundingSphere();return g;
 }
 
-export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
+/** `dress(mesh)`: called once for each mesh that will be drawn. */
+export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1,dress=()=>{}}={}){
   const group=new Group();group.name='meadow';
   // Keep subpixel blades partially covered instead of making the card opaque.
   // Hashed coverage is the sorting-free fallback when MSAA is unavailable.
@@ -97,31 +98,58 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
   const contains=(x,y,root=.5)=>coverAmount(cover,x,y)>root;
   let frame=0;
   const release=mesh=>{mesh.dispose();mesh.geometry.dispose();};
-  function tileAt(tx,ty,layer){
-    const {tile,pitch}=layer;
-    const cells=[];
-    for(let row=0;row<tile/pitch;row++)for(let col=0;col<tile/pitch;col++){
-      const gx=tx*(tile/pitch)+col,gy=ty*(tile/pitch)+row;
+  // A tile is planted row by row, so an unseen one can be built a little each frame (plantAhead).
+  function plantRow(job){
+    const {tile,pitch,width=pitch/PITCH}=job.layer,row=job.row++,columns=tile/pitch;
+    for(let col=0;col<columns;col++){
+      const gx=job.tx*columns+col,gy=job.ty*columns+row;
       const x=(gx+.5)*pitch+(random(gx,gy)-.5)*pitch*.75,y=(gy+.5)*pitch+(random(gx+71,gy-39)-.5)*pitch*.75;
-      if(!contains(x,y,random(gx-53,gy+29))||onRock(ground,x,y,random(gx+5,gy+83)))continue;const h=ground.height(x,y);if(h===null)continue;cells.push({x,y,h,gx,gy});
-    }
-    if(!cells.length)return null;
-    const geometry=layer.geometry.clone(),traits=new Float32Array(cells.length*3),tint=new Float32Array(cells.length*3).fill(1);
-    const mesh=new InstancedMesh(geometry,layer.material,cells.length);mesh.name=`grass_${layer.name}_${tx}_${ty}`;
-    for(let i=0;i<cells.length;i++){
-      const {x,y,h,gx,gy}=cells[i],east=ground.height(x+1,y)??h,west=ground.height(x-1,y)??h,north=ground.height(x,y+1)??h,south=ground.height(x,y-1)??h;
+      if(!contains(x,y,random(gx-53,gy+29))||ground.underStone?.(x,y))continue;
+      const h=ground.height(x,y);if(h===null)continue;
+      const east=ground.height(x+1,y)??h,west=ground.height(x-1,y)??h,north=ground.height(x,y+1)??h,south=ground.height(x,y-1)??h;
+      if(tooSteep(h,east,west,north,south,random(gx+5,gy+83)))continue;
       normal.set((west-east)*.5,1,(north-south)*.5).normalize();
       position.set(x,h,-y);rotation.setFromAxisAngle(up,deterministicTurn(gx,gy));rotation.premultiply(tilt.setFromUnitVectors(up,normal));
-      const growth=.78+random(gx+17,gy-11)*.44,width=layer.width??pitch/PITCH;scale.set(growth*width,growth,growth*width);
-      matrix.compose(position,rotation,scale);mesh.setMatrixAt(i,matrix);
-      traits.set([1,.87+random(gx-31,gy+57)*.26,deterministicTurn(gx+91,gy-13)],i*3);
+      const growth=.78+random(gx+17,gy-11)*.44;scale.set(growth*width,growth,growth*width);
+      matrix.compose(position,rotation,scale).toArray(job.matrices,job.count*16);
+      job.traits[job.count*3]=1;job.traits[job.count*3+1]=.87+random(gx-31,gy+57)*.26;job.traits[job.count*3+2]=deterministicTurn(gx+91,gy-13);
+      job.count++;
     }
-    geometry.setAttribute('flowerTint',new InstancedBufferAttribute(tint,3));geometry.setAttribute('meadowTraits',new InstancedBufferAttribute(traits,3));
+    return job.row>=columns;
+  }
+  const planting=(tx,ty,layer)=>{const most=(layer.tile/layer.pitch)**2;return {tx,ty,layer,row:0,count:0,matrices:new Float32Array(most*16),traits:new Float32Array(most*3)};};
+  function tileAt(tx,ty,layer,job=planting(tx,ty,layer)){
+    while(job.row<layer.tile/layer.pitch)plantRow(job);
+    const {count}=job;if(!count)return null;
+    // In batches a tile is only a store its batch copies from: it needs the blades' bounds, not a copy of them.
+    let geometry;
+    if(batchTiles>1){
+      if(!layer.geometry.boundingBox)layer.geometry.computeBoundingBox();
+      geometry=new BufferGeometry();geometry.boundingBox=layer.geometry.boundingBox;geometry.boundingSphere=layer.geometry.boundingSphere;
+    }else{geometry=layer.geometry.clone();geometry.setAttribute('flowerTint',new InstancedBufferAttribute(new Float32Array(count*3).fill(1),3));}
+    geometry.setAttribute('meadowTraits',new InstancedBufferAttribute(job.traits.slice(0,count*3),3));
+    const mesh=new InstancedMesh(geometry,layer.material,0);mesh.name=`grass_${layer.name}_${tx}_${ty}`;
+    mesh.instanceMatrix=new InstancedBufferAttribute(job.matrices.slice(0,count*16),16);mesh.count=count;
     mesh.instanceMatrix.needsUpdate=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();mesh.boundingSphere.radius+=3;
     // A flat tile's sphere reaches tens of metres above its grass; the box also has to be in view.
     mesh.computeBoundingBox();mesh.boundingBox.expandByScalar(3);
     return mesh;
   }
+  // Grass in range but out of view, nearest first, AHEAD_MS a frame: turning round finds it standing, where it used
+  // to build every tile in view in one frame of up to 0.8 s. A tile that comes into view unbuilt is built at once.
+  let ahead=null;const missing=[];
+  function plantAhead(){
+    if(!ahead&&!missing.length)return;
+    const start=performance.now();
+    do{
+      if(!ahead){let near=-1;for(let i=0;i<missing.length;i++)if(near<0||missing[i].distance<missing[near].distance)near=i;
+        if(near<0)return;const [next]=missing.splice(near,1);ahead={...next,job:planting(next.x,next.y,next.layer)};}
+      const {layer,key,x,y,job}=ahead;
+      if(layer.tiles.has(key)){ahead=null;continue;}
+      if(plantRow(job)){layer.tiles.set(key,{mesh:tileAt(x,y,layer,job),last:frame});adopt(layer.tiles.get(key).mesh);ahead=null;}
+    }while(performance.now()-start<AHEAD_MS);
+  }
+  const adopt=mesh=>{if(mesh&&batchTiles===1){mesh.visible=false;dress(mesh);group.add(mesh);}};
   // A bilinear heightfield cannot exceed its surrounding published samples.
   // Include every grid vertex under the tile, not only its corners: a ridge in
   // the middle must survive culling. Extra bounds cover leaning blades/wind.
@@ -166,7 +194,7 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
         mesh.name=`grass_batch_${layer.name}_${id}`;mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;
         mesh.boundingSphere=new Sphere();
         mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-        group.add(mesh);batch={mesh,capacity,tiles:[]};layer.batches.set(id,batch);
+        dress(mesh);group.add(mesh);batch={mesh,capacity,tiles:[]};layer.batches.set(id,batch);
       }
       const {mesh}=batch,traits=mesh.geometry.attributes.meadowTraits;
       let offset=0;mesh.boundingSphere.makeEmpty();
@@ -182,7 +210,7 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
     }
   }
   function update(camera,focus=meadowViewFocus(camera,ground)){
-    frame++;
+    frame++;missing.length=0;
     const hasView=!!camera.projectionMatrix;
     if(hasView){camera.updateMatrixWorld();frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem);}
     const origin=hasView?camera.position:focus;
@@ -195,17 +223,16 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
         const x=tx+i,y=ty+j,key=`${x},${y}`,bounds=boundsAt(x,y,layer);if(!bounds)continue;
         const distance=bounds.center.distanceTo(camera.position);
         if(hasView&&(distance>end+bounds.radius||distance+bounds.radius<start))continue;
+        // Kept while in range, seen or not.
+        let entry=layer.tiles.get(key);if(entry)entry.last=frame;
         marginSphere.copy(bounds);marginSphere.radius+=8;
-        if(hasView&&!frustum.intersectsSphere(marginSphere))continue;
-        let entry=layer.tiles.get(key);
-        if(!entry){const mesh=tileAt(x,y,layer);entry={mesh,last:frame};layer.tiles.set(key,entry);if(mesh&&batchTiles===1)group.add(mesh);}
-        entry.last=frame;
+        if(hasView&&!frustum.intersectsSphere(marginSphere)){if(!entry)missing.push({layer,key,x,y,distance});continue;}
+        if(!entry){entry={mesh:tileAt(x,y,layer),last:frame};layer.tiles.set(key,entry);adopt(entry.mesh);}
         if(entry.mesh){const sphere=entry.mesh.boundingSphere,d=sphere.center.distanceTo(camera.position);entry.mesh.visible=(!hasView||frustum.intersectsSphere(sphere)&&frustum.intersectsBox(entry.mesh.boundingBox))&&d<end+sphere.radius&&d+sphere.radius>start;}
       }
       const visible=[];
       for(const [key,entry]of layer.tiles){
-        // Keep a small cache behind the view while turning; hidden tiles do no
-        // draw/vertex work. A teleport releases buffers immediately.
+        // Hidden tiles do no draw/vertex work. A teleport releases buffers immediately.
         const mesh=entry.mesh;
         if(frame-entry.last>90||(mesh&&mesh.boundingSphere.center.distanceTo(origin)>end+tile*3)){
           if(mesh){group.remove(mesh);release(mesh);}layer.tiles.delete(key);continue;
@@ -219,6 +246,7 @@ export function buildGrassCanopy(cover,ground,{samples=0,batchTiles=1}={}){
       }
       if(batchTiles>1)submit(layer,visible);
     }
+    plantAhead();
   }
   function dispose(){for(const layer of layers){for(const {mesh}of layer.tiles.values())if(mesh)release(mesh);for(const {mesh}of layer.batches.values())release(mesh);layer.batches.clear();layer.tiles.clear();layer.bounds.clear();}group.clear();prototype.dispose();distant.dispose();blades.dispose();outerBlades.dispose();material.dispose();farMaterial.dispose();bladeMaterial.dispose();denseMaterial.dispose();}
   return {group,update,dispose,stats,contains,layers};

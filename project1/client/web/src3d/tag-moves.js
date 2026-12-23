@@ -337,7 +337,13 @@ export function createBoneLayer(root,frame=root){
   const order=[],base=new Map(),fq=new T.Quaternion(),fi=new T.Quaternion(),pq=new T.Quaternion(),bw=new T.Quaternion();
   const e=new T.Euler(),r=new T.Quaternion(),id=new T.Quaternion(),a=new T.Vector3(),b=new T.Vector3(),want=new T.Vector3();
   const seen=new Set();root.traverse(n=>{if(n.isBone&&!seen.has(n.name)){seen.add(n.name);order.push(n);}});
-  const childOf=new Map(order.map(n=>[n,n.children.find(k=>k.isBone)??null]));
+  // Where each bone points: at the bone after it. A forearm ends in a paw, which is a mesh (what he holds is the bone there).
+  const tips=new Map(order.map(n=>{
+    const paw=n.children.find(k=>/^paw\./.test(k.name)),next=n.children.find(k=>k.isBone);
+    if(!paw)return [n,next?next.position:null];
+    const box=new T.Box3(),m=new T.Matrix4();n.updateWorldMatrix(true,false);
+    paw.traverse(o=>{if(o.isMesh){o.updateWorldMatrix(true,false);o.geometry.computeBoundingBox();box.union(o.geometry.boundingBox.clone().applyMatrix4(m.copy(n.matrixWorld).invert().multiply(o.matrixWorld)));}});
+    return [n,box.isEmpty()?next?.position??null:box.getCenter(new T.Vector3())];}));
   return {
     restore(){for(const [bone,q] of base)bone.quaternion.copy(q);base.clear();},
     apply(turns){
@@ -346,10 +352,10 @@ export function createBoneLayer(root,frame=root){
       for(const bone of order){
         const v=turns[bone.name];if(!v)continue;
         if(v.aim){
-          const child=childOf.get(bone);if(!child||!(v.w>0))continue;
-          bone.getWorldPosition(a);child.getWorldPosition(b);
+          const tip=tips.get(bone);if(!tip||!(v.w>0))continue;
+          bone.getWorldPosition(a);b.copy(tip).applyMatrix4(bone.matrixWorld);
           b.sub(a).normalize();want.fromArray(v.aim).normalize().applyQuaternion(fq);
-          r.setFromUnitVectors(b,want);if(v.w<1)r.slerpQuaternions(id,r,v.w);
+          r.setFromUnitVectors(b,want);if(v.w<1)r.slerp(id,1-v.w);  // not slerpQuaternions(id,r,w): it copies id over r first
         }else{
           // About the body's axes, in world terms: frame · turn · frame⁻¹.
           r.setFromEuler(e.set(v[0],v[1],v[2]));r.premultiply(fq).multiply(fi);

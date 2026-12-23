@@ -37,18 +37,22 @@ if(!T.ShaderChunk.opaque_fragment.includes('styleLight'))T.ShaderChunk.opaque_fr
 // Whiskers, their glints and ear down are blended, and blending would add their alpha to the code beneath. While the code
 // is written they keep their colour blend and leave alpha as they found it.
 const soft=new Set();
-function holdCode(on){for(const m of soft){
+let coding=false;
+function holdCode(on){coding=on;for(const m of soft){
   if(on){m.userData.styleBlending=m.blending;m.blendSrc=T.SrcAlphaFactor;m.blendDst=m.blending===T.AdditiveBlending?T.OneFactor:T.OneMinusSrcAlphaFactor;m.blendSrcAlpha=T.ZeroFactor;m.blendDstAlpha=T.OneFactor;m.blending=T.CustomBlending;}
-  else m.blending=m.userData.styleBlending;}
-  // Coverage is taken from the shader's alpha before blending, so these keep their soft edges and still write no alpha.
-  for(const m of covered){
-    if(on){m.userData.styleBlending=m.blending;m.blendSrc=T.OneFactor;m.blendDst=T.ZeroFactor;m.blendSrcAlpha=T.ZeroFactor;m.blendDstAlpha=T.OneFactor;m.blending=T.CustomBlending;}
-    else m.blending=m.userData.styleBlending;}}
+  else m.blending=m.userData.styleBlending;}}
 
-const covered=new Set();
 /** Grass is mostly less than half covered: cut to all or nothing, far blades vanish and near ones turn hard and dark. These
- * materials keep their coverage and leave the code beneath them as it is, so cats must be drawn after them (markCat). */
-export function keepCoverage(m){covered.add(m);(m.defines??={}).TUMBLER_SOFT='';m.needsUpdate=true;}
+ * materials keep their coverage, and their meshes (keepCode) leave the code beneath them as it is, so cats must be drawn after
+ * them (markCat). */
+export function keepCoverage(m){(m.defines??={}).TUMBLER_SOFT='';m.needsUpdate=true;}
+
+/** Draw `mesh` without touching the code: coverage is taken from the shader's alpha, then alpha is masked off. Not by a blend that
+ * keeps the old alpha: that reads every sample of every blade back, and cost a quarter of the frame in grass (2026-12-21). */
+export function keepCode(mesh){
+  mesh.onBeforeRender=renderer=>{if(coding)renderer.getContext().colorMask(true,true,true,false);};
+  mesh.onAfterRender=renderer=>{if(coding)renderer.getContext().colorMask(true,true,true,true);};
+}
 
 /** Every material under `root` is a cat: the surface code says so. Call before the material first compiles. */
 export function markCat(root){

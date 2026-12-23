@@ -69,6 +69,10 @@ export const style = {
   mirror:{value:null},mirrorMatrix:{value:new T.Matrix4()},mirrorLevel:{value:0},mirrorOn:{value:0},
   // 1 while the camera is under the water's surface (underwater.js): the bed's caustics and absorption.
   underwater:{value:0},
+  // Still water's waves and the light through them (water-waves.js), and the light inside the water (underwater.js): the
+  // refracted sun's direction, the surface over the eye, the sun and sky as they enter, how water takes each colour.
+  waterSlopes:{value:null},waterCaustic:{value:null},waterRay:{value:new T.Vector3(0,-1,0)},waterSurface:{value:30},
+  waterSun:{value:new T.Vector3(1,1,1)},waterSky:{value:new T.Vector3(.3,.4,.4)},waterTake:{value:new T.Vector3(.36,.125,.14)},waterDim:{value:new T.Vector3(.22,.05,.06)},
   // The lake's baked probes (reflections.js fills them): the water's underside looks up the sky, clouds and
   // shore through Snell's window in the nearest one. Colour atlas, (count, rows, sin_min, scale), points.
   cloudDome:{value:null},cloudDomeMatrix:{value:new T.Matrix4()},cloudDomeOn:{value:0},
@@ -219,7 +223,7 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       ${terrain ? 'vUp = normalize(mat3(modelMatrix) * objectNormal);' : ''}
       #include <project_vertex>
     `);
-    shader.fragmentShader = ((terrain||granite)?GRANITE_GLSL:'')+(canopy?'varying vec2 vGrassUv;varying float vGrassSeed;\n'+GROUND_GLSL:'')+(terrain||meadow?'uniform sampler2D uCover;uniform sampler2D uSnow;uniform vec4 uCoverGrid;uniform vec4 uSnowGrid;\n':'')+(terrain?'varying vec3 vUp;uniform sampler2D uRockBake;uniform vec4 uRockBakeArea;uniform sampler2D uWaterLevel;uniform vec4 uWaterLevelGrid;uniform float uUnderwater;uniform vec3 uTurfGround,uTurfGrazing,uTurfShade;\n'+FOREST_FIELD_GLSL+GROUND_GLSL+TURF_SURFACE_GLSL+MEADOW_AIR_GLSL+MEADOW_SURFACE_GLSL:'')+'uniform float uTime; uniform vec3 uSun; uniform float uWinter,uSnowCap; uniform float uSelfLight; varying vec3 vPlace;\n' + (terrain?MEADOW_LIFE_GLSL:'') + (foliage ? 'varying float vTreeHue;\n' : '') + (meadow ? MEADOW_CURE_GLSL+'varying vec3 vStand;varying float vGust;varying float vSeeding;varying float vDry;varying float vMeadowFade; varying float vPetal; varying vec3 vFlower; varying float vPlant; varying float vLeafTone;\n' : '') + shader.fragmentShader;
+    shader.fragmentShader = ((terrain||granite)?GRANITE_GLSL:'')+(canopy?'varying vec2 vGrassUv;varying float vGrassSeed;\n'+GROUND_GLSL:'')+(terrain||meadow?'uniform sampler2D uCover;uniform sampler2D uSnow;uniform vec4 uCoverGrid;uniform vec4 uSnowGrid;\n':'')+(terrain?'varying vec3 vUp;uniform sampler2D uRockBake;uniform vec4 uRockBakeArea;uniform sampler2D uWaterLevel;uniform vec4 uWaterLevelGrid;uniform vec3 uTurfGround,uTurfGrazing,uTurfShade;\n'+FOREST_FIELD_GLSL+GROUND_GLSL+TURF_SURFACE_GLSL+MEADOW_AIR_GLSL+MEADOW_SURFACE_GLSL:'')+'uniform float uTime; uniform vec3 uSun; uniform float uWinter,uSnowCap; uniform float uSelfLight; varying vec3 vPlace;\n' + (terrain?MEADOW_LIFE_GLSL:'') + (foliage ? 'varying float vTreeHue;\n' : '') + (meadow ? MEADOW_CURE_GLSL+'varying vec3 vStand;varying float vGust;varying float vSeeding;varying float vDry;varying float vMeadowFade; varying float vPetal; varying vec3 vFlower; varying float vPlant; varying float vLeafTone;\n' : '') + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       ${meadow ? `if(vMeadowFade<=.001||vPlant<.5)discard;
@@ -355,6 +359,23 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       // Under the water a pale sand-and-pebble bed with a faint, fine grain; the
       // water itself tints and darkens it with depth.
       vec3 bed=SILT*vec3(1.2,1.22,1.1)*mix(.92,1.05,grain);
+      if(shoreline<.1&&nearWater*knownGround>0.){
+        // Sand in low ripples, darker silt in drifts, and stones of a few sizes, each lit on its upper side and shaded
+        // under its edge. All gone before a pixel spans them.
+        float close=1.-smoothstep(.02,.12,footprint),run=ground.x*.9+ground.y*.42+vnoise(ground*.35)*3.+vnoise(ground*1.3)*.5;
+        float sand=.5+.5*sin(run*9.);bed*=1.+(sand*sand-.4)*.2*close;bed*=mix(.72,1.08,smoothstep(.25,.7,vnoise(ground*.16+3.)))*mix(1.,.8+.4*vnoise(ground*37.),close);
+        float rough=vnoise(ground*9.)*.6+vnoise(ground*31.)*.4;
+        for(int k=1;k>=0;k--){
+          vec2 q=ground*(k==0?1.7:4.6)+float(k)*17.,cell=floor(q);float stones=smoothstep(.42,.62,vnoise(ground*.11+float(k)*5.));
+          for(int j=0;j<=1;j++)for(int i=0;i<=1;i++){
+            vec2 at=floor(q-.5)+vec2(i,j);float r=hash(at+.5);if(r>.62*stones+.08)continue;
+            vec2 d=q-at-.5-(vec2(hash(at+3.1),hash(at+7.7))-.5)*.5;float a=hash(at+1.7)*6.28;d=mat2(cos(a),sin(a),-sin(a),cos(a))*d*vec2(1.,1.35);
+            float size=.16+.26*hash(at+9.3),e=length(d)/size+(vnoise(ground*(k==0?6.:14.)+at)-.5)*.5,fade=1.-smoothstep(k==0?.06:.02,k==0?.3:.09,footprint);
+            vec3 stone=mix(vec3(.10,.105,.095),vec3(.27,.26,.22),hash(at+5.9))*(.6+.55*(1.-e*e))*mix(.62,1.3,rough);
+            bed=mix(bed,bed*.6,fade*(1.-smoothstep(1.,1.45,e)));bed=mix(bed,stone,fade*(1.-smoothstep(.9,1.02,e)));
+          }
+        }
+      }
       // Above it the bank keeps its own ground, with a fringe of sedge.
       vec3 bank=mix(diffuseColor.rgb,SEDGE*mix(.85,1.08,drift),.45*smoothstep(.25,.6,shoreline)*(1.-smoothstep(1.2,2.4,shoreline))*(1.-rockMask));
       bank=mix(bed,bank,smoothstep(-.06,.03,shoreline));
@@ -368,17 +389,6 @@ export function toonMaterial(parameters = {}, { meadow = false, terrain = false,
       float wetRock=rockMask*(1.-smoothstep(wetTop-.12,wetTop+.06,shoreline))*smoothstep(-.06,.01,shoreline)*knownGround*nearWater;
       damp=max(damp,wetRock);
       diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.55,.5),damp);
-      // Seen from under the surface (phase 10): light reaching the bed loses its red first with
-      // depth, and the rippled surface focuses it into a drifting net of caustics. From above,
-      // the water's own shader already draws both, so this applies only with the eye under.
-      float submerged=(waterLevel-vPlace.y)*uUnderwater*knownGround*nearWater;
-      if(submerged>0.){
-        vec2 cp=ground*1.35;
-        float c1=1.-abs(vnoise(cp+vec2(uTime*.23,uTime*.17))*2.-1.),c2=1.-abs(vnoise(cp*1.37-vec2(uTime*.19,-uTime*.21)+5.3)*2.-1.);
-        float caustic=pow(c1*c2,5.)*(1.-smoothstep(.08,.5,footprint))*smoothstep(0.,.4,submerged)*exp(-submerged*.09);
-        diffuseColor.rgb*=mix(vec3(1.),vec3(.42,.76,.8),1.-exp(-submerged*.08));
-        diffuseColor.rgb*=1.+caustic*2.4;
-      }
       // Core snow stamp (the original block grid; depth/max in red) is the snow
       // riders feel, so on the block it replaces the height rule above.
       float coreSnow=smoothstep(.03,.14,texture2D(uSnow,clamp(snowUv,0.,1.)).r*snowInside+(drift-.5)*.04)*knownGround;
@@ -688,7 +698,7 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
     uniforms: { ...sunShadowUniforms(),uTime: style.time, uSun: style.sun, uWarmth: style.warmth, uHeights: { value: heights },
       uRiverBed:{value:riverBed},uRiverOrigin:{value:new T.Vector3(...(riverSurface?.data.grid.offset_xy_m??[0,0]),riverSurface?.data.grid.sample_m??4)},uRiverSize:{value:new T.Vector2(riverSurface?.data.grid.columns??1,riverSurface?.data.grid.rows??1)},
       uGrid: { value: new T.Vector4(grid.offsetX, grid.offsetY, grid.quad, grid.resolution) },
-      uLook:style.waterLook,uWaterLight:style.waterLight,uSkySun:style.skySun,uTwilight:style.twilight,uCloudDome:style.cloudDome,uCloudDomeMatrix:style.cloudDomeMatrix,uCloudDomeOn:style.cloudDomeOn,uProbeColour:style.probeColour,uProbeDistance:style.probeDistance,uProbeInfo:style.probeInfo,uProbePoints:style.probePoints,uMirror:style.mirror,uMirrorMatrix:style.mirrorMatrix,uMirrorLevel:style.mirrorLevel,uMirrorOn:style.mirrorOn,uAir:style.air,uAirGrid:style.airGrid,uWind:style.wind,uRipple:style.ripple,uRippleArea:style.rippleArea,uFlow:{value:flow},uChannel:{value:current},uRiver: { value: river ? 1 : 0 }, ...T.UniformsUtils.merge([T.UniformsLib.fog]) },
+      uLook:style.waterLook,uWaterLight:style.waterLight,uSkySun:style.skySun,uTwilight:style.twilight,uCloudDome:style.cloudDome,uCloudDomeMatrix:style.cloudDomeMatrix,uCloudDomeOn:style.cloudDomeOn,uProbeColour:style.probeColour,uProbeDistance:style.probeDistance,uProbeInfo:style.probeInfo,uProbePoints:style.probePoints,uMirror:style.mirror,uMirrorMatrix:style.mirrorMatrix,uMirrorLevel:style.mirrorLevel,uMirrorOn:style.mirrorOn,uAir:style.air,uAirGrid:style.airGrid,uWind:style.wind,uRipple:style.ripple,uWaterSlopes:style.waterSlopes,uWaterCaustic:style.waterCaustic,uRippleArea:style.rippleArea,uFlow:{value:flow},uChannel:{value:current},uRiver: { value: river ? 1 : 0 }, ...T.UniformsUtils.merge([T.UniformsLib.fog]) },
     fog: true,
     vertexShader: `varying vec3 vPlace; varying vec3 vView;
       #ifdef VERTEX_CURRENT
@@ -750,7 +760,7 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
       }`,
     fragmentShader: TREE_SHADOW_GLSL+ACTOR_SHADOW_GLSL+CLOUD_GROUND_LIGHT_GLSL+AIR_GLSL+ATMOSPHERE_SKY_GLSL+`
       uniform float uWarmth;
-      uniform sampler2D uRipple;uniform vec4 uRippleArea;
+      uniform sampler2D uRipple,uWaterSlopes,uWaterCaustic;uniform vec4 uRippleArea;
       uniform sampler2D uMirror;uniform mat4 uMirrorMatrix;uniform float uMirrorLevel,uMirrorOn;
       uniform sampler2D uRiverBed;uniform vec3 uRiverOrigin;uniform vec2 uRiverSize;
       uniform sampler2D uProbeColour,uProbeDistance,uCloudDome; uniform mat4 uCloudDomeMatrix; uniform float uCloudDomeOn; uniform vec4 uProbeInfo; uniform vec3 uProbePoints[8];
@@ -838,7 +848,16 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
         #else
           vec2 ac=vec2(dot(p,flow),dot(p,vec2(-flow.y,flow.x)));
         #endif
-        vec2 slope=ripples(p,ac,flow,speed,footprint,calm,streak);
+        vec2 slope;float still=0.;
+        if(uRiver>.5)slope=ripples(p,ac,flow,speed,footprint,calm,streak);
+        else{
+          // Still water: the shared sea (water-waves.js) at three sizes, turned so none lines up with another, stirred
+          // and stilled in broad patches as gusts cross it.
+          calm=smoothstep(.15,.85,noised(p*.012+vec2(uTime*.021,-uTime*.013)).x);streak=0.;still=1.;
+          vec2 a=texture2D(uWaterSlopes,p/17.).xy,b=texture2D(uWaterSlopes,mat2(.8,.6,-.6,.8)*p/61.).xy,c=texture2D(uWaterSlopes,mat2(.28,-.96,.96,.28)*p/5.3).xy;
+          float near=1.-smoothstep(120.,420.,length(vView));
+          slope=(a*.7*near+mat2(.8,-.6,.6,.8)*b*.7*(.4+.6*near)+mat2(.28,.96,-.96,.28)*c*.4*(1.-smoothstep(8.,30.,length(vView))))*mix(.3,1.,calm);
+        }
         vec4 air=localAir(p);float windSpeed=length(air.xy);
         vec2 down=air.xy/max(.01,windSpeed),across=vec2(-down.y,down.x);
         float windRipple=sin(dot(p,down)*3.-uTime*windSpeed*1.7+sin(dot(p,across)*.16));
@@ -883,13 +902,13 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
           slope+=vWaveSlope;
         #endif
         // The live ripples (water-ripples.js): their slope on every water pixel inside the grid, their foam below.
-        float trail=0.,rippleSteep=0.;
+        float trail=0.,rippleSteep=0.;vec2 rippleLean=vec2(0.);
         {
           vec2 ru=(vPlace.xz-uRippleArea.xy)/uRippleArea.z;
           if(uRippleArea.w>.5&&ru.x>.002&&ru.y>.002&&ru.x<.998&&ru.y<.998){
             float e=1./512.,cell=uRippleArea.z/512.;
             float hx=texture2D(uRipple,ru+vec2(e,0.)).r-texture2D(uRipple,ru-vec2(e,0.)).r,hz=texture2D(uRipple,ru+vec2(0.,e)).r-texture2D(uRipple,ru-vec2(0.,e)).r;
-            vec2 g=vec2(hx,hz)/(2.*cell);slope+=g;trail=texture2D(uRipple,ru).b;rippleSteep=length(g);
+            vec2 g=vec2(hx,hz)/(2.*cell);slope+=g;rippleLean=g;vec4 live=texture2D(uRipple,ru);trail=live.b;rippleSteep=length(g)*(1.-smoothstep(.012,.05,abs(live.r)));
           }
         }
         vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
@@ -956,7 +975,9 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
         float mirrored=uMirrorOn*(1.-smoothstep(.25,.5,abs(vPlace.y-uMirrorLevel)));
         if(mirrored>0.){
           vec4 m=uMirrorMatrix*vec4(vPlace.x,uMirrorLevel,vPlace.z,1.);
-          sky=mix(sky,texture2D(uMirror,m.xy/m.w+vec2(slope.x,-slope.y)*.15).rgb,mirrored);
+          vec2 at=m.xy/m.w+clamp(vec2(slope.x,-slope.y)*.15,-.05,.05),out2=max(-at,at-1.);
+          // Past the mirror picture's edge there is nothing to look up: the painted sky stands in.
+          sky=mix(sky,texture2D(uMirror,at).rgb,mirrored*(1.-smoothstep(0.,.03,max(out2.x,out2.y))));
         }
         float facing=max(0.,dot(reflect(-uSun,n),eye));
         // A broad sun path broken by gusts, plus small glints that only
@@ -974,6 +995,14 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
         // Caustics on the shallow bed, added after blending (premultiplied) so
         // they show however clear the water is.
         float caustic=pow(1.-abs(noised(p*.55+flow*speed*uTime*.4+vec2(uTime*.11,-uTime*.07)).x*2.-1.),6.)*exp(-depth*.5)*smoothstep(0.,.25,depth)*sunlight;
+        if(still>.5&&depth>.02){
+          // The real light on the bed: where the bent ray to the eye meets it. And below it, in the body of the water, the same
+          // light seen through two depths, which slide past each other as the eye moves: water with an inside.
+          vec3 inside=refract(-eye,vec3(0.,1.,0.),.75);vec2 lean=inside.xz/max(.3,-inside.y);
+          caustic=max(0.,textureLod(uWaterCaustic,(p+lean*depth)/17.,clamp(log2(max(1.,depth*.5)),0.,3.)).r-.7)*exp(-depth*.28)*smoothstep(0.,.35,depth)*sunlight*2.2;
+          float nearer=textureLod(uWaterCaustic,(p+lean*min(depth,1.6))/17.,1.6).r,deeper=textureLod(uWaterCaustic,mat2(.8,.6,-.6,.8)*(p+lean*min(depth,6.))/41.,1.8).r;
+          col*=1.+(1.-fresnel)*(((nearer-1.)*.12*(1.-smoothstep(25.,90.,length(vView)))+(deeper-1.)*.26)*(1.-smoothstep(90.,320.,length(vView))))*sunlight*smoothstep(.4,3.,depth);
+        }
         // Slicks and flecks on running water, only where it runs: a faint accent (one thresholded octave draws
         // contoured blobs and grain when it is pushed, 2026-11-27).
         col=mix(col,mix(sky,vec3(.62,.68,.66)*uWaterLight,.4),streak*.16*uRiver*smoothstep(.7,2.,speed));
@@ -1015,10 +1044,13 @@ export function waterMaterial(grid, river, polyline=null, { vertexCurrent = fals
         }
         // A ring's faces catch the sky: over clear shallow water a ripple a few centimetres high barely moves the
         // reflection, yet a real one shows as a bright line. Lit by its own steepness, so only real ripples glint.
-        float rippleGlint=smoothstep(.02,.1,rippleSteep);
+        // A ripple has a bright face and a dark one: only the side leaning away from the eye shows the low sky.
+        float rippleGlint=smoothstep(.02,.14,rippleSteep)*smoothstep(-.1,.9,dot(rippleLean,normalize(eye.xz+1e-4))/max(1e-4,length(rippleLean)));
         col=mix(col,mix(sky,vec3(.86,.93,.95)*uWaterLight,.5),rippleGlint*.3);
         // The trail left by whatever moved through the water: aerated, pale and broken, fading as it settles.
-        float trailFoam=smoothstep(.04,.6,trail)*mix(.55,1.,noised(vPlace.xz*3.7+uTime*.3).x);
+        // Foam is lace: it closes over where it is thick and opens into rings and threads as it thins.
+        float lace=.5*texture2D(uWaterCaustic,p/9.+uTime*.004).r+.5*texture2D(uWaterCaustic,mat2(.6,.8,-.8,.6)*p/3.7).r;
+        float trailFoam=smoothstep(.0,.5,trail*1.5-.95+lace*.75)*smoothstep(.02,.2,trail);
         col=mix(col,vec3(.78,.85,.85)*uWaterLight*mix(.7,1.,sunlight),trailFoam*.75);
         // Lapping foam only where the water thins, travelling up the shore.
         float shore=1.-smoothstep(.03,.3,depth);

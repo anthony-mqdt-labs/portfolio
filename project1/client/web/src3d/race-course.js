@@ -12,7 +12,7 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 // The trunks go in a grid of CELL metres, searched as far as the widest of them reaches: the same answer as trying every one.
 const CELL=16;
 export const clearOf=trunks=>{
-  const size=t=>t.profile?.[0]?.[1]??t.radius??1,widest=Math.max(0,...trunks.map(size)),cells=new Map(),key=(i,j)=>(i+32768)*65536+j+32768;
+  const size=t=>t.profile?.[0]?t.profile[0][1]*(t.scale??1):t.radius??1,widest=Math.max(0,...trunks.map(size)),cells=new Map(),key=(i,j)=>(i+32768)*65536+j+32768;
   for(const t of trunks){const k=key(Math.floor(t.x/CELL),Math.floor(t.y/CELL));if(!cells.has(k))cells.set(k,[]);cells.get(k).push(t);}
   return (x,y,r)=>{
     const reach=r+widest;

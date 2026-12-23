@@ -6,6 +6,9 @@ import {buildRockLod,isRock} from './rock-lod.js';
 import {style} from './style.js';
 import {createVisit,FLEE,fleeStep} from './insect-visits.js';
 import {createSchool,stepSchool,createRaft,stepRaft} from '../../../shared/ecology/aquatic.js';
+import {createShoal,stepShoal} from '../../../shared/ecology/shoal.js';
+import {createHunt} from '../../../shared/activities/hunt.js';
+import {createFish,swimBody,LOOKS} from './fish.js';
 export function buildEcology(habitats,meadowData,assets,ground,cover,renderer,sampleAir){
   const group=new T.Group();group.name='living_habitats';
   const MOTES=Math.min(150,Math.ceil(meadowData.windborne.per_hectare*2.3));
@@ -15,8 +18,10 @@ export function buildEcology(habitats,meadowData,assets,ground,cover,renderer,sa
   const rafts=(habitats.rafts??[]).map(r=>({r,raft:createRaft(r)}));
   const matrix=new T.Matrix4(),position=new T.Vector3(),quat=new T.Quaternion(),scale=new T.Vector3(),up=new T.Vector3(0,1,0),tint=new T.Color();
   const make=(path,count)=>{const merged=mergePrimitives(assets[path].primitives,'opaque');merged.material.side=T.DoubleSide;const m=new T.InstancedMesh(merged.geometry,merged.material,count);m.name=path;m.count=0;m.frustumCulled=false;group.add(m);return m;};
-  const fish=make('waterside/river_fish.glb',[...habitats.habitats,...habitats.deep_schools??[]].reduce((n,h)=>n+h.fish_count,0));
-  const tail=make('waterside/fish_tail.glb',fish.instanceMatrix.count);
+  const shoals=(habitats.shoals??[]).map(createShoal);
+  const fish=createFish([...habitats.habitats,...habitats.deep_schools??[]].reduce((n,h)=>n+h.fish_count,1)+shoals.reduce((n,s)=>n+s.fish.length,0));group.add(fish.group);
+  // The fish drawn this frame, where they are in the world: what a diver can hunt (shared/activities/hunt.js).
+  let live=[],diver=null,diverCat=null,onHunt=()=>{};const hunt=createHunt({onEvent:e=>onHunt(e)}),mouthAt=new T.Vector3(),mouthTurn=new T.Quaternion(),held={struggle:0};
   const frog=make('waterside/frog.glb',habitats.habitats.length*2);
   const dragon=make('waterside/dragonfly.glb',habitats.habitats.length*3);
   const wings=make('waterside/dragonfly_wings.glb',habitats.habitats.length*3);
@@ -135,14 +140,16 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
     sink=contacts;
     bankForest.update(camera);rocks.update(camera);
     const dt=Math.min(.05,time-lastTime);lastTime=time;
+    // Fish mind a body in the water, not the eye that watches it.
+    const wet=diver&&diver.mode==='swim'?{p:[diver.x,diver.y,diver.z+.55],v:[diver.vx??0,diver.vy??0,diver.vz??0]}:null;live=[];fish.begin();
     const watcher=player??{active:false,top:visits.bee.v.pos,nose:visits.butterfly.v.pos};
-    visits.bee.tick(dt,watcher,time);visits.butterfly.tick(dt,watcher,time);let nf=0,nd=0,nr=0,nk=0;
+    visits.bee.tick(dt,watcher,time);visits.butterfly.tick(dt,watcher,time);let nd=0,nr=0,nk=0;
     const near=([cx,cy,surface])=>Math.hypot(cx-camera.position.x,-cy-camera.position.z)<=230&&camera.position.y<=surface+150;
     // One school's fish onto the shared fish meshes, from its local frame (X along `h.along`).
     const swim=(h,school)=>{
       const [cx,cy,surface]=h.centre_m,[tx,ty]=h.along;
-      const dx=camera.position.x-cx,dy=-camera.position.z-cy;
-      stepSchool(school,dt,player?.hidden?[1e4,1e4,1e4]:[dx*tx+dy*ty,-dx*ty+dy*tx,camera.position.y-surface]);
+      const dx=wet?wet.p[0]-cx:1e4,dy=wet?wet.p[1]-cy:1e4;
+      stepSchool(school,dt,[dx*tx+dy*ty,-dx*ty+dy*tx,wet?wet.p[2]-surface:1e4]);
       // Now and then one fish rises to take something off the surface (a ring), and one in four leaps clear.
       school.nextRise??=time+2+chance()*8;
       if(time>=school.nextRise&&!school.leap){
@@ -152,11 +159,12 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
         school.nextRise=time+3+chance()*9;
       }
       school.fish.forEach((f,i)=>{
+        if(f.agent?.gone>0){f.agent.gone-=dt;return;}
         let x=cx+tx*f.p[0]-ty*f.p[1],y=cy+ty*f.p[0]+tx*f.p[1];
         const floor=ground.height(x,y)??surface-2;
         let z=Math.max(floor+.10,surface+f.p[2]),pitch=0;
         const vx=tx*f.v[0]-ty*f.v[1],vy=ty*f.v[0]+tx*f.v[1];
-        const heading=Math.atan2(vx,-vy),leap=school.leap?.i===i?school.leap:null;
+        const leap=school.leap?.i===i?school.leap:null;
         if(leap){
           // A 0.6 s arc out of the water and back along the fish's heading, nose up then down.
           const u=leap.t/.6,speed=Math.max(.6,Math.hypot(vx,vy));
@@ -164,7 +172,9 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
           x+=vx/speed*u*.9;y+=vy/speed*u*.9;z=surface+Math.sin(Math.PI*u)*(.35+.2*f.size)-.05;pitch=-Math.cos(Math.PI*u)*1.1;  // +z-facing model: negative pitch is nose up
           leap.t+=dt;if(leap.t>=.6){ripple(x,y,surface+.03,.9,2.2,'fish');school.leap=null;}
         }else if(z>surface-.1)return;
-        place(fish,nf,x,y,z,heading,f.size,0,pitch);place(tail,nf,x,y,z,heading+Math.sin(time*(8+Math.hypot(...f.v)*8)+f.phase)*.3,f.size,0,pitch);nf++;
+        // f.size is a scale of the 0.42 m fish these schools were made for.
+        const size=f.size*.42,b=swimBody(f,vx,vy,f.v[2],dt,size),a=f.agent??={p:[0,0,0],size,gone:0,look:h.fish_scale?LOOKS.trout:LOOKS.perch};a.p[0]=x;a.p[1]=y;a.p[2]=z;if(!leap)live.push(a);
+        fish.add(x,z,-y,{yaw:b.yaw,pitch:leap?pitch:b.pitch,roll:b.roll,size,look:h.fish_scale?LOOKS.trout:LOOKS.perch,phase:b.phase,beat:leap?1.4:b.beat,bend:b.bend,surface});
       });
     };
     for(const h of habitats.habitats){
@@ -206,6 +216,24 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
       }
     }
     for(const {h,school} of deepSchools)if(near(h.centre_m))swim(h,school);
+    for(const s of shoals){
+      if(!near(s.home.centre_m))continue;
+      stepShoal(s,dt,wet,(x,y)=>ground.height(x,y));const look=LOOKS[s.home.look]??0;
+      for(const f of s.fish){
+        if(f.gone>0)continue;f.look=look;live.push(f);
+        // Now and then a turn runs through the shoal and each flank it reaches goes over to the sun; so does a startled one.
+        const wave=Math.sin(f.p[0]*.55+f.p[1]*.4+f.p[2]*.3-time*2.1+s.home.seed)*Math.sin(time*.31+s.home.seed),flash=1.25*smooth(.55,.95,wave)+(f.fright>.3?.7*Math.sin(f.phase*9+time*11):0);
+        const b=swimBody(f,f.v[0],f.v[1],f.v[2],dt,f.size,flash);
+        // One that passes right by the lens would hide him: it dwindles instead.
+        const lens=smooth(.5,1.8,Math.hypot(f.p[0]-camera.position.x,f.p[2]-camera.position.y,-f.p[1]-camera.position.z));if(lens<=0)continue;
+        fish.add(f.p[0],f.p[2],-f.p[1],{yaw:b.yaw,pitch:b.pitch,roll:b.roll,size:f.size*lens,look,phase:b.phase,beat:b.beat,bend:b.bend,surface:s.home.centre_m[2]});
+      }
+    }
+    if(diver&&diverCat){
+      diverCat.mouth(mouthAt,mouthTurn);hunt.step(dt,live,{mouth:[mouthAt.x,-mouthAt.z,mouthAt.y],v:[diver.vx??0,diver.vy??0,diver.vz??0],under:diver.mode==='swim'&&!!diver.under});
+      const c=hunt.caught;held.struggle=hunt.struggle;diverCat.carry(c?held:null);
+      if(c){const b=c.fish.body??{phase:0};fish.add(mouthAt.x,mouthAt.y,mouthAt.z,{quaternion:mouthTurn,size:Math.max(c.size,Math.min(.52,c.size*1.45)), /* a prize that shows past his cheeks */ look:c.fish.look??0,phase:b.phase+=dt*(4+26*held.struggle),beat:.25+1.5*held.struggle,bend:.5*held.struggle*Math.sin(time*9)});}
+    }
     for(const {r,raft} of rafts){
       if(!near(r.centre_m))continue;
       const [cx,cy,surface]=r.centre_m;
@@ -228,7 +256,8 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
       position.set(r.x,r.z,-r.y);quat.identity();scale.setScalar(r.size*(.15+u*1.1));
       ringMesh.setMatrixAt(nring,matrix.compose(position,quat,scale));ringMesh.setColorAt(nring++,tint.setScalar(.32*fade));}
     ringMesh.count=nring;ringMesh.instanceMatrix.needsUpdate=true;if(ringMesh.instanceColor)ringMesh.instanceColor.needsUpdate=true;
-    for(const [mesh,n] of [[fish,nf],[tail,nf],[dragon,nd],[wings,nd],[frog,nr],...(duck?[[duck,nk]]:[])]){mesh.count=n;mesh.instanceMatrix.needsUpdate=true;}
+    fish.end(!style.underwater.value);
+    for(const [mesh,n] of [[dragon,nd],[wings,nd],[frog,nr],...(duck?[[duck,nk]]:[])]){mesh.count=n;mesh.instanceMatrix.needsUpdate=true;}
     for(const {species,mesh} of meadowMeshes){
       let n=0,nf=0;const butterfly=species.kind==='butterfly',seed=mesh.geometry.getAttribute('aSeed'),calmAttr=mesh.geometry.getAttribute('aCalm'),ids=species.ids;
       const size=90,cx=Math.floor(camera.position.x/size)*size,cy=Math.floor(-camera.position.z/size)*size;
@@ -303,5 +332,10 @@ float band(float z,float lo,float hi){return smoothstep(lo-.0025,lo+.0025,z)*(1.
     return found.sort((p,q)=>p.d-q.d).slice(0,limit);
   }
   // butterfly: the meadow's own butterfly mesh, for toy-effects.js to fly a few more of the same (A7's seeds).
-  return {group,update,nearby,visits,butterfly:meadowMeshes.find(m=>m.species.kind==='butterfly')?.mesh??null,setPlayer(p){player=p;},rocks,dispose(){rocks.dispose();},rebuildImpostors(){bankForest.rebuildImpostors();},stats:{habitats:habitats.habitats.length,plantings:habitats.plantings.length}};
+  return {group,update,nearby,visits,butterfly:meadowMeshes.find(m=>m.species.kind==='butterfly')?.mesh??null,setPlayer(p){player=p;},
+    /** The body in the water: his movement state (or null) and his character (character.js: mouth, carry). */
+    setDiver(state,character){if(!state&&diver){hunt.drop();character?.carry(null);}diver=state;diverCat=character;},
+    /** For the hunt (hunt.js): `nearest(p, dir)` → {fish, d, pull} in world metres, `take(fish)`, `caught`, `struggle`; `onEvent` gets fish_caught, fish_surfaced, fish_eaten. */
+    hunt:{nearest:(p,dir)=>hunt.nearest(live,p,dir),take:hunt.take,get caught(){return hunt.caught;},get struggle(){return hunt.struggle;},set onEvent(f){onHunt=f??(()=>{});},get fish(){return live;}},
+    fishFlash:fish.flash,shoals,rocks,dispose(){rocks.dispose();},rebuildImpostors(){bankForest.rebuildImpostors();},stats:{habitats:habitats.habitats.length,plantings:habitats.plantings.length}};
 }

@@ -2,8 +2,9 @@
  * Body axes are forward/left/up. Unit quaternions [x,y,z,w] map body to world.
  * See docs/reviews/para-rotational-dynamics-2026-11-15/README.md.
  */
-const add = (a, b, scale = 1) => a.map((value, i) => value + scale * b[i]);
-const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+// Written out, not map and reduce: these run tens of thousands of times a second while anyone flies.
+const add = (a, b, scale = 1) => [a[0] + scale * b[0], a[1] + scale * b[1], a[2] + scale * b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
@@ -11,7 +12,8 @@ const cross = (a, b) => [
 ];
 
 export function rotateFlightVector(q, vector) {
-  const twiceCross = cross(q, vector).map(value => 2 * value);
+  const twiceCross = cross(q, vector);
+  twiceCross[0] *= 2; twiceCross[1] *= 2; twiceCross[2] *= 2;
   return add(add(vector, twiceCross, q[3]), cross(q, twiceCross));
 }
 
@@ -19,7 +21,7 @@ function angularVelocity(body, inertia) {
   const q = body.orientation;
   const inverse = [-q[0], -q[1], -q[2], q[3]];
   const localMomentum = rotateFlightVector(inverse, body.angularMomentum);
-  return rotateFlightVector(q, localMomentum.map((value, i) => value / inertia[i]));
+  return rotateFlightVector(q, [localMomentum[0] / inertia[0], localMomentum[1] / inertia[1], localMomentum[2] / inertia[2]]);
 }
 
 function rotateOrientation(q, omega, seconds) {

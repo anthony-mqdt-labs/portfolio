@@ -43,7 +43,7 @@ export function createWaterRipples(renderer) {
         }
         // Fade to nothing at the grid's edge, so a ring leaving it does not reflect back.
         vec2 edge=min(vUv,1.-vUv)*N;float rim=smoothstep(0.,24.,min(edge.x,edge.y));
-        gl_FragColor=vec4(clamp(h*rim,-.15,.15),c.r*rim,clamp(foam,0.,1.),1.);
+        gl_FragColor=vec4(clamp(h*rim,-.45,.45),c.r*rim,clamp(foam,0.,1.),1.);
       }`,
     depthTest: false, depthWrite: false,
   });
@@ -67,7 +67,7 @@ export function createWaterRipples(renderer) {
       // press pulses and radiates rings, and a V once it moves; a steady press only dug a dimple under it.
       const animal = c.kind === 'duck' || c.kind === 'dragonfly';
       const stroke = animal ? Math.max(0, Math.sin(clock * 12.6 + (c.x * 7.3 + c.y * 3.1) % 6.283)) * 2.2 : 1;
-      const press = c.phase === 'trace' ? Math.min(.012, (animal ? (.15 + Math.max(.4, c.speed) * stroke) * 2 : c.speed * 1.5) * c.r * dt) : Math.min(.015, (c.impact + .4) * c.r * .25 * (c.strength ?? 1));
+      const press = c.phase === 'trace' ? Math.min(.012, (animal ? (.15 + Math.max(.4, c.speed) * stroke) * 2 : c.speed * 1.5) * c.r * dt) : c.kind === 'plunge' ? .5 * (c.strength ?? 1) : Math.min(.015, (c.impact + .4) * c.r * .25 * (c.strength ?? 1));
       const foam = c.phase === 'trace' ? Math.min(.9, (animal ? .22 : .12) + .1 * c.speed) * Math.min(1, size) : Math.min(1, .3 + .3 * (c.impact + (c.strength ?? 0)));
       return { u, v, pu: u - c.vx * dt / CELL_M, pv: v + c.vy * dt / CELL_M, r: Math.max(.6, c.r / CELL_M * 1.4), press, foam };
     }).filter(c => c.u > 0 && c.v > 0 && c.u < SIZE && c.v < SIZE).sort((a, b) => b.press - a.press).slice(0, MAX);

@@ -266,15 +266,19 @@ export function buildWater(waterInstances, parsedAssets, grid = null, worldmap=n
   return group;
 }
 
-/** Whether (x, y) lies inside a closed [[x, y], ...] outline (even-odd). */
-function insideOutline(outline, x, y) {
-  let inside = false;
+/** Where the horizontal line at y crosses a closed [[x, y], ...] outline: a point on it is inside when an odd
+ * number of crossings lie beyond it (even-odd). One pass over the outline serves a whole row of a grid. */
+export function outlineCrossings(outline, y) {
+  const at = [];
   for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
-    const [ax, ay] = outline[i], [bx, by] = outline[j];
-    if ((ay > y) !== (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay)) inside = !inside;
+    const a = outline[i], b = outline[j];
+    if ((a[1] > y) !== (b[1] > y)) at.push(a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]));
   }
-  return inside;
+  return at;
 }
+
+/** Whether (x, y) lies inside a closed outline. */
+const insideOutline = (outline, x, y) => outlineCrossings(outline, y).filter(at => x < at).length % 2 === 1;
 
 /** Flip any triangle whose face points down, so FrontSide shows it from above. */
 function faceUp(positions, indices) {
@@ -424,13 +428,19 @@ export function buildWaterBodies(worldmap, grid = null, { bedGrid = grid, riverS
     // stencil keeps the coarse lake out. Rebuilt around the camera after it moves 24 m.
     if (grid) {
       const material = waterMaterial(grid, false, river?.polyline_xyz_m ?? river?.polyline, { halfWidths: river?.half_widths_m, waves: true });
+      const lakeBox = [0, 1].map(k => Math.min(...grown.map(p => p[k]))).concat([0, 1].map(k => Math.max(...grown.map(p => p[k]))));
       meshes.push(nearMesh("lake_near", material, (cx, cy) => {
         const N = 161, step = 1, x0 = Math.round(cx / 8) * 8 - 80, y0 = Math.round(cy / 8) * 8 - 80, out = { positions: [], indices: [] };
+        // Away from the lake there is nothing to draw: this runs every 24 m of any walk in the valley.
+        if (x0 > lakeBox[2] || y0 > lakeBox[3] || x0 + N * step < lakeBox[0] || y0 + N * step < lakeBox[1]) return out;
         const inside = new Uint8Array(N * N);
-        for (let r = 0; r < N; r += 1) for (let c = 0; c < N; c += 1) {
-          const x = x0 + c * step, y = y0 + r * step;
-          out.positions.push(x, lake.surface_z_m, -y);
-          inside[r * N + c] = insideOutline(grown, x, y) ? 1 : 0;
+        for (let r = 0; r < N; r += 1) {
+          const y = y0 + r * step, crossings = outlineCrossings(grown, y);
+          for (let c = 0; c < N; c += 1) {
+            const x = x0 + c * step;
+            out.positions.push(x, lake.surface_z_m, -y);
+            for (const at of crossings) if (x < at) inside[r * N + c] ^= 1;
+          }
         }
         for (let r = 0; r + 1 < N; r += 1) for (let c = 0; c + 1 < N; c += 1) {
           const a = r * N + c, b = a + 1, d = a + N, e = d + 1;

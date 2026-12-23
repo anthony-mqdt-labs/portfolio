@@ -105,7 +105,7 @@ export function createCatFur(cats,{ronin}={}){
   const parts=[],own=[];let kind='',made=[];
   for(const cat of cats){
     cat.updateMatrixWorld(true);const inverse=new T.Matrix4().copy(cat.matrixWorld).invert(),box=new T.Box3(),nodes=[],bare=[];
-    cat.traverse(n=>{if(n.isMesh&&!/\.(fur\d|glint)$/.test(n.name))nodes.push(n);else if(/\.fur\d$/.test(n.name))own.push(n);});
+    cat.traverse(n=>{if(n.isMesh&&!/\.(fur\d|glint|inside)$/.test(n.name))nodes.push(n);else if(/\.fur\d$/.test(n.name))own.push(n);});
     const restOf=n=>new T.Matrix4().multiplyMatrices(inverse,n.matrixWorld),bounds=n=>{n.geometry.computeBoundingBox();return n.geometry.boundingBox.clone().applyMatrix4(restOf(n));};
     for(const n of nodes){const name=`${n.parent?.name} ${n.material.name}`;if(isFur(n))box.union(bounds(n));
       if(/iris|eye|nose|mouth|patch|lid|pupil|tongue/.test(name)&&!isFur(n)){const b=bounds(n),c=b.getCenter(new T.Vector3()),s=b.getSize(new T.Vector3());if(s.length()<.5)bare.push([c,s.multiplyScalar(.62).addScalar(.008),/nose/.test(name)]);}}
@@ -123,7 +123,8 @@ export function createCatFur(cats,{ronin}={}){
     for(const mesh of nodes)if(isFur(mesh))parts.push({mesh,base:mesh.material,rest:restOf(mesh),nose:noseAt,headY,bare:skip,locks:null,length:cat===ronin?RONIN_LENGTH:1,limb:isLimb(mesh)});
   }
   function child(part,geometry,material){const {mesh}=part,m=mesh.isSkinnedMesh?new T.SkinnedMesh(geometry,material):new T.Mesh(geometry,material);
-    m.name='cat_fur';m.castShadow=false;m.receiveShadow=mesh.receiveShadow;m.frustumCulled=mesh.frustumCulled;if(m.isSkinnedMesh)m.bind(mesh.skeleton,mesh.bindMatrix);mesh.add(m);made.push(m);}
+    m.name='cat_fur';m.castShadow=false;m.receiveShadow=mesh.receiveShadow;m.frustumCulled=mesh.frustumCulled;if(m.isSkinnedMesh)m.bind(mesh.skeleton,mesh.bindMatrix);mesh.add(m);made.push(m);
+    mesh.userData.face?.adopt(mesh,geometry);}  // hair on a face goes where the face goes (face.js)
   return {
     kinds:CAT_FUR,get kind(){return kind;},get parts(){return parts.length;},
     /** Extra triangles the fur draws over the bare bodies (all cats). */

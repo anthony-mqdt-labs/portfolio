@@ -29,6 +29,7 @@ export const WINTER_LIGHT={
   amber:{color:'#ffc896',fill:'#a8badb',fog:'#e2cdbd',ambient:1.2,exposure:1.02,warmth:.85},
   bluehour:{fill:'#647fc0',fog:'#66759c',ambient:.85,exposure:1.35},
   twilight:{fill:'#3c4e8a',fog:'#313c60',ambient:.62,exposure:1.65},
+  fog:{fill:'#a9bfdc',ambient:1.05,exposure:.95,warmth:.55},
 };
 /** The hemisphere's ground colour: meadow green in summer, snow's bounce in winter. */
 export const GROUND_BOUNCE={summer:'#7a8452',winter:'#c6ced6'};

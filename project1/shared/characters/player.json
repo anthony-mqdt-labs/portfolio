@@ -49,7 +49,10 @@
       "float_draft_m": 0.8,
       "rise_mps": 1.5,
       "flow_mps": 0.5,
-      "floor_clear_m": 0.3
+      "floor_clear_m": 0.3,
+      "plunge_mps": 15,
+      "plunge_depth_m": 2.2,
+      "plunge_drag_per_m": 0.3
     },
     "climb": {
       "min_radius_m": 0.3,

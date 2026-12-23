@@ -114,7 +114,12 @@ export function createWaterVoices(context,{bus,foley,river,buffer},{worldmap,hab
         const p=placed(c.x,c.y,c.z,3);for(let k=0;k<2;k++)chirp(p,{from:1500+Math.random()*900,to:800,duration:.04,level:.02,when:t+.08+k*.12+Math.random()*.05});
       }else if(c.phase==='splash'){
         const p=placed(c.x,c.y,c.z,4),s=c.strength??.5;
-        if(c.kind==='frog'){chirp(p,{from:420,to:140,duration:.09,level:.08*s+.03,type:'sine'});burst(p,{frequency:650,q:1.2,duration:.18,level:.07*s,attack:.003});}
+        if(c.kind==='plunge'){
+          // A body going in fast: the slap, the boom of the hole closing under it, and the spray raining back.
+          burst(p,{frequency:1500,q:.5,duration:.35,level:.28+.2*s,attack:.002});
+          chirp(p,{from:150,to:42,duration:.4+.3*s,level:.16+.24*s,when:t+.05,type:'sine'});burst(p,{frequency:240,q:.7,duration:.6+.5*s,level:.25+.2*s,attack:.03});
+          burst(p,{frequency:3400,q:.6,duration:1.1+1.2*s,level:.05+.08*s,attack:.35});
+        }else if(c.kind==='frog'){chirp(p,{from:420,to:140,duration:.09,level:.08*s+.03,type:'sine'});burst(p,{frequency:650,q:1.2,duration:.18,level:.07*s,attack:.003});}
         else burst(p,{frequency:c.kind==='fish'?1500:950,q:1,duration:.12+.25*s,level:.03+.12*s,attack:.004});
       }
     }

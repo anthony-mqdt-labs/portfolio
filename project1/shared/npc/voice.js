@@ -24,7 +24,7 @@ export function authoredLine(bible,intent,context={}){
       &&(l.min_affinity===undefined||affinity>=l.min_affinity)&&(name!==null||!l.text.includes('{name}')))
     .map(l=>{const text=l.text.replaceAll('{name}',()=>name);return {l,text,last:said.lastIndexOf(text)};})
     .sort((a,b)=>a.last-b.last||(b.l.facts?.length??0)-(a.l.facts?.length??0)||(b.l.min_affinity??-1)-(a.l.min_affinity??-1));
-  return best?{text:best.text,tone:best.l.tone??'plain'}:null;
+  return best?{text:best.text,tone:best.l.tone??'plain',...(best.l.act&&{act:best.l.act})}:null;
 }
 
 const usable=a=>typeof a?.text==='string'&&a.text.trim()!==''&&!/[{}]/.test(a.text)&&TONES.includes(a.tone);

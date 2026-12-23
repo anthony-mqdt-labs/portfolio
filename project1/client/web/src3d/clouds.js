@@ -8,7 +8,8 @@ import {createCloudShadows} from './cloud-shadows.js';
 import {createCloudLighting,CLOUD_LIGHT_GLSL} from './cloud-lighting.js';
 import {cloudCellBounds,skyFor} from './cloud-shadow-field.js';
 import {createSunRays} from './sun-rays.js';
-import {createAtmosphereVolume} from './atmosphere-volume.js';
+import {WATER_LIGHT_GLSL} from './water-waves.js';
+import {createAtmosphereVolume,AIR_UPSAMPLE_GLSL} from './atmosphere-volume.js';
 import {buildCloudNoise,cloudForm,CLOUD_DENSITY_GLSL} from './cloud-field.js';
 import {ATMOSPHERE_SKY_GLSL} from './atmosphere-sky.js';
 import {REPROJECT_ORDER,REPROJECT_JUMP_M,REPROJECT_SKY_M,phaseShift,shiftProjection,createCloudResolve} from './cloud-reprojection.js';
@@ -185,20 +186,39 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground,{m
   // A screen rectangle (uv x0,y0,x1,y1) the clouds thin out of by `clear` (0..1): the map menu looks
   // through them at the ground it charts.
   const clearRect={value:new T.Vector4(0,0,1,1)},clear={value:0};
-  const composite={uWorld:{value:opaque.texture},uCloud:{value:cloudy.texture}};
+  const nearFar={value:new T.Vector2(camera.near,camera.far)};
+  const composite={uWorld:{value:opaque.texture},uCloud:{value:cloudy.texture},uAir:{value:null},uAirDepth:{value:null},uUnder:{value:0},uInverse:{value:camera.projectionMatrixInverse},uFrame:{value:camera.matrixWorld},
+    uCaustic:style.waterCaustic,uWaterRay:style.waterRay,uSurface:style.waterSurface,uWaterSun:style.waterSun,uWaterSky:style.waterSky,uWaterTake:style.waterTake,uWaterDim:style.waterDim};
   fullscreen.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthWrite:false,depthTest:false,
-    uniforms:{...composite,uDepth:{value:opaque.depthTexture},uRays:{value:rays.target.texture},uRayStrength:rays.strength,uRayDepth:{value:new T.Vector2(camera.near,camera.far)},uWarmth:style.warmth,uAir:{value:air.target.texture},uAirOn:airOn,uRayTint:style.rayTint,uDither:style.dither,uClearRect:clearRect,uClear:clear},
+    uniforms:{...composite,uDepth:{value:opaque.depthTexture},uRays:{value:rays.target.texture},uRayStrength:rays.strength,uRayDepth:nearFar,uWarmth:style.warmth,uAirOn:airOn,uRayTint:style.rayTint,uDither:style.dither,uClearRect:clearRect,uClear:clear},
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:`uniform sampler2D uWorld,uCloud,uDepth,uRays,uAir;uniform float uRayStrength,uWarmth,uClear,uAirOn,uDither;uniform vec3 uRayTint;uniform vec2 uRayDepth;uniform vec4 uClearRect;varying vec2 vUv;
+    fragmentShader:`uniform sampler2D uWorld,uCloud,uDepth,uRays;${AIR_UPSAMPLE_GLSL}${WATER_LIGHT_GLSL}uniform float uUnder;uniform mat4 uInverse,uFrame;uniform vec3 uWaterSun,uWaterSky,uWaterTake,uWaterDim;uniform float uRayStrength,uWarmth,uClear,uAirOn,uDither;uniform vec3 uRayTint;uniform vec2 uRayDepth;uniform vec4 uClearRect;varying vec2 vUv;
+      float viewZ(float z){return uRayDepth.x*uRayDepth.y/(uRayDepth.y-z*(uRayDepth.y-uRayDepth.x));}
       vec3 composite(vec2 uv){vec4 c=texture2D(uCloud,uv);
         // Feathered outward, so the rectangle itself stays clear; wider as the clouds return, so no edge shows.
         vec2 e=vec2(mix(.06,.4,1.-uClear));vec2 inside=smoothstep(uClearRect.xy-e,uClearRect.xy,uv)*(1.-smoothstep(uClearRect.zw,uClearRect.zw+e,uv));
         c*=1.-uClear*inside.x*inside.y;  // premultiplied: colour and cover thin together
         return texture2D(uWorld,uv).rgb*(1.-c.a)+c.rgb;}
+      // The world as the water lets it through (underwater.js): the waves' light on everything that lies or swims in it, each
+      // colour dimmed on its way down from the surface and again on its way to the eye.
+      vec3 inWater(vec3 color){
+        float z=texture2D(uDepth,vUv).r;vec4 v=uInverse*vec4(vUv*2.-1.,z*2.-1.,1.);v/=v.w;
+        vec3 eye=uFrame[3].xyz,p=(uFrame*v).xyz,ray=p-eye;float d=length(ray);ray/=d;
+        vec3 n=cross(dFdx(p),dFdy(p));n*=sign(dot(n,-ray))/max(1e-9,length(n));
+        // The surface writes no depth: looking up, the water ends there.
+        float top=ray.y>0.?(uSurface-eye.y)/ray.y:1e9,down=uSurface-p.y;
+        if(d<top&&z<.9999998){
+          float facing=smoothstep(-.35,.6,dot(n,-uWaterRay)),blur=clamp(log2(max(.6,down)*.5),0.,3.);
+          vec3 off=vec3(.018,0.,.018)*down*.5;vec3 net=vec3(causticAt(p-off,blur),causticAt(p,blur),causticAt(p+off,blur));
+          color*=exp(-uWaterDim*max(0.,down))*1.32*(mix(.7,1.,facing)+(net-.75)*.95*facing*smoothstep(.0,.5,down));}
+        d=min(d,top);
+        float grey=viewZ(z);
+        return color*exp(-uWaterTake*d)+airAt(vUv,z>=.9999998?6e4:grey).rgb;}
       void main(){
         vec3 color=composite(vUv);
+        if(uUnder>.5)color=inWater(color);else
         // Haze and fog in front of the world and its clouds (atmosphere-volume.js); off for the original presets.
-        if(uAirOn>0.){vec2 o=.5/vec2(textureSize(uAir,0));vec4 a=.25*(texture2D(uAir,vUv+o)+texture2D(uAir,vUv-o)+texture2D(uAir,vUv+vec2(o.x,-o.y))+texture2D(uAir,vUv-vec2(o.x,-o.y)));color=color*mix(1.,a.a,uAirOn)+a.rgb*uAirOn;}
+        if(uAirOn>0.){float z=texture2D(uDepth,vUv).r;vec4 a=airAt(vUv,z>=.9999998?6e4:uRayDepth.x*uRayDepth.y/(uRayDepth.y-z*(uRayDepth.y-uRayDepth.x)));color=color*mix(1.,a.a,uAirOn)+a.rgb*uAirOn;}
         // A small amount of aerial scattering is visible in front of distant
         // forest surfaces too. Reject nearby solids with full-resolution depth;
         // the source aperture itself rejects a sun hidden behind a ridge.
@@ -280,7 +300,9 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground,{m
     }
     rays.material.uniforms.uCloud.value=picture;composite.uCloud.value=picture;
     rays.render(renderer,camera,dimensions.x,dimensions.y,submerged?0:strength*style.rayGain.value);
-    airOn.value=submerged?0:air.amount.value;if(airOn.value>0)air.render(sun,dimensions.x,dimensions.y);
+    airOn.value=submerged?0:air.amount.value;composite.uUnder.value=submerged?1:0;
+    nearFar.value.set(camera.near,camera.far);
+    if(submerged||airOn.value>0){air.render(sun,dimensions.x,dimensions.y,submerged);composite.uAir.value=air.texture;composite.uAirDepth.value=air.distance;}
     renderer.setClearColor(color,alpha);renderer.setRenderTarget(target);renderer.render(fullscreen,quadCamera);
   }
   // Edge smoothing samples for the scene; a change re-allocates the target on the next frame.

@@ -315,6 +315,19 @@ export function unharnessFlight(state,walkConfig,flightConfig,height,hitTest){
     harnessMode:state.mode,harnessWeather:state.weather};
 }
 
+/** Letting go of a wing in the air: only where the fall ends in water deep enough to dive into, from high enough to turn
+ * head down. Returns the falling body with the wing's own way on it, or null to stay hooked in. */
+export function letGoOverWater(state,walkConfig,flightConfig,waterAt){
+  if(!state||state.grounded||state.launching||!flightConfig.modes[state.mode])return null;
+  const deep=walkConfig.swim?.plunge_depth_m,way=state.groundSpeed??state.speed??0,vx=state.vx??Math.cos(state.heading)*way,vy=state.vy??Math.sin(state.heading)*way;
+  const below=waterAt?.(state.x,state.y),drop=below?state.z-below.surface_z:0;
+  if(!deep||!(below?.depth>=deep)||drop<4)return null;
+  const t=Math.sqrt(2*drop/(walkConfig.jump?.gravity_mps2??jumpDefaults.gravity_mps2));
+  for(const k of [.5,1])if(!(waterAt(state.x+vx*t*k,state.y+vy*t*k)?.depth>=deep))return null;
+  return {x:state.x,y:state.y,z:state.z,heading:state.heading,speed:way,vx,vy,vz:Math.min(0,state.vertical??0),mode:'ground',grounded:false,
+    jumpPhase:'airborne',jumpStyle:'hop',jumpTime:0,jumpCount:1,fallFrom:state.z,harnessMode:state.mode,harnessWeather:state.weather};
+}
+
 export function reharnessWalk(state,walkConfig,flightConfig,height,hitTest){
   // Only from the ground: never from a trunk or the water.
   if(state?.mode&&state.mode!=='ground')return null;

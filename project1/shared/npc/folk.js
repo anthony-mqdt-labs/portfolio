@@ -15,6 +15,7 @@
  * 'auto' lets the brain resume when the agent's plan runs out. Every decision
  * and outcome is an event in cat.events and world.onEvent, the agent's memory.
  */
+import {perform as performLine} from './visemes.js';
 import {reharnessWalk,relaunchGround,relaunchRefusal,unharnessFlight,safeWalkGround} from '../activities/walk.js';
 import {launchFlight,stepFlight,sampleAir,canopySegment,canopyTouches} from '../activities/flight.js';
 import {createWater} from '../activities/water.js';
@@ -542,7 +543,7 @@ export function command(world,cat,cmd){
       return {ok:true};
     case 'say':
       if(typeof cmd.text!=='string'||!cmd.text.trim()||cmd.text.length>240)return fail('text must be 1-240 characters');
-      say(world,cat,cmd.text.trim());return {ok:true};
+      say(world,cat,cmd.text.trim(),cmd);return {ok:true};
     case 'follow':{
       const other=world.cats.find(c=>c.id===cmd.id&&c!==cat);if(!other)return fail(`no cat ${cmd.id}`);
       plan=[{kind:'go',to:other.id,pace,within:2.5,follow:clamp(cmd.seconds??30,1,600)}];break;
@@ -556,8 +557,9 @@ export function command(world,cat,cmd){
   return {ok:true};
 }
 
-function say(world,cat,text){
-  cat.said={text,until:world.time+5};
+/** `at`: when it began, and `tone` and `act` how it is said, for the mouth and face (visemes.js). It stays up until it has been said. */
+function say(world,cat,text,{tone,act}={}){
+  cat.said={text,at:world.time,until:world.time+Math.max(5,performLine(text).seconds+.5),tone,act};
   emit(world,cat,'said',{text});
   const here=[cat.body.state.x,cat.body.state.y];
   for(const other of world.cats)if(other!==cat&&dist(here,[other.body.state.x,other.body.state.y])<world.config.mind.hearing_m)hear(world,other,cat.id,text);

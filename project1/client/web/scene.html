@@ -215,6 +215,7 @@
     .glyph-pad.glyph-key { min-width:1.7em; padding:0; }
     .glyph-none { font:italic 12px var(--map-face); color:var(--ink-soft); }
     .perch-launch { position:fixed; z-index:6; right:20px; top:50%; transform:translateY(-50%); padding:12px 14px 10px; background:#e9ecddeb; border:1.5px solid var(--ink); box-shadow:3px 3px 0 #26291f22; transition:opacity .8s ease; }
+    .let-go { padding:6px; }
     .perch-launch.faded { opacity:0; pointer-events:none; }
     .perch-launch h3 { margin:0 0 8px; font:600 15px/1.2 var(--map-face); }
     .perch-launch ol { margin:0; padding:0; list-style:none; display:grid; gap:4px; }
@@ -443,7 +444,7 @@
   <main id="stage"><canvas id="canvas" tabindex="0" aria-label="Tumbler countryside. Drag to orbit, right-drag to pan, scroll to approach."></canvas></main>
   <output id="fps-readout" aria-live="off" hidden>— FPS</output>
   <header class="panel"><span class="sunmark" aria-hidden="true">☼</span><div><h1>Tumbler <span id="version" class="version"></span></h1><div id="status" role="status">Opening the countryside…</div></div></header>
-  <div class="panel lighting"><label for="light">The light</label><select id="light"><option value="golden">Late afternoon</option><option value="amber">Golden hour</option><option value="dusk">Twilight</option><option value="bluehour">Blue hour</option><option value="twilight">Dusk</option><option value="day">Clear morning</option><option value="moon">Full moon</option><option value="fog">Valley fog</option></select><label for="rope-palette">Rope lights</label><select id="rope-palette"><option value="christmas">Christmas colours</option><option value="warm">Warm incandescent</option></select></div>
+  <div class="panel lighting"><label for="light">The light</label><select id="light"><option value="golden">Late afternoon</option><option value="amber">Golden hour</option><option value="dusk">Twilight</option><option value="bluehour">Blue hour</option><option value="twilight">Dusk</option><option value="day">Clear morning</option><option value="moon">Full moon</option><option value="fog">Morning fog</option></select><label for="rope-palette">Rope lights</label><select id="rope-palette"><option value="christmas">Christmas colours</option><option value="warm">Warm incandescent</option></select></div>
   <div class="panel activities"><label for="activity">Explore</label><select id="activity"><option value="orbit">Look around - orbit</option><option value="fly">Look around - flying</option><option value="walk">Walk the meadow</option><option value="paraglider">Paragliding</option><option value="parakite">Speedflying</option><option value="paramotor">Paramotoring</option><option value="ski">Skiing</option><option value="unicycle">Unicycle freeride</option><option value="gondola">Gondola from the village</option></select><select id="launch-site" aria-label="Start from"><option value="0">North Wall</option></select><button id="launch">Launch ↗</button><button id="sound" aria-pressed="true">Sound on</button><button id="cat-size" aria-pressed="false" title="C">Cat: full size</button></div>
   <div class="panel weather"><label for="weather">Air</label><select id="weather" aria-label="Simulated weather"><option value="soaring">Thermal day</option></select></div>
   <button id="course-retry" class="course-retry" hidden>Fly the route again ↗</button>

@@ -14,12 +14,19 @@ import {features} from '../../../shared/npc/mind.js';
 import {DOWN} from '../../../shared/activities/balance.js';
 import {createTumbleBody} from './tumble-body.js';
 import {act,place,createBoneLayer,pawsUp,crouch} from './tag-moves.js';
+import {createFace} from './face.js';
+import {createActor} from './acting.js';
+import {perform} from '../../../shared/npc/visemes.js';
 
 const SRGB=Uint8Array.from({length:256},(_,v)=>{const c=v/255;return Math.round(255*(c<=.0031308?c*12.92:1.055*c**(1/2.4)-.055));});
 // Under RIG_DETAIL_PX tall on screen (the user's start, 2026-12-14) a flier's wing keeps its last shape and only moves:
 // its cloth, lines and harness are not worked out again. RIG_SPAN_M is about a paraglider's span.
 const RIG_DETAIL_PX=60,RIG_SPAN_M=11;
 const FADE_S=.3,LABEL_M=45,MAX_RIGS=3,DRAW_M=700,PIECE_PX=2,LOCKS_PX=110,WHISKER_PX=60,HEAD_YAW=1.1,HEAD_PITCH=.45,HEAD_TURN=7,EYE_PX=256;
+// A cat this near (m) plays its lines with its face; to LABEL_M with its body. HEAR_M: one this near a speaker, and turned to it, listens.
+const FACE_M=28,HEAR_M=4.5;
+/** How big each cat plays (1: as written). The quiet ones are quiet. */
+const ENERGY={tobu:.6,hollis:.85,juno:.85,ume:1.05,pip:1.4,nubs:1.3,bree:1.25,dot:1.25,ash:.6,rowan:.8,sable:.8};
 
 const GUIDE_LIVERY={upper_coral:'#d89b2d',lower_coral:'#f3be53',upper_teal:'#373e89',lower_teal:'#616ac3'};
 
@@ -33,11 +40,12 @@ function puppet(asset,model){
   // A cat too far off to be drawn needs none of its several hundred bones placed; they are placed afresh the frame it is drawn again.
   object.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force);};
   const root=buildAssetMeshes(asset);object.add(root);
+  const face=createFace(root);if(face)face.skin.userData.face=face;  // in the bind pose, before a clip has moved it
   root.traverse(node=>{if(node.isMesh){node.castShadow=false;node.receiveShadow=true;}});
   // Every piece of the model with its size, for drawing a far cat cheaply (see `detail`): a cat is some 80 meshes, a third of them
   // stitching, buttons and eyelashes no wider than a pixel at ten metres.
   root.updateMatrixWorld(true);
-  const pieces=[];root.traverse(node=>{if(node.isMesh)pieces.push({mesh:node,size:new T.Box3().setFromObject(node).getSize(new T.Vector3()).length(),whisker:/whisker/.test(`${node.name} ${node.parent?.name} ${node.material.name}`)});});
+  const pieces=[];root.traverse(node=>{if(node.isMesh&&!/\.inside$/.test(node.name))pieces.push({mesh:node,size:new T.Box3().setFromObject(node).getSize(new T.Vector3()).length(),whisker:/whisker/.test(`${node.name} ${node.parent?.name} ${node.material.name}`)});});
   const height=new T.Box3().setFromObject(root).getSize(new T.Vector3()).y;
   let shown=-1;
   const mixer=new T.AnimationMixer(root);
@@ -53,7 +61,7 @@ function puppet(asset,model){
     if(match)arms[match[2]==='L'?0:1].push({bone,base:new T.Quaternion(),range:match[1]==='upper_arm'?.32:.38});
   });
   let posed=false;
-  return {object,root,mixer,actions,body:null,
+  return {object,root,mixer,actions,body:null,face,actor:createActor({energy:ENERGY[model.id]??1,seed:model.id.length+model.id.charCodeAt(0)}),said:null,
     /** Draw only what shows at `px` screen pixels a metre: pieces under PIECE_PX across, whiskers on a cat under WHISKER_PX
      * tall, and the fur's standing locks (cat-fur.js, children named cat_fur) on a cat under LOCKS_PX tall are skipped. */
     detail(px){
@@ -179,6 +187,20 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
     B.spine=[.18*c-.12*Math.sin(Math.PI*u),0,0];B.head=[-.2*Math.sin(Math.PI*u),0,0];
     return h*4*u*(1-u)-.06*c;
   }
+  const lineOf=said=>said.line??=perform(said.text,said);
+  /** Who is speaking to whom, this frame: each new line goes to its speaker's actor and to those listening. */
+  function cast(){
+    for(const cat of cats){
+      const p=puppets.get(cat.id);if(p.said===cat.said)continue;p.said=cat.said;
+      if(!cat.said){p.actor.hush();for(const q of puppets.values())if(q.hears===cat.id){q.actor.hush();q.hears=null;}continue;}
+      const s=cat.body.state,start=(cat.said.at??world.time)+(cat.said.lead??0),line=lineOf(cat.said);p.actor.speak(line,start);p.hears=null;
+      for(const other of cats){
+        const o=other.body.state,q=puppets.get(other.id),d=Math.hypot(o.x-s.x,o.y-s.y);
+        if(other===cat||other.said||other.body.mode!=='walk'||d>HEAR_M||other.step?.clip==='nap'||Math.cos(other.body.facing-Math.atan2(s.y-o.y,s.x-o.x))<.3)continue;
+        q.actor.hear(line,start);q.hears=cat.id;
+      }
+    }
+  }
   function update(dt,player=null,escort=false){
     clock+=dt;
     if(!(dt>0))return;
@@ -186,6 +208,7 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
     stepFolk(world,dt,[camera.position.x,-camera.position.z]);
     // A dev puppet (client/web/tools/camera-hunt.cjs) may then move cats where it wants them, before they are drawn.
     api.drive?.(world,dt);
+    cast();
     camera.updateMatrixWorld();
     viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     const pixelsPerMetre=canvas.clientHeight/(2*Math.tan(camera.fov*Math.PI/360));
@@ -230,7 +253,7 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
       p.object.visible=visibleFlight&&far<DRAW_M&&(api.fullDetail||viewFrustum.intersectsSphere(catBounds));
       if(p.object.visible){
         p.detail(api.fullDetail?1e6:pixelsPerMetre/Math.max(far,.1));
-        p.layer?.restore();p.restoreHead();p.restoreArms();p.body?.restore();p.play(cat.body.clip,cat.body.clipSpeed);p.mixer.update(dt);
+        p.face?.restore();p.layer?.restore();p.restoreHead();p.restoreArms();p.body?.restore();p.play(cat.body.clip,cat.body.clipSpeed);p.mixer.update(dt);
         if(escort&&cat.id==='juno'&&cat.body.mode==='flight'&&!s.grounded)p.poseHandles(s.handleLeft,s.handleRight);
         if(api.tumbleMode==='s0'&&cat.body.mode!=='flight'){
           // ponytail: radius scales balance.json's body_radius_m (0.45) by hip height; Ronin's hips are ~0.5 m.
@@ -241,6 +264,9 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
         const drawnFacing=2*Math.atan2(p.object.quaternion.y,p.object.quaternion.w)-Math.PI/2;
         p.look(cat.body.mode==='walk'&&!DOWN.has(s.balance?.phase)&&camera.position.distanceTo(p.object.position)<LABEL_M?cat.body.look:null,drawnFacing,dt);
         // A tag move acted out (tag-moves.js) over its clip; a cat tuckered out pants where it sits.
+        // What it is saying, or being told, played over the clip and the gaze; the head's turn is kept, so it goes on looking at them.
+        const play=far<LABEL_M&&!DOWN.has(s.balance?.phase)?p.actor.update(world.time,dt):null;
+        if(p.face){const near=play&&far<FACE_M;p.face.set(near?play.face:null);if(near)p.face.turn(play);}
         const pose=act(world.tag?.move,cat.id,moveInfo,height);
         if(pose){place(p.object,pose,model.hip_m);(p.layer??=createBoneLayer(p.root,p.object)).apply(pose.bones);}
         else if(flourishes.has(cat.id)&&cat.body.mode==='walk'){
@@ -249,6 +275,7 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
           if(list.length)flourishes.set(cat.id,list);else flourishes.delete(cat.id);
           p.object.position.y+=lift;if(Object.keys(B).length)(p.layer??=createBoneLayer(p.root,p.object)).apply(B);
         }
+        else if(play&&cat.body.mode==='walk')(p.layer??=createBoneLayer(p.root,p.object)).apply(play.bones);
         else if(cat.tuckered&&cat.activity==='rest'&&cat.step?.clip==='sit'){const b=world.time*24;(p.layer??=createBoneLayer(p.root,p.object)).apply({spine:[.09*Math.sin(b),0,0],head:[.07*Math.sin(b+.6),0,0]});}
       }
       const label=labels.get(cat.id),el=label.el,distance=camera.position.distanceTo(p.object.position);
@@ -335,6 +362,9 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
     say:text=>playerSay(world,text),see,drive:null,
     /** The cat in conversation with the player (neighbours.js), whose words get the speech bubble. */
     speaker:null,
+    /** A cat noise is heard from `actor` (its movement state) for `seconds`, `delay` s from now: its mouth goes with it. */
+    meow(actor,seconds,delay=0){const c=cats.find(c=>c.body.state===actor)??cats.find(c=>Math.hypot(c.body.state.x-actor.x,c.body.state.y-actor.y)<.3);if(c)puppets.get(c.id).actor.meow(world.time+delay,seconds);return !!c;},
+    actor:id=>puppets.get(id)?.actor,face:id=>puppets.get(id)?.face,
     /** Move the camera to look at a cat (debug and screenshots). */
     focus(id){const p=puppets.get(id).object.position;camera.position.set(p.x+4,p.y+2.2,p.z+4);camera.lookAt(p.x,p.y+.8,p.z);return p.toArray();}};
   return {group,update,api,dispose(){for(const p of puppets.values())p.dispose();for(const r of rigs)r.dispose();guideRig?.dispose();for(const l of labels.values())l.el.remove();scene.remove(group);}};

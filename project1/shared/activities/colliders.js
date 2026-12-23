@@ -22,20 +22,21 @@ export function radialProfile(positions,{band_m,from_h=-Infinity,to_h=Infinity,p
   });
 }
 
-const placed=({x,y,base_z,scale},profile)=>profile.map(([h,r])=>[base_z+h*scale,r*scale]);
-const widest=profile=>Math.max(...profile.map(([,r])=>r));
+// The records keep the species' own profile, by reference, with `base_z` and `scale` to place it (climb.js
+// trunkRadiusAt). A scaled copy per tree was 16 million small arrays, which froze the game at each memory clearing.
+const widest=profile=>profile.reduce((most,[,r])=>Math.max(most,r),0);
 
 /** A solid tapering trunk; `trunk` is the climb record (climb.js). */
 export function trunkShape({id,x,y,base_z,scale,profile,top_h,climb_top_h=top_h,climb_profile,asset}){
-  const p=placed({x,y,base_z,scale},profile),r=widest(p),top_z=base_z+top_h*scale;
+  const r=widest(profile)*scale,top_z=base_z+top_h*scale;
   const climb_top_z=base_z+climb_top_h*scale,launch_mode=asset==='redwood/giant_redwood.glb'?'para':undefined;
-  return {id,type:'trunk',kind:'tree',min:[x-r,y-r,base_z],max:[x+r,y+r,top_z],trunk:{x,y,base_z,top_z,climb_top_z,launch_mode,climb_profile:climb_profile?placed({x,y,base_z,scale},climb_profile):undefined,profile:p}};
+  return {id,type:'trunk',kind:'tree',min:[x-r,y-r,base_z],max:[x+r,y+r,top_z],trunk:{x,y,base_z,scale,top_z,climb_top_z,launch_mode,climb_profile,profile}};
 }
 
 /** A soft crown: foliage that knocks and slows, never stops. */
 export function crownShape({id,x,y,base_z,scale,profile}){
-  const p=placed({x,y,base_z,scale},profile),r=widest(p);
-  return {id,type:'crown',kind:'tree',soft:true,min:[x-r,y-r,p[0][0]],max:[x+r,y+r,p.at(-1)[0]],crown:{x,y,profile:p}};
+  const r=widest(profile)*scale;
+  return {id,type:'crown',kind:'tree',soft:true,min:[x-r,y-r,base_z+profile[0][0]*scale],max:[x+r,y+r,base_z+profile.at(-1)[0]*scale],crown:{x,y,base_z,scale,profile}};
 }
 
 /** The key of grid cell (a, b, c) in a meshAsset's `cells`. Numeric: an asset
