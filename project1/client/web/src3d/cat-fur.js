@@ -13,7 +13,7 @@ import {paintFringe,paintUndercoat,undercoatFragment} from './paw-undercoat.js';
 export const CAT_FUR=['','fins'];
 const LOCKS={density:7000,length:.030,width:.0100,lift:.75};
 const isLimb=mesh=>/^(forearm|elbow|paw|thigh|knee|shin|ankle|foot|(cat_)?tail)/.test(mesh.parent?.name??'');
-const RONIN_LENGTH=.6;  // his locks, against the village cats'
+const RONIN_LENGTH=.6;  // his locks, and those of cats made like him (dressFolk), against the other village cats'
 const isFur=mesh=>/^fur/.test(mesh.material?.name??'')&&!/eyelid|lower_lid|ear_(pocket|hair|fringe)/.test(mesh.parent?.name??'');  // not on lids, an ear's lining, or hairs already modelled
 
 /** Which way the hair lies at a rest-space point: away from the nose on the head, down and a little back elsewhere. */
@@ -120,7 +120,7 @@ export function createCatFur(cats,{ronin}={}){
         for(let i=0;i<=steps;i++)for(let j=0;j<=steps-i;j++){const u=i/Math.max(1,steps),v=j/Math.max(1,steps),w=1-u-v;worn.add(key(a.x*w+b.x*u+c.x*v,a.y*w+b.y*u+c.y*v,a.z*w+b.z*u+c.z*v));}}}
     const covered=(p,n)=>[.006,.022,.04,.06].some(d=>worn.has(key(p.x+n.x*d,p.y+n.y*d,p.z+n.z*d)));
     const skip=(p,n)=>covered(p,n)||bare.some(([c,s])=>((p.x-c.x)/s.x)**2+((p.y-c.y)/s.y)**2+((p.z-c.z)/s.z)**2<1);
-    for(const mesh of nodes)if(isFur(mesh))parts.push({mesh,base:mesh.material,rest:restOf(mesh),nose:noseAt,headY,bare:skip,locks:null,length:cat===ronin?RONIN_LENGTH:1,limb:isLimb(mesh)});
+    for(const mesh of nodes)if(isFur(mesh))parts.push({mesh,base:mesh.material,rest:restOf(mesh),nose:noseAt,headY,bare:skip,locks:null,length:cat===ronin||mesh.userData.fineFur?RONIN_LENGTH:1,limb:isLimb(mesh)});
   }
   function child(part,geometry,material){const {mesh}=part,m=mesh.isSkinnedMesh?new T.SkinnedMesh(geometry,material):new T.Mesh(geometry,material);
     m.name='cat_fur';m.castShadow=false;m.receiveShadow=mesh.receiveShadow;m.frustumCulled=mesh.frustumCulled;if(m.isSkinnedMesh)m.bind(mesh.skeleton,mesh.bindMatrix);mesh.add(m);made.push(m);

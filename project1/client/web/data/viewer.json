@@ -95,7 +95,7 @@
     },
     {
       "path": "client/web/src3d/cat-fur.js",
-      "sha256": "6e5ed53770cbcae0849f2e3821b23a8385237f5e8e54447be598de6ea3edf566"
+      "sha256": "06cf1a95a22b58cd7c09875c888ad66d3f4a98c6f0d5d63a6d33863694582c6f"
     },
     {
       "path": "client/web/src3d/character-foley.js",
@@ -103,7 +103,7 @@
     },
     {
       "path": "client/web/src3d/character-surface.js",
-      "sha256": "7cf4bbe1d979239a56e8163eaa44a7c549a2c88e5913c56bfe09304c7ecc3b60"
+      "sha256": "3dd1e817756a739d1b3f4e7b3f6d775551dd2e8e9dcf166b5d9e15711a37f7e1"
     },
     {
       "path": "client/web/src3d/character.js",
@@ -251,7 +251,7 @@
     },
     {
       "path": "client/web/src3d/folk.js",
-      "sha256": "5e646a52df324d88a83a95f7488f224f9147b9606bd292d046aa60b7b8689635"
+      "sha256": "4bab9b0ce922897c2bd529ffe4898df22936908e76c905825382832fbee9c706"
     },
     {
       "path": "client/web/src3d/follow-camera.js",
@@ -347,7 +347,7 @@
     },
     {
       "path": "client/web/src3d/main.js",
-      "sha256": "1a6e878ecf8889fbba8ebf43b4a930b8cc4a0329b24d4a01ea7ab479f3fa103e"
+      "sha256": "9a3983124dc55242af6f323ef39faab3c487766aba8484ec060d75579a50050b"
     },
     {
       "path": "client/web/src3d/meadow-shading.js",
@@ -607,7 +607,7 @@
     },
     {
       "path": "client/web/src3d/version.js",
-      "sha256": "4cd9599c82344df3dc960ea55c95f0fb7328fe5723285a070142aa9bf7677508"
+      "sha256": "7472ee2e468e077dc22be4f67951975f33f19114ff8000e8a75d176a3d1c972a"
     },
     {
       "path": "client/web/src3d/visibility-feather.js",
@@ -891,71 +891,71 @@
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/ash.meshopt.glb",
-      "sha256": "fe02247e1a989077b5c01768278dfd2b26ffe625a9fec6fe46d085ec86bf6bf9"
+      "sha256": "0be1eeaf6bbb9bf82304880eccf7ce7f96cf0effa61470aaa172d8286ecb2482"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/bree.meshopt.glb",
-      "sha256": "84f93e1246e498765b180e89c17e44727627efcdd30175b1defd234c24ffaa1b"
+      "sha256": "b0b921902c86533374458d46a2c3c64bed2067a431b8458b82eaad1afead29dc"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/clem.meshopt.glb",
-      "sha256": "e469e359c22bd39a084db3419bdae997720b00c706b5b2e466ecae097807ac67"
+      "sha256": "2e8f915a1467db322fa40aa7c83d2d082bb8121a12aaf0c4c0d2eb4930a67bd0"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/dot.meshopt.glb",
-      "sha256": "706d6e48be341409fe81eecae3ac5a4769f7f33a1a41c797565b44ac6257832d"
+      "sha256": "109bfc5b128935626e4ae596c9ce1308963ca852c80561f3770b78d0ec433953"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/hollis.meshopt.glb",
-      "sha256": "5d4d1bea1272508fec4bf912988a0cdcb0a3ddb54901e4d094e215e3128b3635"
+      "sha256": "41026bee2054740b1edb7ccfc5856e2f3299a2baf2e81b9bcdfe8a2333213e43"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/juno.meshopt.glb",
-      "sha256": "108e284ddedc2357613ee948a58faeef5a04b470053220096da1345391e2235c"
+      "sha256": "1b9330c509177a0719bd4f226fa07bd24a38cf7742972cc15b02d9dcec74fdb5"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/kiri.meshopt.glb",
-      "sha256": "e2a768d887fedf57f175920fe1c26c7be68fae5935315a82607e8c55f990e803"
+      "sha256": "9c594a63dc7718f30bc02f0597e6b1b07cea2a85f3addb402734ad0df9fb6899"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/mabel.meshopt.glb",
-      "sha256": "feb695448280cabeb988a78ac8e5a04f26a343c3cee2a1222711cfad53f44770"
+      "sha256": "cacc35bbdd5c28243761f09ce5b3211ec7928b64a5e9d773111013cc168736fe"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/marlo.meshopt.glb",
-      "sha256": "86f2951778da84963fb7c22ba29efac678077a2348b5be193dac8419a972fab6"
+      "sha256": "5802ff03d78551c870617663087e6732ce9afe4520c8ca164e41eb36171efe81"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/nubs.meshopt.glb",
-      "sha256": "0a31a74303ef4f0b9b2fa293835b2e3f0def5dd6c3fa14adf239eefa2262678f"
+      "sha256": "d139a4b85c2d731428aee3df9f2162c4a1856a6a092a054c4e05e9d8e50766cd"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/pip.meshopt.glb",
-      "sha256": "d177c06b41b2ec5719e8ee0ee1648ed9374267c3995cfbb01d27566f38483fca"
+      "sha256": "4aedb88d8c1ad6b49e2e007e73c7c5cb7d6b6515af361c7d7762434bc8d178df"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/rowan.meshopt.glb",
-      "sha256": "0b7bac44d749388b9dffa4d6a10eb20e3e8b686335a56db2b88f924d59afc194"
+      "sha256": "ba24b0f492ef2e40c7d22a641decace77c62727cc4c2e5385431b7767a1f2d06"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/sable.meshopt.glb",
-      "sha256": "6603b42b5c033d633bceb06ad471dc0a1c47387cbdbd75a9e45d00ff0602b3f3"
+      "sha256": "038ff4a5ffcfa6a392288e0c06cfbbd17fa4993361bda893f94f3c01c84d7526"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/saffi.meshopt.glb",
-      "sha256": "6aefe71ebf01a2a6cd2f72e028f99978f72ef81e8537abdfdd58c06811f6c8e8"
+      "sha256": "d972723a796e8794972be90f09da6e0425fcfde3174e036f67c459b4047664dc"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/tobu.meshopt.glb",
-      "sha256": "0da37b031248405264fede3f547e56726b160a73f88f58bf53ac05cf153d053b"
+      "sha256": "3e393eab58930978d3166da17649a3cd592f17bacff8a8a0d644ea26b508ee85"
     },
     {
       "path": "shared/geometry/cat-folk/cinematic/ume.meshopt.glb",
-      "sha256": "d579bb870306839ca6557cb913f6cdbe62ecb510855645fcf7b2f6303630cca2"
+      "sha256": "ebda04372e063695c9036432fd0831a451b2484d15f5a259d31fb01cb4b22100"
     },
     {
       "path": "shared/geometry/cat-folk/models.json",
-      "sha256": "0854755401ff4c864fa6118e31800274a3c77b71ff09a656fa7228c22e09b686"
+      "sha256": "e3481996c570b7726656ce488b3c443e772e4c3152de94dfc3fd77477c59c720"
     },
     {
       "path": "shared/geometry/cat-ronin/ronin.glb",
@@ -1530,7 +1530,7 @@
     "shared/geometry/waterside/split_rock.glb": "shared/geometry/waterside/split_rock.meshopt.glb"
   },
   "generator": "client/web/tools/make_viewer_data.py",
-  "commit": "60f88f74",
+  "commit": "4a53b9e1",
   "notice": "The browser draws exported core geography and runs the engine-neutral shared flight, ski and freeride rules. Fetched source/data/asset hashes identify this local build; commit is only a generation label.",
   "sources": [
     {

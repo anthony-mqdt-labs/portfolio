@@ -45,6 +45,56 @@ function bladeSurface(mesh,part){
 }
 const vec3=values=>`vec3(${values.map(value=>value.toFixed(3)).join(',')})`;
 
+/** Sunlight as the cats take it: their own shadows, the clouds', and `directSun` for light added after the renderer's. */
+function sunlit(shader){
+  sunShadowShader(shader);shader.uniforms.uSun=style.sun;
+  shader.vertexShader='varying vec3 vSunPlace;\n'+shader.vertexShader;
+  shader.fragmentShader='uniform vec3 uSun;varying vec3 vSunPlace;\n'+shader.fragmentShader;
+  shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`vSunPlace=(modelMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>`);
+  // The renderer's own sun shadow already darkens directDiffuse/Specular for
+  // scenery. Light added after it (ear glow, rim, glints) must apply that
+  // same scene sun map itself, so it shows only in direct sun, not in shade.
+  shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+          float sunlight=actorSunLight(vSunPlace)*cloudObjectLight(vSunPlace,uSun);reflectedLight.directDiffuse*=sunlight;reflectedLight.directSpecular*=sunlight;
+          float directSun=sunlight*scenerySunLight(vSunPlace,normalize((vec4(normal,0.)*viewMatrix).xyz));`);
+}
+
+// What each part of a village cat is made of, by its mesh's name, else its material's: [roughness, metalness].
+const FOLK_STUFF=[[/whisker/,[.12,0]],[/^(iris|pupil|eyeball|catchlight)/,[.2,0]],[/^nose$/,[.5,0]]];
+const FOLK_MATERIAL={fur:[.92,0],fur_coat:[.92,0],fur_face:[.92,0],fur_shell:[.92,0],cloth:[.96,0],cloth_coat:[.96,0],leather:[.68,0],leather_coat:[.68,0],metal:[.42,.5],lens:[.12,0],wood:[.7,0],straw:[.9,0]};
+
+/** A village cat built to the Ronin's finish (recipes.json, "look": "ronin"), drawn with his materials: the same light,
+ * wet eyes, glinting whiskers, glowing ears and woven cloth. `model` stands in its bind pose. */
+export function dressFolk(model){
+  model.updateMatrixWorld(true);const inverse=new T.Matrix4().copy(model.matrixWorld).invert(),meshes=[];
+  model.traverse(node=>{if(node.isMesh)meshes.push(node);});
+  for(const mesh of meshes){
+    const source=mesh.material,name=source.name,part=mesh.parent.name,cloth=/^cloth/.test(name),fur=/^fur/.test(name),whisker=/whisker/.test(part),ear=/^ear/.test(part);
+    const [roughness,metalness]=FOLK_STUFF.find(([test])=>test.test(part))?.[1]??FOLK_MATERIAL[name]??[.68,0],rest=new T.Matrix4().multiplyMatrices(inverse,mesh.matrixWorld);
+    const material=mesh.material=new T.MeshStandardMaterial({name,color:source.color.clone(),vertexColors:source.vertexColors,map:source.map,side:source.side,
+      transparent:source.transparent,opacity:source.opacity,depthWrite:source.depthWrite,roughness,metalness});
+    source.dispose();
+    const after=code=>shader=>{shader.fragmentShader=shader.fragmentShader.replace(/(float directSun=[^\n]*)/,`$1\n${code}`);},add=[];
+    if(whisker)add.push(after(`float glint=pow(max(dot(normal,normalize(normalize((viewMatrix*vec4(uSun,0.)).xyz)+normalize(vViewPosition))),0.),40.);
+      reflectedLight.directSpecular+=vec3(glint*3.5*directSun);`));
+    if(ear)add.push(after(`float backlit=pow(clamp(dot(normalize(vSunPlace-cameraPosition),uSun),0.,1.),3.);
+      reflectedLight.directDiffuse+=vec3(1.,.42,.30)*backlit*directSun*${(EAR_GLOW*.7).toFixed(3)};`));
+    if(fur)add.push(after(`float furRim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*furRim*.06*directSun;`));
+    if(cloth)add.push(shader=>{  // threads, in the cloth's own rest space: 3 mm apart, gone before they are finer than a pixel
+      shader.uniforms.uClothRest={value:rest};
+      shader.vertexShader='uniform mat4 uClothRest;varying vec3 vClothAt;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvClothAt=(uClothRest*vec4(position,1.)).xyz;');
+      shader.fragmentShader='varying vec3 vClothAt;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        {vec3 thread=vec3(vClothAt.x+vClothAt.z,vClothAt.y,vClothAt.x-vClothAt.z)*2100.;
+        float weave=sin(thread.x)*sin(thread.y)+.5*sin(thread.z)*sin(thread.y),detail=1.-smoothstep(.5,2.2,length(fwidth(thread)));
+        vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition),rx=cross(dy,normal),ry=cross(normal,dx);float det=dot(dx,rx)*faceDirection;
+        normal=normalize(abs(det)*normal-sign(det)*(dFdx(weave)*rx+dFdy(weave)*ry)*.00016*detail);}`);});
+    material.onBeforeCompile=shader=>{sunlit(shader);for(const change of add)change(shader);};
+    material.customProgramCacheKey=()=>`folk-ronin:${whisker}:${ear}:${fur}:${cloth}`;
+  }
+  model.traverse(node=>{node.userData.fineFur=true;});  // cat-fur.js: locks as short as his
+}
+
 export function installCharacterSurfaces(model, faceName='ronin') {
   const meshes=[];model.traverse(node=>{if(node.isMesh)meshes.push(node);});
   model.updateMatrixWorld(true);
@@ -99,16 +149,7 @@ export function installCharacterSurfaces(model, faceName='ronin') {
       if(name==='iris'){material.emissive.set('#a6b83c');material.emissiveIntensity=.025;}
       if(name==='glow'){material.emissive.copy(material.color);material.emissiveIntensity=1.6;}
       material.onBeforeCompile=shader=>{
-        sunShadowShader(shader);shader.uniforms.uSun=style.sun;
-        shader.vertexShader='varying vec3 vSunPlace;\n'+shader.vertexShader;
-        shader.fragmentShader='uniform vec3 uSun;varying vec3 vSunPlace;\n'+shader.fragmentShader;
-        shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`vSunPlace=(modelMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>`);
-        // The renderer's own sun shadow already darkens directDiffuse/Specular for
-        // scenery. Light added after it (ear glow, rim, glints) must apply that
-        // same scene sun map itself, so it shows only in direct sun, not in shade.
-        shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
-          float sunlight=actorSunLight(vSunPlace)*cloudObjectLight(vSunPlace,uSun);reflectedLight.directDiffuse*=sunlight;reflectedLight.directSpecular*=sunlight;
-          float directSun=sunlight*scenerySunLight(vSunPlace,normalize((vec4(normal,0.)*viewMatrix).xyz));`);
+        sunlit(shader);
         shader.uniforms.uCoatRest={value:rest};shader.uniforms.uCoatScale={value:scale};shader.uniforms.uCoatEye={value:eye};
         // Longer fur round the jowls and under the jaw, in rest coordinates, so
         // his cheeks and throat read fluffy at their edges.

@@ -85,146 +85,146 @@
     "cat-folk/cinematic/ash.glb": {
       "packed": "cat-folk/cinematic/ash.meshopt.glb",
       "mode": "float",
-      "worst_mm": 0.064,
-      "source_bytes": 4830080,
-      "source_sha256": "2048bce469cd2f9e7254541238ce4b9a4bee7ffb510facc78c4c0a1e7fb8d817",
-      "bytes": 1044336,
-      "sha256": "fe02247e1a989077b5c01768278dfd2b26ffe625a9fec6fe46d085ec86bf6bf9"
+      "worst_mm": 0.063,
+      "source_bytes": 5179876,
+      "source_sha256": "da7df8c5b5bf574b759281734957dd8042bd0b9361279bcc3a84136b059a6dcd",
+      "bytes": 1324440,
+      "sha256": "0be1eeaf6bbb9bf82304880eccf7ce7f96cf0effa61470aaa172d8286ecb2482"
     },
     "cat-folk/cinematic/bree.glb": {
       "packed": "cat-folk/cinematic/bree.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.063,
-      "source_bytes": 4908740,
-      "source_sha256": "377d8b5b290fbcb2bfb962491b121d985711b7a26c9e9ecd99f7d67244a3a3b6",
-      "bytes": 1053544,
-      "sha256": "84f93e1246e498765b180e89c17e44727627efcdd30175b1defd234c24ffaa1b"
+      "source_bytes": 5842476,
+      "source_sha256": "5a94f5032490e3a4fcf46c2098011dc7faceae20e5bbb8452cb3f94b9ee0883d",
+      "bytes": 1580684,
+      "sha256": "b0b921902c86533374458d46a2c3c64bed2067a431b8458b82eaad1afead29dc"
     },
     "cat-folk/cinematic/clem.glb": {
       "packed": "cat-folk/cinematic/clem.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.063,
-      "source_bytes": 4821388,
-      "source_sha256": "1bba8be1e719034b2545de8fdf1ee6274bb52abf75e5e24750593445cc4a96e9",
-      "bytes": 1046676,
-      "sha256": "e469e359c22bd39a084db3419bdae997720b00c706b5b2e466ecae097807ac67"
+      "source_bytes": 5300448,
+      "source_sha256": "f347403c15c2024546cc7aaccaedea15abb45a80f05357fc8b1768f29ccedcea",
+      "bytes": 1431032,
+      "sha256": "2e8f915a1467db322fa40aa7c83d2d082bb8121a12aaf0c4c0d2eb4930a67bd0"
     },
     "cat-folk/cinematic/dot.glb": {
       "packed": "cat-folk/cinematic/dot.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.032,
-      "source_bytes": 4453820,
-      "source_sha256": "21de3b904daa6ed7f823353c9b4aff3929dc9bcc190b4e6536730dbe9c806b14",
-      "bytes": 958580,
-      "sha256": "706d6e48be341409fe81eecae3ac5a4769f7f33a1a41c797565b44ac6257832d"
+      "source_bytes": 4981488,
+      "source_sha256": "baf028353dc4cd6ada9429046332d080aae82446df42efe1441418dc22999525",
+      "bytes": 1282424,
+      "sha256": "109bfc5b128935626e4ae596c9ce1308963ca852c80561f3770b78d0ec433953"
     },
     "cat-folk/cinematic/hollis.glb": {
       "packed": "cat-folk/cinematic/hollis.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.081,
-      "source_bytes": 4343552,
-      "source_sha256": "92ad8c315cbf3b6666226a132c384abddcd9853fbbce1090c2ddee3b57e9a213",
-      "bytes": 983004,
-      "sha256": "5d4d1bea1272508fec4bf912988a0cdcb0a3ddb54901e4d094e215e3128b3635"
+      "source_bytes": 5131952,
+      "source_sha256": "f0d6ed9dc4d86bc5356b65c4f3629b7fcbd2bc5ad1974943aa8437deeb6675ac",
+      "bytes": 1353724,
+      "sha256": "41026bee2054740b1edb7ccfc5856e2f3299a2baf2e81b9bcdfe8a2333213e43"
     },
     "cat-folk/cinematic/juno.glb": {
       "packed": "cat-folk/cinematic/juno.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.064,
-      "source_bytes": 5151272,
-      "source_sha256": "1d206a25183ceca1314abe726e221a940bc86ea984877050ef90d25b92809477",
-      "bytes": 1126772,
-      "sha256": "108e284ddedc2357613ee948a58faeef5a04b470053220096da1345391e2235c"
+      "source_bytes": 5975880,
+      "source_sha256": "35f8d662ed9aed5b66bcaaac9cea13f6c7ee09187058ff1c1cc00d1388490815",
+      "bytes": 1555176,
+      "sha256": "1b9330c509177a0719bd4f226fa07bd24a38cf7742972cc15b02d9dcec74fdb5"
     },
     "cat-folk/cinematic/kiri.glb": {
       "packed": "cat-folk/cinematic/kiri.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.063,
-      "source_bytes": 4909728,
-      "source_sha256": "78cf233149e9c7f906e053f12d651942a5e06b2ab016f936d303714fc17f9851",
-      "bytes": 1036984,
-      "sha256": "e2a768d887fedf57f175920fe1c26c7be68fae5935315a82607e8c55f990e803"
+      "source_bytes": 5559948,
+      "source_sha256": "f6180ac79d9b99e37910930e6a7a81d860f18117ce4f5b3998a5e2ac1a008e82",
+      "bytes": 1509048,
+      "sha256": "9c594a63dc7718f30bc02f0597e6b1b07cea2a85f3addb402734ad0df9fb6899"
     },
     "cat-folk/cinematic/mabel.glb": {
       "packed": "cat-folk/cinematic/mabel.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.064,
-      "source_bytes": 4900664,
-      "source_sha256": "61e89511841401a4c8e3572cac67a58b5aaf4624c0cec786f9e68824aa8bcbdd",
-      "bytes": 1060984,
-      "sha256": "feb695448280cabeb988a78ac8e5a04f26a343c3cee2a1222711cfad53f44770"
+      "source_bytes": 5358980,
+      "source_sha256": "ed1dd7074fbd4ec8d37ea5a717d259bfaaf3792b7e249dc87e1d89d7a944b7b4",
+      "bytes": 1431520,
+      "sha256": "cacc35bbdd5c28243761f09ce5b3211ec7928b64a5e9d773111013cc168736fe"
     },
     "cat-folk/cinematic/marlo.glb": {
       "packed": "cat-folk/cinematic/marlo.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.126,
-      "source_bytes": 4500708,
-      "source_sha256": "cc2bf6cf5cc69c6a2c7059eaa81cc9f5c04ce678ee9dc3b48853b84f7dfabb81",
-      "bytes": 1002244,
-      "sha256": "86f2951778da84963fb7c22ba29efac678077a2348b5be193dac8419a972fab6"
+      "source_bytes": 5297892,
+      "source_sha256": "0a557281b39cfedb9bdb6d9384972ad3bc0913ca897a576f1bab419ae810eec7",
+      "bytes": 1426000,
+      "sha256": "5802ff03d78551c870617663087e6732ce9afe4520c8ca164e41eb36171efe81"
     },
     "cat-folk/cinematic/nubs.glb": {
       "packed": "cat-folk/cinematic/nubs.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.061,
-      "source_bytes": 4431168,
-      "source_sha256": "5872032109fda943650a090e5df7eaf7ac5224e9bf71fbf65e882b0629c3896c",
-      "bytes": 892428,
-      "sha256": "0a31a74303ef4f0b9b2fa293835b2e3f0def5dd6c3fa14adf239eefa2262678f"
+      "source_bytes": 4917596,
+      "source_sha256": "6edddeed0e211409c676480202e9f77238aefcf1901ac00c622f6be92e03e3ea",
+      "bytes": 1226204,
+      "sha256": "d139a4b85c2d731428aee3df9f2162c4a1856a6a092a054c4e05e9d8e50766cd"
     },
     "cat-folk/cinematic/pip.glb": {
       "packed": "cat-folk/cinematic/pip.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.061,
-      "source_bytes": 4495592,
-      "source_sha256": "d7b962609eaa08882d5ec4fc2986042edb3a4ff4bdcf4849268e8b4f84355c20",
-      "bytes": 941864,
-      "sha256": "d177c06b41b2ec5719e8ee0ee1648ed9374267c3995cfbb01d27566f38483fca"
+      "source_bytes": 5073200,
+      "source_sha256": "dc38e039831349e0a9a54d85b9ade8f9342fc239c42b614988317ca5e09162f4",
+      "bytes": 1321316,
+      "sha256": "4aedb88d8c1ad6b49e2e007e73c7c5cb7d6b6515af361c7d7762434bc8d178df"
     },
     "cat-folk/cinematic/rowan.glb": {
       "packed": "cat-folk/cinematic/rowan.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.064,
-      "source_bytes": 4633844,
-      "source_sha256": "17f4a5cecd5f406e37f5ca9882387c08a37bc7522f6331d81460947ee7bbe2db",
-      "bytes": 1012468,
-      "sha256": "0b7bac44d749388b9dffa4d6a10eb20e3e8b686335a56db2b88f924d59afc194"
+      "source_bytes": 5359844,
+      "source_sha256": "07adac4f6019b779b510216ee23f8d1544fb54b71fd4e3af15098e3d6e1fa0a3",
+      "bytes": 1356588,
+      "sha256": "ba24b0f492ef2e40c7d22a641decace77c62727cc4c2e5385431b7767a1f2d06"
     },
     "cat-folk/cinematic/sable.glb": {
       "packed": "cat-folk/cinematic/sable.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.064,
-      "source_bytes": 5008744,
-      "source_sha256": "c15f1329268d90006d81e577695d2df25ad78168fdaeaa8d41c01b6878b65c89",
-      "bytes": 1086836,
-      "sha256": "6603b42b5c033d633bceb06ad471dc0a1c47387cbdbd75a9e45d00ff0602b3f3"
+      "source_bytes": 6036908,
+      "source_sha256": "12156b1799d042cbebdc062dbd5aff740b6588179d41b8b571a51039c7ee87cb",
+      "bytes": 1711084,
+      "sha256": "038ff4a5ffcfa6a392288e0c06cfbbd17fa4993361bda893f94f3c01c84d7526"
     },
     "cat-folk/cinematic/saffi.glb": {
       "packed": "cat-folk/cinematic/saffi.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.064,
-      "source_bytes": 5041048,
-      "source_sha256": "b8c1a16f212e27eb7bcfcd1ab83ae4cf51d586ab5f27ceb2a15e10f8dac45f0b",
-      "bytes": 1115144,
-      "sha256": "6aefe71ebf01a2a6cd2f72e028f99978f72ef81e8537abdfdd58c06811f6c8e8"
+      "source_bytes": 6051532,
+      "source_sha256": "a9673c4f3f806280263bdf75c4e4d5db851ca69cc54e99269c7790a8bf39402f",
+      "bytes": 1679432,
+      "sha256": "d972723a796e8794972be90f09da6e0425fcfde3174e036f67c459b4047664dc"
     },
     "cat-folk/cinematic/tobu.glb": {
       "packed": "cat-folk/cinematic/tobu.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.126,
-      "source_bytes": 4587844,
-      "source_sha256": "86b59f49ddc4caaf0f34065d7bbe1250de6c407c4030f1b88c0a13b950df10ab",
-      "bytes": 1022860,
-      "sha256": "0da37b031248405264fede3f547e56726b160a73f88f58bf53ac05cf153d053b"
+      "source_bytes": 5439248,
+      "source_sha256": "936b98401c3b2a0bdea570f174560fefefdca875b05111f5a4c6f8295eb55aa1",
+      "bytes": 1472924,
+      "sha256": "3e393eab58930978d3166da17649a3cd592f17bacff8a8a0d644ea26b508ee85"
     },
     "cat-folk/cinematic/ume.glb": {
       "packed": "cat-folk/cinematic/ume.meshopt.glb",
       "mode": "float",
       "worst_mm": 0.063,
-      "source_bytes": 4515848,
-      "source_sha256": "99a7fab60f0e66ea0c0ec3eb931c794ecdf7d39be1248c510e1676b65fd24876",
-      "bytes": 971156,
-      "sha256": "d579bb870306839ca6557cb913f6cdbe62ecb510855645fcf7b2f6303630cca2"
+      "source_bytes": 5356852,
+      "source_sha256": "19c8e02136e7325d4dc24e9e1f57fa4ddef8714df486aef2be41b9bccca415ec",
+      "bytes": 1558284,
+      "sha256": "ebda04372e063695c9036432fd0831a451b2484d15f5a259d31fb01cb4b22100"
     },
     "cat-folk/clem.glb": {
       "packed": "cat-folk/clem.meshopt.glb",

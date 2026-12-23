@@ -45,9 +45,10 @@
       "sha256": "2b1463c08aca3f8cf227568e47e4a9bf91e5ea860df70084768266fe78a1c9a6",
       "cinematic": {
         "asset": "cat-folk/cinematic/ume.glb",
-        "triangles": 170888,
-        "bytes": 4515848,
-        "sha256": "99a7fab60f0e66ea0c0ec3eb931c794ecdf7d39be1248c510e1676b65fd24876"
+        "look": "ronin",
+        "triangles": 178696,
+        "bytes": 5356852,
+        "sha256": "19c8e02136e7325d4dc24e9e1f57fa4ddef8714df486aef2be41b9bccca415ec"
       }
     },
     {
@@ -94,9 +95,10 @@
       "sha256": "780f3385543ede59e5f2ae190af2d8b8cf0a50dcb417202a1b44076f4865b745",
       "cinematic": {
         "asset": "cat-folk/cinematic/pip.glb",
-        "triangles": 172836,
-        "bytes": 4495592,
-        "sha256": "d7b962609eaa08882d5ec4fc2986042edb3a4ff4bdcf4849268e8b4f84355c20"
+        "look": "ronin",
+        "triangles": 181396,
+        "bytes": 5073200,
+        "sha256": "dc38e039831349e0a9a54d85b9ade8f9342fc239c42b614988317ca5e09162f4"
       }
     },
     {
@@ -143,9 +145,10 @@
       "sha256": "b1e27ddecdc8df1369ad3bc8ebe802eec684f753e239312614dd529e453e3a84",
       "cinematic": {
         "asset": "cat-folk/cinematic/saffi.glb",
-        "triangles": 198912,
-        "bytes": 5041048,
-        "sha256": "b8c1a16f212e27eb7bcfcd1ab83ae4cf51d586ab5f27ceb2a15e10f8dac45f0b"
+        "look": "ronin",
+        "triangles": 209216,
+        "bytes": 6051532,
+        "sha256": "a9673c4f3f806280263bdf75c4e4d5db851ca69cc54e99269c7790a8bf39402f"
       }
     },
     {
@@ -192,9 +195,10 @@
       "sha256": "3905f7fa778ad56e75493d8fe65fe187a544d6b4d8f423710fed02a0c2453b7a",
       "cinematic": {
         "asset": "cat-folk/cinematic/kiri.glb",
-        "triangles": 189830,
-        "bytes": 4909728,
-        "sha256": "78cf233149e9c7f906e053f12d651942a5e06b2ab016f936d303714fc17f9851"
+        "look": "ronin",
+        "triangles": 194262,
+        "bytes": 5559948,
+        "sha256": "f6180ac79d9b99e37910930e6a7a81d860f18117ce4f5b3998a5e2ac1a008e82"
       }
     },
     {
@@ -241,9 +245,10 @@
       "sha256": "9168b2392139a901ec66a71832f77191e75948cdf0e851313c27d874b065319d",
       "cinematic": {
         "asset": "cat-folk/cinematic/mabel.glb",
-        "triangles": 185996,
-        "bytes": 4900664,
-        "sha256": "61e89511841401a4c8e3572cac67a58b5aaf4624c0cec786f9e68824aa8bcbdd"
+        "look": "ronin",
+        "triangles": 186508,
+        "bytes": 5358980,
+        "sha256": "ed1dd7074fbd4ec8d37ea5a717d259bfaaf3792b7e249dc87e1d89d7a944b7b4"
       }
     },
     {
@@ -290,9 +295,10 @@
       "sha256": "34a9389997cb982e6df21e812ddd0f73bbd670112cf7b9f20be045bc6fe6afe4",
       "cinematic": {
         "asset": "cat-folk/cinematic/juno.glb",
-        "triangles": 203088,
-        "bytes": 5151272,
-        "sha256": "1d206a25183ceca1314abe726e221a940bc86ea984877050ef90d25b92809477"
+        "look": "ronin",
+        "triangles": 211088,
+        "bytes": 5975880,
+        "sha256": "35f8d662ed9aed5b66bcaaac9cea13f6c7ee09187058ff1c1cc00d1388490815"
       }
     },
     {
@@ -339,9 +345,10 @@
       "sha256": "9a71f5738cdcafd8932fa973607b394631a797a1901e8679c7fa7410bc1524ab",
       "cinematic": {
         "asset": "cat-folk/cinematic/ash.glb",
-        "triangles": 184316,
-        "bytes": 4830080,
-        "sha256": "2048bce469cd2f9e7254541238ce4b9a4bee7ffb510facc78c4c0a1e7fb8d817"
+        "look": "ronin",
+        "triangles": 184828,
+        "bytes": 5179876,
+        "sha256": "da7df8c5b5bf574b759281734957dd8042bd0b9361279bcc3a84136b059a6dcd"
       }
     },
     {
@@ -388,9 +395,10 @@
       "sha256": "ad53c4d954f537eceda2357ffe24c5281f42fa31ca06524c71c983db8fead411",
       "cinematic": {
         "asset": "cat-folk/cinematic/tobu.glb",
-        "triangles": 177998,
-        "bytes": 4587844,
-        "sha256": "86b59f49ddc4caaf0f34065d7bbe1250de6c407c4030f1b88c0a13b950df10ab"
+        "look": "ronin",
+        "triangles": 185878,
+        "bytes": 5439248,
+        "sha256": "936b98401c3b2a0bdea570f174560fefefdca875b05111f5a4c6f8295eb55aa1"
       }
     },
     {
@@ -437,9 +445,10 @@
       "sha256": "fa16f705e263290c2f12b290881ec1b70473d834412473cc4ffccd4ad9ed9822",
       "cinematic": {
         "asset": "cat-folk/cinematic/hollis.glb",
-        "triangles": 168690,
-        "bytes": 4343552,
-        "sha256": "92ad8c315cbf3b6666226a132c384abddcd9853fbbce1090c2ddee3b57e9a213"
+        "look": "ronin",
+        "triangles": 176690,
+        "bytes": 5131952,
+        "sha256": "f0d6ed9dc4d86bc5356b65c4f3629b7fcbd2bc5ad1974943aa8437deeb6675ac"
       }
     },
     {
@@ -486,9 +495,10 @@
       "sha256": "bb0ed33cf7bbedb11643b9c011fd9c1aa0e9284c0590c3bb5c2946ad71ec5364",
       "cinematic": {
         "asset": "cat-folk/cinematic/bree.glb",
-        "triangles": 189606,
-        "bytes": 4908740,
-        "sha256": "377d8b5b290fbcb2bfb962491b121d985711b7a26c9e9ecd99f7d67244a3a3b6"
+        "look": "ronin",
+        "triangles": 200966,
+        "bytes": 5842476,
+        "sha256": "5a94f5032490e3a4fcf46c2098011dc7faceae20e5bbb8452cb3f94b9ee0883d"
       }
     },
     {
@@ -535,9 +545,10 @@
       "sha256": "82093b16dd81d92ad6eedee47a4970aa3e239a3c50c80c429c34847c70e8b6ce",
       "cinematic": {
         "asset": "cat-folk/cinematic/nubs.glb",
-        "triangles": 169724,
-        "bytes": 4431168,
-        "sha256": "5872032109fda943650a090e5df7eaf7ac5224e9bf71fbf65e882b0629c3896c"
+        "look": "ronin",
+        "triangles": 178284,
+        "bytes": 4917596,
+        "sha256": "6edddeed0e211409c676480202e9f77238aefcf1901ac00c622f6be92e03e3ea"
       }
     },
     {
@@ -584,9 +595,10 @@
       "sha256": "284aae3dc7a933915d7eefe709a64dc44a0fc9f92730502e75109e785f3ffce3",
       "cinematic": {
         "asset": "cat-folk/cinematic/marlo.glb",
-        "triangles": 174398,
-        "bytes": 4500708,
-        "sha256": "cc2bf6cf5cc69c6a2c7059eaa81cc9f5c04ce678ee9dc3b48853b84f7dfabb81"
+        "look": "ronin",
+        "triangles": 181078,
+        "bytes": 5297892,
+        "sha256": "0a557281b39cfedb9bdb6d9384972ad3bc0913ca897a576f1bab419ae810eec7"
       }
     },
     {
@@ -633,9 +645,10 @@
       "sha256": "80aefff5bf46535ca46f353e936d2497df564d7604626e42cc52f730ef49fa09",
       "cinematic": {
         "asset": "cat-folk/cinematic/sable.glb",
-        "triangles": 196656,
-        "bytes": 5008744,
-        "sha256": "c15f1329268d90006d81e577695d2df25ad78168fdaeaa8d41c01b6878b65c89"
+        "look": "ronin",
+        "triangles": 206960,
+        "bytes": 6036908,
+        "sha256": "12156b1799d042cbebdc062dbd5aff740b6588179d41b8b571a51039c7ee87cb"
       }
     },
     {
@@ -682,9 +695,10 @@
       "sha256": "a94aa8514387b2270bee0443073d4bf5487b5ee28b812b2a983430ac8882ce94",
       "cinematic": {
         "asset": "cat-folk/cinematic/clem.glb",
-        "triangles": 182700,
-        "bytes": 4821388,
-        "sha256": "1bba8be1e719034b2545de8fdf1ee6274bb52abf75e5e24750593445cc4a96e9"
+        "look": "ronin",
+        "triangles": 183212,
+        "bytes": 5300448,
+        "sha256": "f347403c15c2024546cc7aaccaedea15abb45a80f05357fc8b1768f29ccedcea"
       }
     },
     {
@@ -731,9 +745,10 @@
       "sha256": "b8379bd3775229965e9007f9e4ccb149ee0d942b6e333a2f28aaea0686913341",
       "cinematic": {
         "asset": "cat-folk/cinematic/rowan.glb",
-        "triangles": 179712,
-        "bytes": 4633844,
-        "sha256": "17f4a5cecd5f406e37f5ca9882387c08a37bc7522f6331d81460947ee7bbe2db"
+        "look": "ronin",
+        "triangles": 187712,
+        "bytes": 5359844,
+        "sha256": "07adac4f6019b779b510216ee23f8d1544fb54b71fd4e3af15098e3d6e1fa0a3"
       }
     },
     {
@@ -780,9 +795,10 @@
       "sha256": "e0000c45635e5fe60a7e7c04b8d91a82924fc3a5af1ed0bdc4b205bcc0b193e6",
       "cinematic": {
         "asset": "cat-folk/cinematic/dot.glb",
-        "triangles": 170596,
-        "bytes": 4453820,
-        "sha256": "21de3b904daa6ed7f823353c9b4aff3929dc9bcc190b4e6536730dbe9c806b14"
+        "look": "ronin",
+        "triangles": 179156,
+        "bytes": 4981488,
+        "sha256": "baf028353dc4cd6ada9429046332d080aae82446df42efe1441418dc22999525"
       }
     }
   ]

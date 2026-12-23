@@ -6,7 +6,8 @@
  */
 import {createGaze,boneNamed} from './gaze.js';
 import * as T from '../vendor/three.module.min.js';
-import {parseGLB,buildAssetMeshes} from './glb.js';
+import {parseGLB,applyImageBytes,buildAssetMeshes} from './glb.js';
+import {dressFolk} from './character-surface.js';
 import {createFlightRig} from './flight-rig.js';
 import {flightFrame,pilotFrame} from '../../../shared/activities/flight.js';
 import {tag as tagRules,createFolkWorld,createFolk,stepFolk,observe,command,setController,setDecider,suggest,addThing,setThing,playerSay,FEATURES,VERBS} from '../../../shared/npc/folk.js';
@@ -40,6 +41,7 @@ function puppet(asset,model){
   // A cat too far off to be drawn needs none of its several hundred bones placed; they are placed afresh the frame it is drawn again.
   object.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force);};
   const root=buildAssetMeshes(asset);object.add(root);
+  if(model.cinematic?.look==='ronin')dressFolk(root);  // before the face: it shares the lips' material
   const face=createFace(root);if(face)face.skin.userData.face=face;  // in the bind pose, before a clip has moved it
   root.traverse(node=>{if(node.isMesh){node.castShadow=false;node.receiveShadow=true;}});
   // Every piece of the model with its size, for drawing a far cat cheaply (see `detail`): a cat is some 80 meshes, a third of them
@@ -104,17 +106,18 @@ function puppet(asset,model){
     dispose(){root.traverse(n=>{if(n.isMesh){n.geometry.dispose();n.material.dispose();}});}};
 }
 
-export async function createFolkLayer({fetchData,worldmap,placement,flightConfig,walkConfig,height,ground,hitTest,gondola=null,balance=null,assets,scene,camera,canvas}){
+export async function createFolkLayer({fetchData,worldmap,placement,flightConfig,walkConfig,height,ground,hitTest,gondola=null,balance=null,assets,scene,camera,canvas,decodeImage}){
   const config=await fetchData('shared/npc/folk.json');
   const models=await fetchData(config.models);
   const bytes=await Promise.all(models.models.map(m=>fetchData(`shared/geometry/${m.cinematic?.asset??m.asset}`,false)));
+  const parsed=await Promise.all(bytes.map(b=>applyImageBytes(parseGLB(b),decodeImage)));
   const events=[],hear={on:null};  // hear.on: one listener, set by api.listen (main.js)
   const world=createFolkWorld({config,worldmap,placement,flight:flightConfig,walk:walkConfig,height,ground,hitTest,gondola,balance,
     onEvent:e=>{events.push(e);if(events.length>256)events.shift();hear.on?.(e);}});
   const cats=createFolk(world,models,{seed:Math.floor(Math.random()*1e9),aloft:true});
   const byModel=Object.fromEntries(models.models.map(m=>[m.id,m]));
   const group=new T.Group();group.name='cat_folk';scene.add(group);
-  const puppets=new Map(cats.map((cat,i)=>{const p=puppet(parseGLB(bytes[i]),byModel[cat.id]);group.add(p.object);return [cat.id,p];}));
+  const puppets=new Map(cats.map((cat,i)=>{const p=puppet(parsed[i],byModel[cat.id]);group.add(p.object);return [cat.id,p];}));
   // Name and speech labels: plain DOM, only for cats near the camera.
   // Name and speech labels: plain DOM pills, only for cats near the camera; the cat playing tag gets the loud one.
   if(!document.getElementById('folk-label-style')){

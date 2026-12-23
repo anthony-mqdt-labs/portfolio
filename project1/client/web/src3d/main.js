@@ -243,21 +243,22 @@ export async function main() {
   for(const path of geologyData?.meshes??[])if(!paths.includes(path))paths.push(path);
   const decodedImages=new Map();
   let next = 0,loaded=0;
+  const decodeImage=async (bytes, mimeType) => {
+    const imageKey=await sha256(bytes);
+    if(decodedImages.has(imageKey))return decodedImages.get(imageKey);
+    const pending=(async()=>{
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: mimeType }), { imageOrientation: 'none' });
+      const texture = new T.Texture(bitmap);
+      texture.colorSpace = T.SRGBColorSpace; texture.flipY = false; texture.needsUpdate = true;
+      texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      return texture;
+    })();decodedImages.set(imageKey,pending);return pending;
+  };
   async function loadAsset() {
     while (next < paths.length) {
       const path = paths[next++];
       const asset = parseGLB(await fetchData(`shared/geometry/${path}`, false));
-      await applyImageBytes(asset, async (bytes, mimeType) => {
-        const imageKey=await sha256(bytes);
-        if(decodedImages.has(imageKey))return decodedImages.get(imageKey);
-        const pending=(async()=>{
-          const bitmap = await createImageBitmap(new Blob([bytes], { type: mimeType }), { imageOrientation: 'none' });
-          const texture = new T.Texture(bitmap);
-          texture.colorSpace = T.SRGBColorSpace; texture.flipY = false; texture.needsUpdate = true;
-          texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-          return texture;
-        })();decodedImages.set(imageKey,pending);return pending;
-      });
+      await applyImageBytes(asset, decodeImage);
       assets[path] = asset;
       loading.phase(`Unpacking the meadow, homes and trees… ${++loaded} / ${paths.length}`,1+loaded/paths.length);
     }
@@ -625,7 +626,7 @@ export async function main() {
     if(w&&!w.towing)out.push(...wagonDiscs(w));
     return out;
   }
-  const folk=await createFolkLayer({fetchData,worldmap,placement,flightConfig,walkConfig:characterConfig.walk,height:walkHeight,ground:(x,y)=>ground.height(x,y),hitTest,gondola:gondolaLine,balance:{config:balanceConfig,surfaceAt:balanceSurface},assets,scene,camera,canvas});
+  const folk=await createFolkLayer({fetchData,worldmap,placement,flightConfig,walkConfig:characterConfig.walk,height:walkHeight,ground:(x,y)=>ground.height(x,y),hitTest,gondola:gondolaLine,balance:{config:balanceConfig,surfaceAt:balanceSurface},assets,scene,camera,canvas,decodeImage});
   // The game of tag (shared/npc/tag.js): the session and its cats, the cats on their way, and who the camera watches
   // (the cat that is it, else the nearest one); null when there is no game and none coming.
   const tagView=()=>{
