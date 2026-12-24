@@ -56,9 +56,11 @@ import { createNavigation } from './navigation.js';
 import {createSalvageLayer} from './salvage.js';
 import { createCharacter } from './character.js';
 import { createFolkLayer } from './folk.js';
+import { createBuddyLayer } from './buddy.js';
 import { createGhostRace, loadRace } from './ghost-race.js';
 import { createNeighbours } from './neighbours.js';
 import { festivalOpen } from '../../../shared/story/festival.js';
+import { storyFacts } from '../../../shared/story/state.js';
 import { createToyEffects } from './toy-effects.js';
 import { createRunLog, watchPage } from './run-log.js';
 import { createTalkScene } from './talk-scene.js';
@@ -235,7 +237,9 @@ export async function main() {
   // Bounded parallel loading avoids a serial network waterfall and limits peak
   // parsing memory. Source bytes fall out of scope as each asset is decoded.
   const paths = [...new Set([...placement.instances.map(i => i.asset),...habitats.plantings.map(i=>i.asset),...aquatic.plantings.map(i=>i.asset),'waterside/duck.glb',...meadowData.species.map(i=>i.asset),'waterside/frog.glb','waterside/dragonfly_wings.glb',flightConfig.wing_asset,flightConfig.motor_asset,...Object.values(flightConfig.modes).map(m=>m.wing_asset).filter(Boolean),...Object.values(rideConfig.modes).map(m=>m.asset),freerideConfig.unicycle.asset,freerideConfig.wing.asset])];
-  for(const path of [characterConfig.asset,...treePlan.stages.map(stage=>stage.asset),...Object.values(treePlan.profiles??{}).flatMap(p=>p.stages.map(s=>s.asset))])if(!paths.includes(path))paths.push(path);
+  const buddyConfig=await fetchData('shared/npc/buddy.json');checkVersion(buddyConfig,1,'buddy');
+  const [buddyBible,buddyStory]=await Promise.all([fetchData(buddyConfig.bible),fetchData(buddyConfig.story)]);checkVersion(buddyBible,1,'kuri bible');checkVersion(buddyStory,1,'kuri story');
+  for(const path of [characterConfig.asset,buddyConfig.asset,...treePlan.stages.map(stage=>stage.asset),...Object.values(treePlan.profiles??{}).flatMap(p=>p.stages.map(s=>s.asset))])if(!paths.includes(path))paths.push(path);
   // Stone sites (moraine.js) place these after loading, so they must be fetched up front.
   for(const path of ['waterside/river_rock.glb','waterside/sedge.glb','waterside/gravel.glb','waterside/reeds.glb','waterside/split_rock.glb','climb/hold.glb','deadfall/fallen_redwood.glb','deadfall/fallen_limb.glb','meadow/flower_cluster_white.glb','meadow/flower_cluster_violet.glb','meadow/flower_cluster_red.glb','meadow/flower_cluster_orange.glb'])if(!paths.includes(path))paths.push(path);
   paths.push(riverData.geometry,gorgeData.geometry);
@@ -649,6 +653,13 @@ export async function main() {
   const TAG_SHOT_M=60;
   tagPartner=()=>{const c=tagView()?.partner,s=navigation.state;return c&&s&&Math.hypot(c.x-s.x,c.y-s.y)<=TAG_SHOT_M?c:null;};
   folkUp=folk;
+  // Kuri, who goes where Ronin goes (shared/npc/buddy.js). Up a tree, on a ride or in the air Ronin is `away`: Kuri waits, and finds him again.
+  const buddy=createBuddyLayer({config:buddyConfig,bible:buddyBible,story:buddyStory,home:placement.instances.find(i=>i.tags?.includes(buddyConfig.home.tag)).position_m.slice(0,2),asset:assets[buddyConfig.asset],walk:characterConfig.walk,height:walkHeight,drawnHeight:characterHeight,hitTest,scene,camera,canvas,log:runLog});
+  folk.api.world.buddy=buddy.buddy;  // his needs and memories are saved with the cats' (memory.js)
+  // What is true for him now: the story's facts, and the hour.
+  const buddyFacts=()=>[...storyFacts(neighbours.courier.story,'kuri',0),...(['dusk','twilight','bluehour','moon'].includes(lightName)?['night']:[]),...(lightName==='fog'?['fog']:[])];
+  const buddyPlayer=()=>{const s=navigation.state;if(!s||arena?.inside||arena?.busy)return null;
+    return {...s,speed:s.speed??0,heading:s.heading??0,mode:navigation.mode==='walk'&&['ground','swim','stair','wall'].includes(s.mode??'ground')?'ground':'away',flying:!!flightConfig.modes[navigation.mode]&&s.grounded===false};};
   // Cabins run on the folk world's clock, so the cats ride in the cabins drawn.
   const gondola=createGondolaLayer({line:gondolaLine,scene,navigation,clock:()=>folk.api.world.time,panel:document.getElementById('gondola-panel')});
   const [organoidConfig,organoidMaterial,organoidMesh,organoidLow,organoidHigh,organoidCues,organoidVoice]=await Promise.all([
@@ -942,11 +953,11 @@ export async function main() {
   const glass=[];placements.group.traverse(o=>{if(o.isMesh&&o.material.transparent)glass.push(o);});
   const wingsOf=root=>{const found=[];root?.traverse(o=>{if(o.isMesh&&/_fabric$/.test(o.name))found.push(o);});return found;};
   const movers=createMovers({
-    figures:()=>[character.object,...(folkGroup?.children.filter(o=>o.name!=='player_parafoil')??[])],
+    figures:()=>[character.object,buddy.object,...(folkGroup?.children.filter(o=>o.name!=='player_parafoil')??[])],
     wings:()=>[...wingsOf(flightRig.group),...wingsOf(folkGroup)],
     instanced:()=>insects.filter(m=>m.name==='flight/bee.glb'),
     live:[cabins,rideRig,freerideRig.group,falls?.group,...glass,...insects.filter(m=>m.name!=='flight/bee.glb'&&!(m.name===''&&!m.material.transparent))],
-    roots:()=>[character.object,flightRig.group,rideRig,freerideRig.group,folkGroup,cabins,...insects],
+    roots:()=>[character.object,buddy.object,flightRig.group,rideRig,freerideRig.group,folkGroup,cabins,...insects],
   });
   const layered=lakeMesh&&lakeLevel!=null?createReflections(renderer,{level:lakeLevel,lake:lakeMesh,sky,clouds:cloudPass.volumes,opaque:cloudPass.opaque,movers}):null;
   if(layered){scene.add(layered.snapshot.marker);layered.setProbes(probeData&&!probeData.stale.length?probeData:null);}
@@ -974,7 +985,7 @@ export async function main() {
   const distantTreeShadows=createDistantTreeShadows(renderer,adoptedForest.distantShadowGroup,adoptedForest.distantShadowBounds);
   treeShadows.group.visible=false;
   const hemisphere = new T.HemisphereLight('#afd7e3', '#7a8452', 2.0); scene.add(hemisphere);hemisphere.layers.enable(MOVERS_LAYER);hemisphere.layers.enable(DEPTH_LAYER);
-  const actorShadows=createActorShadows(renderer,[rig,character.object,rideRig,freerideRig.group],style);
+  const actorShadows=createActorShadows(renderer,[rig,character.object,rideRig,freerideRig.group,buddy.object],style);
   const actorFocus=new T.Vector3();
   const shadowCentre = new T.Vector3(Infinity, Infinity, Infinity);
   let shadowRevision=-1,lastShadowTime=0,guidedShadowLead=null;
@@ -1489,7 +1500,7 @@ export async function main() {
   // Read-only inspection hook used for repeatable visual/performance checks.
   const visibilityToggle=document.getElementById('visibility-spotlight'),adaptiveToggle=document.getElementById('adaptive');
   const playerVisibility=createPlayerVisibility(camera,renderer,[placements.group,forest.group,geology?.group,riverGranite.group,gorgeGranite.group,gondola.group].filter(Boolean),[placements.group,gondola.group]);
-  window.tumbler = { waterWaves, underwater, get arena(){return arena;}, catFur, setFur, ghostRace, raceCourse, ropeSwings, rockBake, neighbours, talkScene, folkLayer:folk, winter, festival, fogFlow, fogWake, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
+  window.tumbler = { waterWaves, underwater, get arena(){return arena;}, catFur, setFur, ghostRace, raceCourse, ropeSwings, rockBake, neighbours, talkScene, folkLayer:folk, buddy, winter, festival, fogFlow, fogWake, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
     get mode(){return reflectionSelect.value;},set mode(v){if(['off','mirror','layered'].includes(v))reflectionSelect.value=v;},layered,movers,probes:probeData,keep:mirrorKeep,get stats(){return reflectionSelect.value==='layered'?layered?.stats:mirror?.stats;},get target(){return mirror?.target;},get scale(){return mirror?.scale;},set scale(v){if(mirror)mirror.scale=v;},get reach(){return mirror?.reach;},set reach(v){if(mirror)mirror.reach=v;}},falls,organoid,tutor,boltzman,guided,parakiteTour,playerUI,setUiMode,arriveAt,places,startParakite,startParamotor,passTime,mountainMapStats,play,toTumbleHill,setTumbleMode, folk:folk.api,gondola,airCues,riverGranite,gorgeGranite,walkHeight,meadowAir,meadowWind,generators,startup,begin:beginGame,flightRig, distantTreeShadows, scene, camera, renderer, controls, navigation, character, firstPerson, paraSignals, paraPass, paraStreaks, soundscape, salvage, ride: { config: rideConfig, snowAt, surfaceAt, height: rideHeight, hitTest, worldmap, setActivity }, freeride: { config: freerideConfig, rig: freerideRig, grind, traction: freeTraction }, forest, treeShadows, cloudPass, actorShadows, ground, terrain, geology, speedflying, transition, forestFloor, forestSoil, ecology, closeMeadow, cornLilies, meadow, metrics, views, setView, setLight, provenance: {files:verifiedFiles}, stats: { terrain:terrain.stats,forest: forest.stats, meadow: meadow.stats, placements: placements.stats } };
   async function prepareFirstView(){
     presenting=false;startup.ready=false;startup.rendered=false;startup.playing=false;
@@ -1709,6 +1720,7 @@ export async function main() {
     neighbours?.update(Math.min(delta,50)/1000,navigation.mode,navigation.state,{flying:!!flightConfig.modes[navigation.mode]&&navigation.state?.grounded===false,onHead:ecology.visits.bee.v.state==='perch',
       lesson:['idle','offering'].includes(parakiteTour.phase)?lessonEnd:'active',hold:parakiteTour.cinematic?'scene':parakiteTour.phase!=='idle'?'lead':null});
     if(arena){const s=navigation.state;if(arena.shouldEnter(festivalOpen(neighbours.courier.story),s))enterFestival();festivalGate=arena.update(Math.min(delta,50)/1000,s);}
+    buddy.update(Math.min(delta,50)/1000,buddyPlayer(),{quiet:!!talkScene?.cinematic||!!document.body.dataset.menu,busy:!!neighbours?.courier.talking||parakiteTour.phase!=='idle'||organoid.active,facts:neighbours?buddyFacts():[],time:folk.api.world.time});
     talkScene?.update(Math.min(delta,50)/1000);
     toyEffects?.update(Math.min(delta,50)/1000,performance.now()/1000);
     const game=navigation.mode==='walk'?tagView():null,watch=game?.partner;

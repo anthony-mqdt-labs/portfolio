@@ -1,0 +1,14 @@
+{
+ "version": 1,
+ "status": "placeholder",
+ "note": "Kuri and Ronin's story, a first draft to be replaced: docs/design/KURI-STORY.md. Each beat plays once, when they are standing together with nothing else going on; needs.after names beats that come first, needs.facts must all be true, needs.together_min is minutes in this visit. `later` is what the beat should become.",
+ "gap_s": 150,
+ "beats": [
+  {"id": "no_sirens", "title": "No sirens", "needs": {"together_min": 3}, "lines": [{"text": "No sirens. Did you notice?", "act": ["hush", "ask"]}, {"text": "I keep waiting for one. Then a bird does it instead.", "act": ["shy", "happy"]}], "later": "A short filmed scene on their first morning, before Hollis's errand."},
+  {"id": "our_door", "title": "Our door", "needs": {"facts": ["at_home"]}, "lines": [{"text": "That's our door, Ronin. It even shuts.", "act": ["proud", "wonder"]}, {"text": "I left you the bed by the door. I know you like to be by the door.", "act": ["warm", "hush"]}], "later": "A look inside; two beds, one bag still packed. Unpacking it could be the end of the story."},
+  {"id": "kept", "title": "What we kept", "needs": {"after": ["no_sirens"]}, "lines": [{"text": "I kept the compass, the journal and you.", "act": ["plain", "warm"]}, {"text": "You kept me, and no luggage. I think that was a good trade.", "act": ["shy", "wry"]}], "later": "Kuri opens the pouch; the journal becomes something the player can read, a page per beat."},
+  {"id": "dark_on_purpose", "title": "Dark on purpose", "needs": {"facts": ["night"]}, "lines": [{"text": "Look how dark it gets. On purpose!", "act": ["wonder", "happy"]}, {"text": "Before, dark meant something had broken. Here it means stars.", "act": ["hush", "warm"]}], "later": "The two of them on the step at night; the camera goes up to the stars."},
+  {"id": "keeping_watch", "title": "Keeping watch", "needs": {"after": ["our_door", "dark_on_purpose"], "facts": ["at_home", "night"]}, "lines": [{"text": "You still check the road at night.", "act": ["hush"]}, {"text": "It's all right. You watch the road, and I'll watch the stars.", "act": ["warm", "happy"]}], "later": "The heart of it: Ronin sits down. Needs Ronin to have an answer, in gesture if not in words."},
+  {"id": "only_warm", "title": "Only warm", "needs": {"after": ["kept"], "facts": ["festival_over"]}, "lines": [{"text": "They lit a fire on purpose, and everyone sat round it.", "act": ["wonder"]}, {"text": "I went right up to it, Ronin. It was only warm.", "act": ["proud", "warm"]}], "later": "Move into the festival itself: Kuri at the edge of the light, and Ronin going up with him."}
+ ]
+}

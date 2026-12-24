@@ -29,9 +29,12 @@ export function recall(memory,{kind,subject}={},now){
 /** Remember having said this, newest last: voice.js `context.said`. */
 export function noteSaid(memory,text){memory.said=[...memory.said.filter(s=>s!==text),text].slice(-SAID_CAP);}
 
+/** Everyone with a mind to save: the cats, and Kuri once the client has put him there (buddy.js). */
+const minds=world=>world.buddy?[...world.cats,world.buddy]:world.cats;
+
 /** The cats' part of a save: what they need, who they know, what they remember. */
 export function saveMinds(world){
-  return {time:world.time,cats:Object.fromEntries(world.cats.map(c=>[c.id,structuredClone({needs:c.needs,known:c.mind.known,memory:c.mind.memory})]))};
+  return {time:world.time,cats:Object.fromEntries(minds(world).map(c=>[c.id,structuredClone({needs:c.needs,known:c.mind.known,memory:c.mind.memory})]))};
 }
 
 /** Put saved minds back. The folk clock starts again on every load, so times are shifted to keep
@@ -39,7 +42,7 @@ export function saveMinds(world){
 export function loadMinds(world,saved){
   if(!num(saved?.time))return;
   const shift=world.time-saved.time,list=v=>Array.isArray(v)?v:[],entries=v=>Object.entries(v&&typeof v==='object'?v:{});
-  for(const cat of world.cats){
+  for(const cat of minds(world)){
     const s=saved.cats?.[cat.id];if(!s)continue;
     for(const k of Object.keys(cat.needs))if(num(s.needs?.[k]))cat.needs[k]=clamp(s.needs[k],0,1);
     cat.mind.known=Object.fromEntries(entries(s.known).filter(([,k])=>k&&['first_seen_s','last_seen_s','meetings','affinity'].every(f=>num(k[f])))

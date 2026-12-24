@@ -19,7 +19,8 @@
  * | animation | node translation/rotation/scale, LINEAR or STEP; `extras.events` timed cues and other animation extras (e.g. `ground_speed_mps`) on `clip.userData`; inverse-bind skeletons and four-influence skin attributes |
  * | colours | RGB/RGBA vertex colours, including normalized integer storage |
  * | packed | the game's cinematic cats only: gltfpack's `EXT_meshopt_compression` + `KHR_mesh_quantization`, decoded up front and widened to float32 (`unpack`, `widen`) |
- * | not used | morph targets, sparse accessors, interleaved buffer views, any other extension, TEXCOORD_1 |
+ * | hedgehog only | morph targets (`POSITION`/`NORMAL` deltas, named by `mesh.extras.targetNames`) and application attributes (`_FUR`, `_QUILL`…, kept as `fur`, `quill`…) |
+ * | not used | sparse accessors, interleaved buffer views, any other extension, TEXCOORD_1 |
  *
  * ## Why it returns primitives rather than a scene
  *
@@ -305,7 +306,7 @@ function buildGeometry(json, bin, primitive, state, where) {
   const attributes = primitive.attributes ?? {};
   if (!(attributes.POSITION !== undefined)) refuse(`${where}: a primitive with no POSITION attribute`);
   for (const name of Object.keys(attributes)) {
-    if (!ATTRIBUTES.has(name)) refuse(`${where}: attribute ${name} is not one of ${[...ATTRIBUTES].join(", ")}`);
+    if (!ATTRIBUTES.has(name) && !/^_[A-Z]+$/.test(name)) refuse(`${where}: attribute ${name} is not one of ${[...ATTRIBUTES].join(", ")}`);
   }
   const mode = primitive.mode ?? TRIANGLES;
   if (mode !== TRIANGLES) refuse(`${where}: draw mode ${mode}; this reader handles triangles only`);
@@ -336,6 +337,23 @@ function buildGeometry(json, bin, primitive, state, where) {
     const index = attributes[source], value = readAccessor(json, bin, index, state);
     if (!sizes.includes(value.numeric) || value.values.length !== vertexCount * value.numeric) refuse(`${where}: invalid ${source} shape`);
     geometry.setAttribute(target, new BufferAttribute(value.values, value.numeric, Boolean(json.accessors[index].normalized)));
+  }
+  // Application attributes, which glTF spells with a leading underscore: kept under their own lower-case name.
+  for (const name of Object.keys(attributes)) if (name[0] === '_') {
+    const value = readAccessor(json, bin, attributes[name], state);
+    if (value.values.length !== vertexCount * value.numeric) refuse(`${where}: ${name} and POSITION disagree in length`);
+    geometry.setAttribute(name.slice(1).toLowerCase(), new BufferAttribute(widen(json, attributes[name], value.values), value.numeric));
+  }
+  if (primitive.targets?.length) {
+    geometry.morphTargetsRelative = true;
+    for (const [source, target] of [['POSITION', 'position'], ['NORMAL', 'normal']]) {
+      geometry.morphAttributes[target] = primitive.targets.map((t, i) => {
+        if (t[source] === undefined) refuse(`${where}: morph target ${i} has no ${source}`);
+        const value = readAccessor(json, bin, t[source], state);
+        if (value.numeric !== 3 || value.values.length !== vertexCount * 3) refuse(`${where}: morph target ${i} ${source} disagrees with its vertices`);
+        return new BufferAttribute(widen(json, t[source], value.values), 3);
+      });
+    }
   }
   if (primitive.indices !== undefined) {
     const index = readAccessor(json, bin, primitive.indices, state);
@@ -403,6 +421,7 @@ export function parseGLB(input) {
       return {
         name: `${mesh.name ?? meshIndex}:${primitiveIndex}`,
         geometry,
+        morphNames: mesh.extras?.targetNames ?? null,
         vertexCount,
         triangles,
         materialIndex: primitive.material ?? null,

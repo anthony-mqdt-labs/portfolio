@@ -38,7 +38,9 @@ export function createActorShadows(renderer,roots,uniforms){
   const materials=Array.isArray(node.material)?node.material:[node.material];
   const eligible=!/\.fur\d+$/.test(node.name)&&materials.some(m=>!m.transparent)&&!materials.some(m=>m.userData?.mergedFrom?.includes('propeller'));
   node.castShadow=false;
-  if(eligible){const proxy=new T.Mesh(node.geometry,material);proxy.name=node.name;proxy.castShadow=true;proxy.matrixAutoUpdate=false;actorScene.add(proxy);casters.push({source:node,proxy});}
+  // A body on one skin (hedgehog.js) names the few meshes that make its shadow, and casts it only beside the player.
+  const skinned=node.isSkinnedMesh&&'actorShadow' in node.userData;
+  if(eligible&&(!skinned||node.userData.actorShadow)){const proxy=skinned?new T.SkinnedMesh(node.geometry,material):new T.Mesh(node.geometry,material);if(skinned){proxy.bind(node.skeleton,node.bindMatrix);proxy.frustumCulled=false;}proxy.name=node.name;proxy.castShadow=true;proxy.matrixAutoUpdate=false;actorScene.add(proxy);casters.push({source:node,proxy,near:skinned});}
  });
  const stats={frame:0,updatedAt:0,casters:casters.length,spanM:ACTOR_SHADOW_SPAN,worldTexelM:ACTOR_SHADOW_SPAN/1024};
  const right=new T.Vector3(),up=new T.Vector3(),corner=new T.Vector3();
@@ -71,8 +73,8 @@ export function createActorShadows(renderer,roots,uniforms){
   // Only these moving roots supply casters. Updating the entire valley here
   // duplicated the beauty pass's traversal of every terrain and forest node.
   for(const root of roots)if(root.visible)root.updateWorldMatrix(true,true);
-  for(const {source,proxy}of casters){
-   let visible=true;for(let node=source;node;node=node.parent)if(!node.visible){visible=false;break;}
+  for(const {source,proxy,near}of casters){
+   let visible=!near||corner.setFromMatrixPosition(source.matrixWorld).distanceTo(point)<4.5;for(let node=source;node;node=node.parent)if(!node.visible){visible=false;break;}
    proxy.visible=visible;proxy.matrix.copy(source.matrixWorld);
   }
   retainCoverage(point,direction);

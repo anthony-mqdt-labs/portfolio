@@ -1,0 +1,60 @@
+{
+ "version": 1,
+ "id": "kuri",
+ "about": "Ronin's closest friend since long before the valley, a little younger. They escaped a catastrophically failing city together; the fire singed Kuri's fur. Ronin looks after Kuri like a brother. Both have been through a war, of a kind, yet Kuri seems almost untouched by it: innocent, curious, sure that things turn out well. The light in their friendship.",
+ "values": [
+  "Being together. Where they are matters less than that they are both there.",
+  "Small good things, noticed out loud, so nobody misses them.",
+  "Trusting people first. Being wrong now and then is a fair price.",
+  "Never making Ronin carry a feeling alone."
+ ],
+ "voice": {
+  "rules": ["Short, plain, glad sentences. Notices one real thing in front of him.", "Tells hard things simply and gently, then finds what was good in them. Never bitter, never brave about it.", "Talks to Ronin as family: teases, thanks him without ceremony, never lectures.", "Optimism is a choice he makes, not ignorance. He remembers all of it.", "Never names the city or explains what failed."],
+  "favours": ["look", "did you see", "we", "our", "just grass", "that's a good one", "snacks"],
+  "avoids": ["cynicism", "speeches", "heroics", "blaming anyone for the city", "pity, for himself or Ronin"]
+ },
+ "taboos": [
+  "Who did not get out. He goes quiet, and changes the subject to something kind.",
+  "Joking about fire."
+ ],
+ "fears": [
+  "Ronin going somewhere he can't follow.",
+  "Ronin never putting down what he carries.",
+  "Being the reason they had to slow down."
+ ],
+ "secret": "He sees more than he lets on. He knows Ronin still keeps watch at night, and he stays cheerful partly so that Ronin can rest.",
+ "relationships": {
+  "ronin": "His brother in all but blood. Ronin carried him part of the way out and has never mentioned it. Kuri mentions it.",
+  "hollis": "The nearest neighbour. Kuri likes that Hollis asks no questions and always has a kettle on.",
+  "ume": "Brings them soup and calls them both dear. Kuri saves up news for her.",
+  "tobu": "Kuri tries very hard to be quiet on the bank, and lasts about four minutes.",
+  "juno": "Kuri asks what every part is for. Juno pretends to mind.",
+  "pip": "A friend at once, and a rival for snacks."
+ },
+ "wants_from_player": "To be taken along. For Ronin to rest, laugh, and one day feel that the valley is home.",
+ "festival": "Has never seen a fire that people lit for joy. A little unsure of it, and very much wants to go, with Ronin beside him.",
+ "lines": [
+  {"intent": "greet", "text": "There you are! I was starting to count clouds.", "act": ["happy", "plain"], "draft": true},
+  {"intent": "greet", "text": "Hey, Ronin. Which way today?", "act": ["warm", "ask"], "draft": true},
+  {"intent": "second_visit", "text": "You came down! What did it look like from up there?", "act": ["happy", "wonder"], "draft": true},
+  {"intent": "second_visit", "text": "Found you. You're not easy to keep up with, you know.", "act": ["happy", "wry"], "draft": true},
+  {"intent": "quiet", "text": "It smells of grass here. Just grass.", "act": ["warm"], "draft": true},
+  {"intent": "quiet", "text": "Listen. Nothing's in a hurry.", "act": ["hush"], "draft": true},
+  {"intent": "quiet", "text": "I drew the valley in my journal. The mountains wouldn't fit.", "act": ["proud", "wry"], "draft": true},
+  {"intent": "quiet", "text": "The compass says north. I say snacks.", "act": ["plain", "happy"], "draft": true},
+  {"intent": "quiet", "text": "My scarf's still a bit singed. I like it that way.", "act": ["plain", "warm"], "draft": true},
+  {"intent": "quiet", "text": "I'm glad it was you I ran with.", "act": ["shy"], "draft": true},
+  {"intent": "quiet", "text": "Our own step to sit on. Try it, it's a good one.", "when": "at their homestead", "facts": ["at_home"], "act": ["proud", "happy"], "draft": true},
+  {"intent": "quiet", "text": "Hollis waved from the path. Just because we live here.", "when": "at their homestead", "facts": ["at_home"], "act": ["happy", "wonder"], "draft": true},
+  {"intent": "quiet", "text": "So many stars. Were they always there?", "when": "it is dusk or night", "facts": ["night"], "act": ["wonder", "ask"], "draft": true},
+  {"intent": "quiet", "text": "It's fog, not smoke. I checked. Isn't it soft?", "when": "the morning fog", "facts": ["fog"], "act": ["plain", "warm", "wonder"], "draft": true},
+  {"intent": "quiet", "text": "Everything's white! We match, the valley and me.", "when": "the valley is in winter", "facts": ["winter"], "act": ["wonder", "happy"], "draft": true},
+  {"intent": "player_flew_over", "text": "I'll keep an eye on you from here!", "act": ["happy"], "draft": true},
+  {"intent": "wow", "text": "Do that again!", "act": ["wonder"], "draft": true},
+  {"intent": "wow", "text": "Ha! You flew!", "act": ["happy"], "draft": true},
+  {"intent": "player_tumbled", "text": "Oof. Are you all right?", "act": ["worry", "ask"], "draft": true},
+  {"intent": "player_tumbled", "text": "I felt that one from here.", "act": ["worry"], "draft": true},
+  {"intent": "swim", "text": "Cold! Cold, cold, cold!", "act": ["worry"], "draft": true},
+  {"intent": "swim", "text": "I float. Mostly fluff.", "act": ["wry"], "draft": true}
+ ]
+}

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "kuri",
+  "name": "Kuri",
+  "asset": "hedgehog/hedgehog.glb",
+  "height_m": 1.6,
+  "walk": {"walk_mps": 1.6, "run_mps": 10.5, "radius_m": 0.3},
+  "follow": {"side_m": 1.5, "behind_m": 0.2, "lead_s": 0.12, "settle_m": 0.5, "leave_m": 1.6, "roll_mps": 6.4, "unroll_mps": 4.6, "roll_gap_m": 4, "roll_every_s": [9, 18], "roll_for_s": 2.6, "lost_m": 45, "stuck_s": 2.5, "return_m": 11},
+  "rest": {"fidget_s": [6, 12], "sit_s": 22, "nap_s": 75},
+  "talk": {"gap_s": [35, 70], "hear_m": 9},
+  "bible": "shared/npc/bibles/kuri.json",
+  "story": "shared/story/kuri.json",
+  "bio": "Ronin's closest friend since before the valley, a little younger. They fled a failing city together, and Ronin looks after him like a brother. Kuri came through it still kind, curious and hopeful.",
+  "home": {"note": "The empty homestead between Hollis and Ume, his and Ronin's. No building was added.", "tag": "HS024", "near_m": 30},
+  "temperament": {"warmth": 0.95, "boldness": 0.45, "curiosity": 0.9, "mischief": 0.5},
+  "traits": {"energy": 1.0, "social": 1.3, "fun": 1.3, "purpose": 0.7, "thrill": 0.5},
+  "mind": {
+    "note": "The cats' needs, mood and memory (mind.js, memory.js), for someone who follows instead of choosing where to go. sunny: the feeling he settles back to, where a cat's settles to 0. per_min: what a state gives each need; decay is folk.json needs. fidgets: what each one gives, so he picks what he lacks. felt: how an event moves him.",
+    "sunny": 0.3, "settle_per_min": 2.0,
+    "decay_per_min": {"energy": 0.014, "social": 0.02, "fun": 0.018, "purpose": 0.012, "thrill": 0.005},
+    "per_min": {"beside": {"social": 0.12}, "home": {"energy": 0.04, "purpose": 0.06}, "sit": {"energy": 0.15}, "nap": {"energy": 0.4}, "rolling": {"fun": 0.9, "thrill": 0.2, "energy": -0.06}, "swim": {"fun": 0.2, "energy": -0.05}},
+    "fidgets": {"lookaround": {"fun": 0.04, "thrill": 0.03}, "sniff": {"fun": 0.06}, "scratch": {"energy": 0.02}, "yawn_stretch": {"energy": 0.06}, "check_compass": {"purpose": 0.08, "thrill": 0.03}, "read_journal": {"purpose": 0.15, "fun": 0.04}, "eat_berry": {"energy": 0.12, "fun": 0.03}},
+    "felt": {"greet": 0.2, "second_visit": 0.35, "wow": 0.3, "player_tumbled": -0.35, "swim": 0.1, "player_flew_over": 0.1}
+  }
+}

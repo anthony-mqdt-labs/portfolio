@@ -55,7 +55,7 @@
     },
     {
       "path": "client/web/src3d/actor-shadow.js",
-      "sha256": "4c948d2721ecb34775870c014967eb3a964d1dd9b91541faeadb27e90bdf362e"
+      "sha256": "02ad3b3915e2d72f4c9d8c9b8803e499de88a6e3fa778c53f30c75d0be3672d8"
     },
     {
       "path": "client/web/src3d/air-cues.js",
@@ -84,6 +84,10 @@
     {
       "path": "client/web/src3d/boltzman-guide.js",
       "sha256": "1f4c2bcafb86e3f22960b4c4b1771710e6a2bc5c4bca84fabe22c785bf70fcb5"
+    },
+    {
+      "path": "client/web/src3d/buddy.js",
+      "sha256": "9ae70c7aad5993341c90f19f3dd9b9d79ad280c838bc9e0f4096426a7c5536f7"
     },
     {
       "path": "client/web/src3d/canopy-light.js",
@@ -299,7 +303,7 @@
     },
     {
       "path": "client/web/src3d/glb.js",
-      "sha256": "adbac0e16883ea4fa723c33e4b3757038b56588ad1f0c8331d8f37253adbd111"
+      "sha256": "6455be1ca508dbba5d2dab9d5ef89d51c5263b3a84366cf093aae347ffbde35f"
     },
     {
       "path": "client/web/src3d/gondola.js",
@@ -316,6 +320,14 @@
     {
       "path": "client/web/src3d/groundcover.js",
       "sha256": "d8b5a2fe8f70a8c96d856c05fad79aad55f23729f67383105c26e6f9944f167f"
+    },
+    {
+      "path": "client/web/src3d/hedgehog-surface.js",
+      "sha256": "74a07355e195da529410053cfc91db31aa4e48a20526595aad85aae279832b3e"
+    },
+    {
+      "path": "client/web/src3d/hedgehog.js",
+      "sha256": "b0f4021aa3d8d0537451887f2fadd9553399ea26de7a61b1c14db00988c29621"
     },
     {
       "path": "client/web/src3d/heights.js",
@@ -347,7 +359,7 @@
     },
     {
       "path": "client/web/src3d/main.js",
-      "sha256": "9a3983124dc55242af6f323ef39faab3c487766aba8484ec060d75579a50050b"
+      "sha256": "b93a91abc408d1b817a22500b51533aa592dac657a3e660fdfe174f1e1656da0"
     },
     {
       "path": "client/web/src3d/meadow-shading.js",
@@ -607,7 +619,7 @@
     },
     {
       "path": "client/web/src3d/version.js",
-      "sha256": "7472ee2e468e077dc22be4f67951975f33f19114ff8000e8a75d176a3d1c972a"
+      "sha256": "cc4038ad5c9415014010807646057f690885c204420a34d936968a95d6ef4b84"
     },
     {
       "path": "client/web/src3d/visibility-feather.js",
@@ -1058,6 +1070,10 @@
       "sha256": "c1f4b0de184d9ca0975211d9c7ea3cb24b36c57fd90fda7df5278c1b6dd43ab8"
     },
     {
+      "path": "shared/geometry/hedgehog/hedgehog.glb",
+      "sha256": "4057267ab941de051e90646ffcb000d3ba580d02c8103192f3359edb5ff521ad"
+    },
+    {
       "path": "shared/geometry/homestead/homestead.meshopt.glb",
       "sha256": "dc061532288867c1c9154723a5a2ba5e74abf3c892beb14ea365465c5b47edcc"
     },
@@ -1258,12 +1274,24 @@
       "sha256": "6100b07096895819b06151ca0b5eb814fe4e9849cc436f6b906404e1aa6d5da9"
     },
     {
+      "path": "shared/npc/bibles/kuri.json",
+      "sha256": "68499d8566051bce19525ac87d58e6f3fde0a268e4c30ceb3177388133dff414"
+    },
+    {
       "path": "shared/npc/bibles/tobu.json",
       "sha256": "65c06b8ef00d02509d688e4ca3ac3e39edb1e399e62adcd5f6387a881a3224fe"
     },
     {
       "path": "shared/npc/bibles/ume.json",
       "sha256": "6e0d663ccd89787a1e023b100a3fb4ae56e598c43eb774455287bbbd25ac6fcb"
+    },
+    {
+      "path": "shared/npc/buddy.js",
+      "sha256": "17c6a082174c0e70bcaaef9cd1fe69f4ffcfc14d898ce9a3bd7f3b7136046520"
+    },
+    {
+      "path": "shared/npc/buddy.json",
+      "sha256": "6be4358ffb4498788caa66facd46faed450d09ac42889b1065949c8dba255157"
     },
     {
       "path": "shared/npc/claims.js",
@@ -1299,7 +1327,7 @@
     },
     {
       "path": "shared/npc/memory.js",
-      "sha256": "dd7541aa9c996bed0b6198b305352759ba48fd593b5b486a82cdda8ec4613707"
+      "sha256": "9bf3bd9132ab8154171a8454fe2be4a6a60bdeeada92fa4322a8a0af30227dd8"
     },
     {
       "path": "shared/npc/mind.js",
@@ -1408,6 +1436,10 @@
     {
       "path": "shared/story/intro.json",
       "sha256": "d3b948ce7947fb18d2f76fdb7ab7a9e37281d6b518536b5d27c9e7d852d86575"
+    },
+    {
+      "path": "shared/story/kuri.json",
+      "sha256": "a256c240df751809613f41d3101b883703059cf062d551cefeb27de9376c28f5"
     },
     {
       "path": "shared/story/save.js",
@@ -1530,7 +1562,7 @@
     "shared/geometry/waterside/split_rock.glb": "shared/geometry/waterside/split_rock.meshopt.glb"
   },
   "generator": "client/web/tools/make_viewer_data.py",
-  "commit": "4a53b9e1",
+  "commit": "172b36e9",
   "notice": "The browser draws exported core geography and runs the engine-neutral shared flight, ski and freeride rules. Fetched source/data/asset hashes identify this local build; commit is only a generation label.",
   "sources": [
     {
