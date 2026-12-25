@@ -190,18 +190,15 @@
     /* A printed trail map: topo inks, not interface chrome. */
     .player-ui { --paper:#e9ecdd; --ink:#26291f; --ink-soft:#5b5f4e; --contour:#9a6b3c; --water:#3e7fa8; --trail:#c2302a; --wood:#bfd3a0;
       --map-face:"Avenir Next Condensed","Avenir Next","Gill Sans","Trebuchet MS",sans-serif; font-family:var(--map-face); color:var(--ink); }
-    .key-card { position:fixed; z-index:6; left:20px; bottom:20px; max-width:min(400px,calc(100vw - 40px)); padding:12px 14px 10px; background:#e9ecddeb; border:1.5px solid var(--ink);
-      box-shadow:3px 3px 0 #26291f22; }
-    .key-card h3 { margin:0 0 6px; font:600 15px/1.2 var(--map-face); letter-spacing:.02em; }
+    .menu-hint { position:fixed; z-index:6; left:20px; bottom:20px; margin:0; display:flex; align-items:center; gap:6px; padding:8px 12px; background:#e9ecddeb; border:1.5px solid var(--ink); box-shadow:3px 3px 0 #26291f22;
+      font:600 15px/1.2 var(--map-face); opacity:0; visibility:hidden; pointer-events:none; transition:opacity .7s ease, visibility 0s .7s; }
+    .menu-hint.shown { opacity:1; visibility:visible; transition:opacity .7s ease; }
     .player-flight-stats { position:fixed; z-index:6; bottom:20px; right:20px; width:min(196px,45vw); padding:10px 12px; background:#e9ecddeb; border:1.5px solid var(--ink); pointer-events:none; }
     .player-flight-stats h3 { margin:0 0 6px; font:600 15px/1.2 var(--map-face); }
     .player-flight-stats dl { margin:0; display:grid; gap:3px; font:13px/1.25 var(--map-face); font-variant-numeric:tabular-nums; }
     .player-flight-stats dl div { display:flex; justify-content:space-between; gap:6px; }
     .player-flight-stats dd { margin:0; font-weight:600; white-space:nowrap; }
     @media (max-width:680px) { .player-flight-stats { top:42px; bottom:auto; right:12px; width:min(170px,53vw); } }
-    .key-card .control-head { display:none; }
-    .key-card.folded { padding:8px 12px; } .key-card.folded h3 { display:inline; margin:0 12px 0 0; font-size:14px; }
-    .card-folded { display:inline-flex; align-items:center; gap:8px; font:14px var(--map-face); }
     .arrival .notice { display:block; font:600 18px/1.3 var(--map-face); padding:8px 14px; background:var(--paper); border:1.5px solid var(--ink); }
     .legend { display:grid; gap:3px; }
     .legend-caption { margin:0 0 2px; font:italic 13px/1.3 var(--map-face); color:var(--ink-soft); }
@@ -213,7 +210,6 @@
     .glyph-key { border:1.2px solid var(--ink); border-bottom-width:2.5px; border-radius:3px; background:#f6f7ee; }
     .glyph-pad { border:1.2px solid var(--ink); border-radius:999px; background:#26291f; color:var(--paper); }
     .glyph-pad.glyph-key { min-width:1.7em; padding:0; }
-    .glyph-none { font:italic 12px var(--map-face); color:var(--ink-soft); }
     .perch-launch { position:fixed; z-index:6; right:20px; top:50%; transform:translateY(-50%); padding:12px 14px 10px; background:#e9ecddeb; border:1.5px solid var(--ink); box-shadow:3px 3px 0 #26291f22; transition:opacity .8s ease; }
     .let-go { padding:6px; }
     .perch-launch.faded { opacity:0; pointer-events:none; }
@@ -253,9 +249,10 @@
     .scene-summary strong { font-size:22px; }
     .scene-summary p { margin:0; max-width:34em; font-style:italic; opacity:.85; }
     :is(.talk-scene,.scene-summary)[hidden], body[data-menu] .talk-scene { display:none; }
-    body:has(.talk-scene:not([hidden])) :is(.key-card,.folk-label) { visibility:hidden; }
+    body:has(.talk-scene:not([hidden])) .folk-label { visibility:hidden; }
     /* The tag HUD (tag-presentation.js) and a tag player's floating label (folk.js) stay off a scene and the map: they are the world's, not the scene's. */
     body:has(.talk-scene:not([hidden]),.scene-summary:not([hidden])) :is(.tag-status,.tag-toasts,.tag-banner,.tag-flash,.folk-label.game) { visibility:hidden; }
+    body[data-opening] :is(.tag-status,.tag-toasts,.tag-banner,.tag-flash,.folk-label:not(.talk),.ui-switch) { visibility:hidden; }
     body[data-menu] :is(.tag-status,.tag-toasts,.tag-banner,.tag-flash,.folk-label) { visibility:hidden; }
     .saved-game { margin-top:16px; } .saved-game .actions { display:flex; flex-wrap:wrap; }
     #parakite-tour [data-tour-scene] { position:fixed; z-index:31; inset:0; display:grid; align-items:end; justify-items:center; padding:0 16px max(10.5vh,20px); background:linear-gradient(#0d0e0a 8.5vh,transparent 8.5vh,transparent 91.5vh,#0d0e0a 91.5vh); }
@@ -267,8 +264,7 @@
     #parakite-tour [data-tour-hud] :is(p,button) { margin:0; padding:2px 4px; }
     #parakite-tour [data-tour-quit] { border:0; text-decoration:underline; }
     #parakite-tour [data-tour-marker] { position:fixed; z-index:7; pointer-events:none; transform:translate(-50%,-100%); padding:2px 7px; border-radius:4px; background:#26291fdc; color:#fffbed; font-weight:600; }
-    body:has(#parakite-tour :is([data-tour-scene],[data-tour-hud]):not([hidden])) :is(.key-card,.folk-label) { visibility:hidden; }
-    body:has(#para-practice [data-practice-title]:not([hidden])) .key-card { visibility:hidden; }
+    body:has(#parakite-tour :is([data-tour-scene],[data-tour-hud]):not([hidden])) .folk-label { visibility:hidden; }
     body:has(#parakite-tour [data-tour-scene]:not([hidden])) .player-flight-stats { visibility:hidden; }
     @keyframes arrive { 0% { opacity:0; letter-spacing:.3em; } 18%,72% { opacity:1; letter-spacing:.08em; } 100% { opacity:0; } }
     .trail-map { position:fixed; inset:0; z-index:40; transition:opacity .25s ease-out; display:grid; place-items:center; padding:clamp(10px,3vw,36px); background:#26291f73; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
@@ -318,7 +314,6 @@
     .trail-map.scene { background:none; backdrop-filter:none; -webkit-backdrop-filter:none; }
     .trail-map.scene .sheet { background:none; } .trail-map.scene .sheet::after { display:none; }
     .trail-map.leaving { opacity:0; pointer-events:none; }
-    body[data-menu="open"] .key-card { visibility:hidden; }
     .trail-map.scene .map-canvas { opacity:.6; }
     .trail-map.scene .map-side { background:var(--paper); }
     .trail-map.scene .place-name { padding:2px 4px; background:color-mix(in srgb,var(--paper) 82%,transparent); }
@@ -330,10 +325,35 @@
     .action { text-align:left; border-radius:0; border:1.5px solid var(--ink); background:transparent; color:var(--ink); font:600 14px/1.3 var(--map-face); padding:9px 12px; }
     .action:hover { background:#26291f12; color:var(--ink); }
     .action:disabled { opacity:.5; cursor:default; font-weight:500; font-style:italic; }
-    .controls-sheet { width:min(1180px,100%); max-height:100%; overflow:auto; padding:24px 28px; background:var(--paper); border:2px solid var(--ink); box-shadow:0 18px 50px #0006; }
-    .controls-title { margin:0 0 14px; font:600 26px/1 var(--map-face); letter-spacing:.06em; font-variant-caps:small-caps; }
-    .controls-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px 28px; margin-bottom:20px; }
-    .controls-group h3 { margin:0 0 6px; font:600 17px var(--map-face); }
+    /* The menu's bar: its views, and the way out. */
+    .menu-bar { display:flex; gap:4px; border-bottom:1.5px solid var(--ink); }
+    .menu-bar button { border:1.5px solid transparent; border-bottom:0; border-radius:0; background:none; color:var(--ink-soft); font:600 15px/1 var(--map-face); padding:8px 12px; }
+    .menu-bar button:hover { background:#26291f12; color:var(--ink); }
+    .menu-bar [aria-current] { border-color:var(--ink); background:#f6f7ee; color:var(--ink); }
+    .menu-bar .menu-close { margin-left:auto; }
+    /* Controls: one group at a time beside the list of them, in a sheet that keeps its size. */
+    .controls-sheet { display:grid; grid-template-rows:auto minmax(0,1fr); width:min(900px,100%); height:min(590px,100%); padding:20px 24px; background:var(--paper); border:2px solid var(--ink); box-shadow:0 18px 50px #0006; }
+    .controls-sheet[hidden] { display:none; }
+    .controls-body { display:grid; grid-template-columns:200px minmax(0,1fr); min-height:0; }
+    .controls-tabs { display:flex; flex-direction:column; gap:2px; padding:18px 14px 6px 6px; border-right:1.5px solid #26291f40; overflow:auto; }
+    .controls-tab { text-align:left; padding:9px 12px; border:0; border-radius:0; background:none; color:var(--ink); font:600 16px/1.2 var(--map-face); }
+    .controls-tab:hover { background:#26291f12; color:var(--ink); }
+    .controls-tab[aria-selected="true"] { background:var(--ink); color:var(--paper); }
+    .controls-tab-apart { margin-top:auto; }
+    .controls-page { display:grid; grid-template-rows:minmax(0,1fr) auto; min-height:0; padding:18px 0 0 24px; }
+    .controls-panel { overflow:auto; padding:0 6px; }
+    .controls-title-row { display:flex; align-items:center; justify-content:space-between; min-height:38px; margin:4px 0 8px; }
+    .controls-title { margin:0; font:600 26px/1 var(--map-face); letter-spacing:.04em; font-variant-caps:small-caps; }
+    .device-switch { display:flex; margin-right:4px; border:1.5px solid var(--ink); } .device-switch[hidden] { display:none; }
+    .device-switch button { border:0; border-radius:0; background:none; color:var(--ink); font:600 13px/1 var(--map-face); padding:8px 12px; }
+    .device-switch button:not([aria-pressed="true"]):hover { background:#26291f12; color:var(--ink); }
+    .device-switch [aria-pressed="true"] { background:var(--ink); color:var(--paper); }
+    .controls-rows { margin:0; padding:0; list-style:none; }
+    .controls-rows li { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:42px; border-bottom:1px solid #26291f26; font:16px/1.25 var(--map-face); }
+    .controls-rows .control-keys { flex-wrap:nowrap; } .controls-rows .glyph { font-size:13px; }
+    .controls-foot { display:flex; flex-wrap:wrap; gap:6px 18px; margin:0; padding:12px 6px 0; font:14px/1 var(--map-face); color:var(--ink-soft); }
+    .controls-foot > span { display:inline-flex; align-items:center; gap:6px; }
+    .controls-sheet button:focus { outline:3px solid var(--trail); outline-offset:2px; }
     @media (max-width:900px) { .sheet { grid-template-columns:1fr; width:min(100%,var(--map-width) + 4px); overflow:auto; } .sheet::after { display:none; } .map-frame { border-right:0; border-bottom:2px solid var(--ink); } .map-side { max-height:none; } }
     @media (prefers-reduced-motion:reduce) { .arrival.shown { animation:arrive-still 3.6s steps(1,end) forwards; } @keyframes arrive-still { 0%,80% { opacity:1; } 100% { opacity:0; } } .trail-map { backdrop-filter:none; transition:none; } }
 
@@ -347,7 +367,7 @@
     .organoid-caption [data-words]:not(:empty) { display:table; background:#08080dde; border-radius:4px; padding:.36em .72em; text-wrap:balance; }
     .organoid-caption [data-speaker] { display:block; margin-bottom:.38em; font-size:.82rem; letter-spacing:.08em; text-shadow:0 1px 5px #000,0 1px 3px #000; }
     #organoid-scene button { position:absolute; z-index:1; top:12px; right:14px; color:inherit; background:#16171d; border:1px solid #736f75; border-radius:5px; min-height:38px; padding:.45em .7em; }
-    body[data-organoid-scene="true"] :is(.panel,.help,.key-card,.arrival,.tumble-label,.ui-switch,#focus,.para-guide,.course-retry) { visibility:hidden; }
+    body[data-organoid-scene="true"] :is(.panel,.help,.menu-hint,.arrival,.tumble-label,.ui-switch,#focus,.para-guide,.course-retry) { visibility:hidden; }
     /* The Organoid's tips: a guide's speech box, not a modal. Play goes on underneath. */
     .maintenance-yard[hidden] { display:none; }
     .maintenance-yard { position:fixed; left:50%; bottom:max(4.75rem,10vh); transform:translateX(-50%); z-index:6;

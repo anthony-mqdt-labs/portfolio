@@ -10,14 +10,17 @@
  *   steady ─(budget < stumble_below)─▶ stumble ─(budget ≤ trip_below)─▶ trip
  *   trip ─(steep or fast)─▶ tumble ─(slow, or long)─▶ slide ─(stopped)─▶ recover ─▶ steady
  *   trip on the level ─▶ recover;  recover where no one could stand ─▶ roll
- *   tuck on a slope ≥ roll.min_grade, from any phase but recover ─▶ roll (cannot fail)
+ *   tuck pressed on a slope ≥ roll.min_grade, from any phase but recover ─▶ roll (cannot fail)
+ *   tuck pressed on his feet anywhere else ─▶ roll, once over, the way he goes or faces
+ *   tuck held on his feet ─▶ roll where the slope reaches roll.min_grade, else tuck (bent down) ─(let go)─▶ steady
+ *   slide (the dodge) in a roll he chose ─▶ steady
  */
 
-export const PHASES=Object.freeze(['steady','stumble','trip','tumble','slide','recover','roll']);
+export const PHASES=Object.freeze(['steady','stumble','trip','tumble','slide','recover','roll','tuck']);
 /** Phases in which the body is moved by the slope, not by its legs. */
 export const DOWN=new Set(['trip','tumble','slide','recover','roll']);
 
-export function createBalance(){return {phase:'steady',budget:1,t:0,vx:0,vy:0,spin:0,auto:false,tuckHeld:false,load:0};}
+export function createBalance(){return {phase:'steady',budget:1,t:0,vx:0,vy:0,spin:0,auto:false,tuckHeld:false,once:false,spent:false,load:0};}
 
 /** How hard the ground is working the body: 1 is all it can sustain. `sideways` is the body's
  * acceleration across its motion (m/s²), which only a surface with a turn_weight feels. */
@@ -32,8 +35,8 @@ function surfaceRules(config,surface){
 }
 
 /** Advance the balance by dt. `ground = {surface, grade, downhill:[ux,uy]}` where the
- * body stands; `body = {vx, vy}` its velocity now; `input = {tuck, x, y}` (x, y: the
- * direction the player asks for, world frame, length ≤ 1). Returns a new state with
+ * body stands; `body = {vx, vy, heading}` its velocity now and the way it faces; `input = {tuck, slide, x, y}` (x, y: the
+ * direction the player asks for, world frame, length ≤ 1; slide breaks a roll he chose). Returns a new state with
  * `control` (0-1, how much of the asked-for movement the legs still deliver) and,
  * while DOWN.has(phase), the velocity `vx, vy` the caller must apply. */
 export function stepBalance(state,ground,body,input,dt,config){
@@ -55,12 +58,21 @@ export function stepBalance(state,ground,body,input,dt,config){
   // Could anyone stand here at all? Standing still on it would spend more than it gives.
   const standable=grade<k.hold_grade;
   const enter=phase=>{s.phase=phase;s.t=0;};
-  if(tuckEdge&&grade>=r.min_grade&&s.phase!=='roll'&&s.phase!=='recover'){enter('roll');s.auto=false;}
+  const steep=grade>=r.min_grade,feet=s.phase==='steady'||s.phase==='stumble'||s.phase==='tuck';
+  if(!input.tuck)s.spent=false;  // a rock (moves.js) or a dodge on a slope ended the last roll: no more until he lets go
+  if(tuckEdge&&steep&&s.phase!=='roll'&&s.phase!=='recover'||input.tuck&&!s.spent&&steep&&feet){enter('roll');s.auto=s.once=false;}
+  else if(tuckEdge&&feet){
+    // On the level: once over, forward, at a run if he was running.
+    enter('roll');s.auto=false;s.once=true;
+    const v=Math.hypot(s.vx,s.vy),a=v>.5?Math.atan2(s.vy,s.vx):body.heading??0,go=Math.max(v,r.level_mps);
+    s.vx=Math.cos(a)*go;s.vy=Math.sin(a)*go;
+  }else if(input.tuck&&!s.spent&&feet){if(s.phase!=='tuck')enter('tuck');}
+  else if(s.phase==='tuck')enter('steady');
   for(let i=0;i<n;i++){
     s.t+=h;
     const speed=Math.hypot(s.vx,s.vy);
     switch(s.phase){
-      case 'steady':case 'stumble':{
+      case 'steady':case 'stumble':case 'tuck':{
         s.load=balanceLoad(config,ground.surface,grade,speed,sideways);
         const b=config.budget;
         s.budget=Math.max(0,Math.min(1,s.budget-(s.load>1?b.drain_per_s*(s.load-1):-b.regen_per_s*(1-s.load))*h));
@@ -106,15 +118,19 @@ export function stepBalance(state,ground,body,input,dt,config){
           s.vx+=lx*across*r.steer_mps2*h;s.vy+=ly*across*r.steer_mps2*h;
         }
         drag(s,k.roll_drag_per_s,h);
+        if(s.once&&steep&&s.tuckHeld)s.once=false;  // the slope has him now
+        // The dodge answers out of any roll he chose, where he could stand. On a slope the tuck still held must be pressed again.
+        if(input.slide&&!s.auto&&standable){enter('steady');s.budget=r.exit_budget;s.once=false;s.spent=steep&&s.tuckHeld;break;}
+        if(s.once&&s.t>=r.level_s){enter(s.tuckHeld?'tuck':'steady');s.budget=r.exit_budget;s.once=false;break;}
         const held=s.tuckHeld&&!s.auto,flat=grade<r.min_grade*.6&&Math.hypot(s.vx,s.vy)<r.exit_mps;
         const free=s.t>=r.min_s&&(s.auto?grade<k.hold_grade*.9:!held&&standable);
-        if(flat||free){enter('steady');s.budget=r.exit_budget;s.auto=false;}
+        if(flat||free){enter(held?'tuck':'steady');s.budget=r.exit_budget;s.auto=s.once=false;}
         break;
       }
     }
     if(s.phase==='tumble'||s.phase==='roll')s.spin+=Math.hypot(s.vx,s.vy)/p.body_radius_m*h;
   }
-  s.control=s.phase==='steady'?1:s.phase==='stumble'?config.budget.stumble_control:0;
+  s.control=s.phase==='steady'?1:s.phase==='stumble'?config.budget.stumble_control:s.phase==='tuck'?r.tuck_control:0;
   return s;
 }
 

@@ -77,6 +77,7 @@ export function createHideRules({emit,say,begin,remember}){
       return;
     }
     if(!p||outranked(world,'hide')||world.playerStill<h.still_s)return;
+    if(world.cats.some(c=>c.activity==='chase'))return;  // someone is running over to play tag, or has just arrived (between two steps)
     for(const cat of world.cats){
       if(cat.mind.temperament.mischief<h.mischief||!free(world,cat)||world.time-(cat.hideAsked??-Infinity)<h.again_s)continue;
       if(Math.hypot(cat.body.state.x-p.x,cat.body.state.y-p.y)>h.invite_m)continue;

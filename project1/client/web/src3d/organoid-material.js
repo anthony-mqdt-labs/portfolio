@@ -295,7 +295,8 @@ function createSparkles() {
   geometry.boundingSphere = new T.Sphere(new T.Vector3(), SPARKLE_RADIUS + .1);
   const uniforms = {time: {value: 0}, pixelScale: {value: 500}, excite: {value: 0}};
   const material = new T.RawShaderMaterial({glslVersion: T.GLSL3, vertexShader: sparkleVertex, fragmentShader: sparkleFragment, uniforms,
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending});
+    // Additive light that covers nothing: alpha is left alone, so a layer drawn over the clouds (clouds.js) stays clear round it.
+    transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor});
   const points = new T.Points(geometry, material);
   points.name = 'Organoid sparkles';
   // After the glass, so the static inside it shows through the smoke.

@@ -5,7 +5,7 @@ import {launchFlight,launchTreeFlight,stepFlight,sampleAir,sampleHorizontalWind,
 import {rideStart,startRide,stepRide} from '../../../shared/activities/ride.js';
 import {startFreeride,stepFreeride,strikeRider} from '../../../shared/activities/freeride.js';
 import {createBalance} from '../../../shared/activities/balance.js';
-import {tipped,stillFor,splashed} from '../../../shared/play/wagon.js';
+import {startWagon,stepWagon,riderPose} from '../../../shared/play/wagon.js';
 import {pushClear} from '../../../shared/play/contact.js';
 import {flightInput} from './flight-input.js';
 import {parakiteLessonLift,startParakiteLesson,stepParakiteLesson} from '../../../shared/activities/parakite-lesson.js';
@@ -30,6 +30,8 @@ export const SHOT_S=3;
 // the clock front-weights the part nobody can see while keeping zero velocity
 // and acceleration at both ends.
 /** Clock warp for the opening shot: front-weighted but C2 at both ends. */
+/** The ride camera's least height over the ground under it, behind the wagon: a meadow's grass stands about 1 m. */
+const WAGON_EYE_M=2.6;
 export const introShotEase=u=>{const w=u**.8;return w*w*w*(w*(w*6-15)+10);};
 /** The opening tour's progress along its path. Clamped after the polynomial: it rounds to just over 1 near the end, where the path has no point. */
 export const tourEase=u=>{u=Math.min(1,u);return Math.min(1,u*u*u*(u*(u*6-15)+10));};
@@ -86,7 +88,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     :state?.mode==='swim'&&state.under?{...walkPolicy(),distance:4.4,screen_lower_fraction:.1}:walkPolicy();
   const walkPolicy=()=>cameraMovementProfile(cameraProfile(options.cameraPolicy??fallback,mode==='walk'?walkActivity():riding()||mode==='unicycle'?'ride':mode==='gondola'?'gondola':'flight',[state?.x??0,state?.y??0,state?.z??0],options.forestSpacingM??0),mode==='walk'?(state?.speed??0):0,characterConfig.walk);
   const flightPressed=new Set(),flightModes=Object.keys(config.modes);
-  const pressed=new Set(),riding=()=>ride.config.modes[mode]!==undefined,chase=new T.Vector3();let wagonStill=0;
+  const pressed=new Set(),riding=()=>ride.config.modes[mode]!==undefined,chase=new T.Vector3();
   const keys=new Set(),blockedActions=new Set(),look=new T.Euler(0,0,0,'YXZ');
   const height=(x,y)=>options.floorHeight?.(x,y)??ground.height(x,y)??0;
   // Away from the look-around, the orbit target trails the camera at the floor,
@@ -216,7 +218,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     if(riding()){
       // 'here': put on where he stands (B on snow), heading the way he faced.
       const start=site==='here'&&previous?{mode:next,xy_m:[previous.x,previous.y],heading:previous.heading??0}:rideStart(ride.config,site,worldmap,ride.snowAt);
-      state=startRide(ride.config,start,ride.height);yaw=0;pitch=0;snap=true;hop=false;
+      state=startRide(ride.config,start,ride.height);if(next==='wagon'){state=startWagon(state);pressed.add(2);}yaw=0;pitch=0;snap=true;hop=false;
       for(const [name,mesh] of Object.entries(ride.meshes))mesh.visible=name===next;return;
     }
     siteIndex=Number(site)||0;
@@ -381,7 +383,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       else if(primaryEdge&&config.modes[mode]&&state.grounded){
         launchHere();
       }else if(primaryEdge&&mode==='orbit'&&!playerMode)select('paraglider',siteIndex);
-      else if(primaryEdge&&pad?.buttons[0]?.pressed&&config.modes[mode]&&!state.grounded)select(mode,siteIndex);
+      else if(primaryEdge&&!playerMode&&pad?.buttons[0]?.pressed&&config.modes[mode]&&!state.grounded)select(mode,siteIndex);
       if(changeView&&config.modes[mode])toggleView();
       if(changeView&&mode==='walk')character.toggleKatana?.();
       // L3 is the controller's V: first person on foot, where Y is already the katana.
@@ -579,25 +581,16 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     leadAim.copy(target).addScaledVector(groundLead,mode==='walk'?1:0);
     composeFollowView(camera,leadAim,lowerFraction,framingSubject,mode==='walk'?treeFraming:0);snap=false;
     if(shot?.path){
-      // The first load's tour: a centripetal Catmull-Rom through the authored waypoints that ends on the
-      // live chase pose, watching the village centre and handing the aim to him as it lands.
+      // The first load's flight (opening-shot.js): its own path and aim, then from `settle` on an ease onto the live chase view.
       shot.raw.copy(camera.position);shot.aim.copy(camera.quaternion);shot.t+=dt;
-      // Use the eased path progress for the camera and bring Ronin into frame
-      // early on the descent. The last beat settles on the live chase aim.
-      const u=Math.min(1,shot.t/shot.seconds),k=tourEase(u),end=shot.curve.points[shot.curve.points.length-1];
-      if(end.distanceToSquared(shot.raw)>1e-4){end.copy(shot.raw);shot.curve.needsUpdate=true;shot.curve.updateArcLengths();}
-      camera.position.copy(shot.curve.getPointAt(k));
-      shot.look.copy(shot.focus).lerp(target,k*(2-k));
-      // Carry the chase camera's framing relative to its target, so blending
-      // does not pull the moving camera away from Ronin toward the final bearing.
-      shot.basis.lookAt(shot.raw,target,T.Object3D.DEFAULT_UP);
-      shot.chaseOffset.setFromRotationMatrix(shot.basis).invert().multiply(shot.aim);
-      shot.frameOffset.identity().slerp(shot.chaseOffset,k*k*k);
+      const k=tourEase(Math.max(0,shot.t-shot.settle)/(shot.seconds-shot.settle));
+      shot.path(shot.t,camera.position,shot.look);
       shot.basis.lookAt(camera.position,shot.look,T.Object3D.DEFAULT_UP);
-      camera.quaternion.setFromRotationMatrix(shot.basis).multiply(shot.frameOffset);
+      camera.quaternion.setFromRotationMatrix(shot.basis).slerp(shot.aim,k);
+      camera.position.lerp(shot.raw,k);
       camera.fov=shot.fov+(62-shot.fov)*k;camera.updateProjectionMatrix();
       clearCameraTerrain(camera.position,height,cameraTerrainRadius(camera));
-      if(u>=1)shot=null;
+      if(shot.t>=shot.seconds)shot=null;
     }else if(shot){
       shot.raw.copy(camera.position);shot.aim.copy(camera.quaternion);shot.t+=dt;
       const u=Math.min(1,shot.t/(shot.seconds??SHOT_S)),k=Math.max(introProgress,introShotEase(u));
@@ -928,21 +921,20 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     const button=i=>pad?.buttons[i]?.pressed??false,edge=i=>{const was=pressed.has(i),now=button(i);now?pressed.add(i):pressed.delete(i);return now&&!was;};
     if(edge(0))hop=true;if(edge(3))toggleView();
     const input={steer:x,push:Math.max(0,y)+(pad?.buttons[7]?.value??0),brake:Math.max(0,-y)+(pad?.buttons[6]?.value??0),tuck:Number(keys.has('ShiftLeft')||button(1))};
-    accumulator+=Math.min(dt,.05);const before=state;let moving=[state.vx??0,state.vy??0];
-    while(accumulator>=1/120){state=stepRide(state,{...input,hop},1/120,ride.config,ride.height,ride.surfaceAt,hitTest);hop=false;accumulator-=1/120;if(!state.crashed)moving=[state.vx,state.vy];}
+    const out=queuedHarness||edge(2);queuedHarness=false;  // E / X: out of the wagon
+    const rideStep=(s,i,h)=>stepRide(s,i,h,ride.config,ride.height,ride.surfaceAt,hitTest);
+    accumulator+=Math.min(dt,.05);let moving=[state.vx??0,state.vy??0];
+    while(accumulator>=1/120){state=mode==='wagon'?stepWagon(options.wagon,state,input,1/120,rideStep,options.walkHeight?.waterAt):rideStep(state,{...input,hop},1/120);hop=false;accumulator-=1/120;if(!state.crashed)moving=[state.vx,state.vy];}
     // Ronin's wagon (shared/play/wagon.js): too sharp a turn at speed tips him out; a crash throws him and spills the
     // load (options.onRideCrash, for the courier); stopped a moment, he gets out.
     if(mode==='wagon'&&options.wagon){
-      if(!state.crashed&&tipped(options.wagon,before,state,dt))state={...state,crashed:'tipped'};
-      if(!state.crashed&&splashed(options.wagon,options.walkHeight?.waterAt?.(state.x,state.y)))state={...state,crashed:'water'};
       if(state.crashed){
-        const [vx,vy]=moving,at=[state.x,state.y,state.z],why=state.crashed;wagonStill=0;select('walk');
+        const [vx,vy]=moving,at=[state.x,state.y,state.z],why=state.crashed;select('walk');
         // Into water he just lands in it, most of his speed gone; on land he goes head over heels.
         state=why==='water'?{...state,speed:Math.hypot(vx,vy)*.3,vx:vx*.3,vy:vy*.3}:{...state,speed:Math.hypot(vx,vy),vx,vy,balance:{...createBalance(),phase:'trip',budget:0,vx,vy}};
         options.onRideCrash?.({mode:'wagon',why,at,v:[vx,vy]});return;
       }
-      wagonStill=stillFor(options.wagon,state,wagonStill,dt);
-      if(wagonStill>=options.wagon.ride.stop_s){wagonStill=0;select('walk');options.onRideEnd?.('wagon');return;}
+      if(state.wagon.done||out){const [vx,vy]=moving;select('walk');state={...state,speed:Math.hypot(vx,vy),vx,vy};options.onRideEnd?.('wagon');return;}
     }
     // Short skis are for snow: where they run onto the ice he is on skates, at the same speed.
     if(fr&&mode==='skiblades'&&state.grounded&&!state.crashed&&options.walkHeight?.iceAt?.(state.x,state.y)!=null){ride.rig.visible=false;freerideToWalk({...state,skates:true});message='Skates on';return;}
@@ -952,6 +944,8 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     const profile=policy();
     if(view==='chase'){
       chase.set(p.x-Math.cos(h+yaw)*profile.distance,p.y+2.6-pitch*4,p.z+Math.sin(h+yaw)*profile.distance);
+      // Down a meadow the ground behind him is nearly as high as the eye: over the grass there, not in it.
+      if(mode==='wagon')chase.y=Math.max(chase.y,height(chase.x,-chase.z)+WAGON_EYE_M);
       if(snap)camera.position.copy(chase);else camera.position.lerp(chase,1-Math.exp(-dt*6));
       clearTerrainBoom(camera.position,new T.Vector3(p.x,p.y+1.2,p.z),height,cameraTerrainRadius(camera));
       camera.lookAt(p.x,p.y+1.2,p.z);
@@ -977,10 +971,10 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   /** Sat in the front of the wagon's bed (wagon.json ride.seat_m: forward, up), the tongue in his paws to steer by. */
   const seat=new T.Vector3();
   function sitInWagon(dt){
-    const [forward,up]=options.wagon.ride.seat_m,h=state.heading;
-    seat.set(Math.cos(h)*forward,up,-Math.sin(h)*forward);
+    const p=riderPose(options.wagon,state),h=state.heading;
+    seat.set(Math.cos(h)*p.forward+Math.sin(h)*p.right,p.up,Math.cos(h)*p.right-Math.sin(h)*p.forward);ride.rig.rotation.z=p.roll;
     character.object.position.copy(ride.rig.position).add(seat);character.object.quaternion.copy(ride.rig.quaternion);
-    character.update(dt,'idle',0,{grounded:true,bodyClip:'sit_lookaround'});character.object.visible=view==='chase';
+    character.update(dt,p.running?'run':'idle',p.running?Math.hypot(state.vx,state.vy):0,{grounded:true,...(p.running?{}:{bodyClip:'sit_lookaround'})});character.object.visible=view==='chase';
   }
   const walkHips=new T.Vector3(),freeAnchor=new T.Vector3(),freeQuat=new T.Quaternion();
   // A handoff between walking and freeride keeps the keys he is holding: pressing B mid-run
@@ -1140,11 +1134,15 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   }
   /** Stand him at [x, y] facing `heading` (rad, from east), the chase camera behind him. */
   function placeOnFoot(x,y,heading){
-    if(mode!=='walk')select('walk');
+    // Out of the air first: select('walk') while flying only unhooks him where he has landed, and would leave him a pilot with no wing.
+    if(config.modes[mode])select('orbit');
+    if(mode!=='walk'){select('walk');shot=null;}
     state={x,y,z:height(x,y),heading,speed:0};yaw=Math.atan2(-Math.cos(heading),Math.sin(heading));pitch=-.3;snap=true;
     // A cut to a new place: drop the tag two-shot's blend, or it turns the new view toward a cat left behind. A game
     // still on here (a short hop) hands its partner back on the next frame and blends in again.
     tagPartner=null;tagWeight=0;tagSwing=.32;tagHidden=0;tagLift=0;tagCheck=0;
+    // And the follow's memory of the run he was on, which would go on turning the view after he is set down.
+    director.reset();movementYaw=null;
     character.object.rotation.set(0,heading+Math.PI/2,0);updateWalk(0,0,0);
   }
   /** Input tapes (balance.js playTape): record what walking is fed, frame by frame, then replay
@@ -1160,16 +1158,13 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     return playTape(t,{...t.start},(s,input,h)=>stepMoves(s,input,h,characterConfig.walk,world));
   }
   function setPlayerMode(on){playerMode=!!on;}
-  /** Open on foot with an authored tour: `waypoints` (scene coordinates, the first is the opening
-   * camera) lead round to the live chase view over `seconds`, the camera watching `focus` until it
-   * hands the aim to him. Movement or look can cut to the chase view at any time after entry. */
-  function introShot(waypoints,focus,seconds,fov=camera.fov){
+  /** Open on foot with an authored flight: `path(t, position, look)` sets the camera's place and what it looks at (scene
+   * coordinates); from `settle` to `seconds` it eases onto the live chase view. Movement or look can cut to that view at
+   * any time after entry. */
+  function introShot(path,{seconds,settle,fov=camera.fov}){
     if(mode!=='walk')return;
-    const points=waypoints.map(p=>p.clone());  // the last is replaced by the live chase pose each frame
-    shot={path:true,curve:new T.CatmullRomCurve3(points,false,'centripetal'),focus:focus.clone(),look:new T.Vector3(),basis:new T.Matrix4(),
-      chaseOffset:new T.Quaternion(),frameOffset:new T.Quaternion(),
-      seconds,fov,raw:new T.Vector3(),aim:new T.Quaternion(),t:0,intro:true};
-    camera.position.copy(points[0]);camera.lookAt(focus);camera.fov=fov;camera.updateProjectionMatrix();
+    shot={path,look:new T.Vector3(),basis:new T.Matrix4(),seconds,settle,fov,raw:new T.Vector3(),aim:new T.Quaternion(),t:0,intro:true};
+    path(0,camera.position,shot.look);camera.lookAt(shot.look);camera.fov=fov;camera.updateProjectionMatrix();
     keys.clear();queuedPrimary=queuedHarness=hop=queuedSlide=false;drag=false;
   }
   /** Start the walk-in glide from a held pose (the trail map's overhead view) instead of where the
@@ -1189,7 +1184,11 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     character.object.position.set(state.x,state.z,-state.y);character.object.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),state.heading+Math.PI/2);
     character.lookAt(target);character.update(dt,'idle',0,{groundZ:state.z,groundHeight:height});
   }
-  function suspend(on){suspended=!!on;if(suspended){keys.clear();queuedPrimary=queuedHarness=hop=queuedSlide=false;}}
+  function suspend(on){
+    suspended=!!on;if(suspended){keys.clear();queuedPrimary=queuedHarness=hop=queuedSlide=false;return;}
+    // The press that closed the menu or a scene was that press's work: held into play, it is no slash, jump or launch.
+    readPad()?.buttons.forEach((b,i)=>{if(b.pressed){flightPressed.add(i);pressed.add(100+i);}});actionArmed=harnessArmed=false;
+  }
   return {get dive(){return dive;},placeOnUnicycle,strike,/** Held on the start line. */set pinned(on){pinned=!!on;},toggleUnicycle,toggleWing,get walkWing(){return walkWing;},get freeEvent(){return freeEvent;},set puppet(fn){puppet=typeof fn==='function'?fn:null;},get puppet(){return puppet;},faceToward,setPlayerMode,suspend,get suspended(){return suspended;},placeOnFoot,recordTape,stopTape,replayTape,constrainCamera(){clearCameraTerrain(camera.position,height,cameraTerrainRadius(camera));},cameraProfile:policy,select,warmArrival,introShot,glideFrom,update,poll,clear,changeHarness,get canLetGo(){return !shot&&!!letGo();},launchHere,resumeFlight,launchFromTree,get preferredFlightMode(){return preferredFlightMode;},set preferredFlightMode(next){if(config.modes[next])preferredFlightMode=next;},carry,alight,setWeather,setTimeOfDay,setChallenge,setPilotMotion,fixedEnvironmentSampler,sampleFloor:height,sampleEnvironment(x,y,z){return renderAir.sample(x,y,z);},setEffects(value){effects=value;},get message(){return message;},get underwater(){return mode==='walk'&&underwater;},get weather(){return weather;},get siteIndex(){return siteIndex;},get view(){return view;},get mode(){return mode;},get state(){return state;},get shot(){return shot;},cancelShot(){shot=null;},get shotActive(){return shot!==null;},get air(){return state&&config.modes[mode]?sampleAir(config,air,state,time,height):null;},get timeOfDay(){return timeOfDay;},
     prepareFlightLesson,beginFlightLesson,placeGuidedFlight,endGuidedFlight,endFlightLesson(){flightLesson=null;},get flightLesson(){return flightLesson;},
     dispose(){renderAir.dispose();window.removeEventListener('keydown',kd);window.removeEventListener('keyup',ku);window.removeEventListener('blur',clear);window.removeEventListener('gamepaddisconnected',clear);document.removeEventListener('visibilitychange',clear);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointermove',move);}};

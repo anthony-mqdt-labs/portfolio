@@ -18,6 +18,7 @@ import {act,place,createBoneLayer,pawsUp,crouch} from './tag-moves.js';
 import {createFace} from './face.js';
 import {createActor} from './acting.js';
 import {perform} from '../../../shared/npc/visemes.js';
+import {spreadLabels} from './label-spread.js';
 
 const SRGB=Uint8Array.from({length:256},(_,v)=>{const c=v/255;return Math.round(255*(c<=.0031308?c*12.92:1.055*c**(1/2.4)-.055));});
 // Under RIG_DETAIL_PX tall on screen (the user's start, 2026-12-14) a flier's wing keeps its last shape and only moves:
@@ -150,7 +151,7 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
     arrow.className='arrow';said.className='said';el.append(arrow,name,said);
     canvas.parentElement.appendChild(el);
     // sx, sy: its place on screen in pixels (null while hidden); top: the eased world point it hangs from.
-    return [cat.id,{el,arrow,name,said,sx:null,sy:null,top:null}];
+    return [cat.id,{el,arrow,name,said,sx:null,sy:null,top:null,size:null,look:'',lift:0,away:false}];
   }));
   const rigs=[],flying=new Map(),flightMatrix=new T.Matrix4(),pilotMatrix=new T.Matrix4(),pilotTransform=new T.Matrix4(),v=new T.Vector3(),up=new T.Vector3(0,1,0);
 
@@ -204,7 +205,7 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
       }
     }
   }
-  function update(dt,player=null,escort=false){
+  function update(dt,player=null,escort=false,bubble=null){  // bubble: Kuri's words on screen, which the labels keep clear of
     clock+=dt;
     if(!(dt>0))return;
     world.player=player&&{x:player.x,y:player.y,z:player.z,heading:player.heading,speed:player.speed??0};
@@ -215,6 +216,7 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
     camera.updateMatrixWorld();
     viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     const pixelsPerMetre=canvas.clientHeight/(2*Math.tan(camera.fov*Math.PI/360));
+    const shown=[];  // this frame's labels
     for(const cat of cats){
       const p=puppets.get(cat.id),s=cat.body.state,model=byModel[cat.id];
       let visibleFlight=true;
@@ -316,16 +318,26 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
         const doing=tag==='it'?(world.time<(session.count?.until??0)?'it! counting…':'it! run'):tag==='coming'?(session?'coming to join':'coming to play tag'):
           tag==='tired'?(cat.step?.clip==='sit'?'tuckered out · puff… puff…':'tuckered out · zzz'):itNow==='player'?'tag them':'running';
         const name=talking?cat.name:tag?`${cat.name} · ${doing}${tag==='tired'?'':` · ${metres} m`}`:`${cat.name}${cat.activity&&!cat.said&&world.config.activities[cat.activity]?` · ${cat.activity}`:''}`;
-        if(label.name.textContent!==name)label.name.textContent=name;
-        const said=cat.said?talking?cat.said.text:`“${cat.said.text}”`:'';if(label.said.textContent!==said)label.said.textContent=said;
+        if(label.name.textContent!==name){label.name.textContent=name;label.size=null;}
+        const said=cat.said?talking?cat.said.text:`“${cat.said.text}”`:'';if(label.said.textContent!==said){label.said.textContent=said;label.size=null;}
         label.said.hidden=!said;
         const w=canvas.parentElement.clientWidth,h=canvas.parentElement.clientHeight;
         label.sx=(v.x*.5+.5)*w;label.sy=(-v.y*.5+.5)*h;
         // Pinned to the edge, the whole pill stays on screen.
         if(pinned){const hw=el.offsetWidth/2+8,hh=el.offsetHeight/2+8;label.sx=Math.max(hw,Math.min(w-hw,label.sx));label.sy=Math.max(hh,Math.min(h-hh,label.sy));}
-        el.style.transform=`translate3d(${Math.round(label.sx)}px,${Math.round(label.sy)}px,0) translate(-50%,${pinned?'-50%':'-100%'})`;
-      }else{el.hidden=true;label.sx=null;}
+        const look=el.className;if(look!==label.look){label.look=look;label.size=null;}
+        if(!el.hidden)shown.push({label,distance,pinned,rank:talking||tag?0:said?1:2});
+      }else{el.hidden=true;label.sx=null;label.lift=0;label.away=false;}
     }
+    // In a crowd: what is said moves up clear of the others, and a bare name with no room waits (label-spread.js).
+    shown.sort((a,b)=>a.distance-b.distance);
+    // Measured only when the words or the look changed: reading a size makes the browser lay the page out.
+    const lifts=spreadLabels([...shown.map(({label:l,pinned,rank})=>{const [w,h]=l.size??=[l.el.offsetWidth,l.el.offsetHeight];return {x:l.sx,y:l.sy+(pinned?h/2:0),w,h,rank,away:l.away||l.lift>0};}),...(bubble?[bubble]:[])]);
+    shown.forEach(({label:l,pinned},i)=>{
+      l.away=lifts[i]===null;l.el.style.visibility=l.away?'hidden':'';
+      l.lift=lifts[i]??0;  // at once: eased, it would lie over the other's words on the way
+      l.el.style.transform=`translate3d(${Math.round(l.sx)}px,${Math.round(l.sy-l.lift)}px,0) translate(-50%,${pinned?'-50%':'-100%'})`;
+    });
   }
 
   /** What a cat sees right now, as a PNG data URL, for a vision model. `renderer` is the page's

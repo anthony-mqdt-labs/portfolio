@@ -18,19 +18,21 @@ export function createBuddyLayer({config,bible,story,home,asset,walk,height,draw
   // His words, in the paper bubble the cats' talk has (its style is folk.js's).
   const label=document.createElement('div'),name=document.createElement('span'),said=document.createElement('span');
   label.className='folk-label talk';label.hidden=true;name.textContent=config.name;said.className='said';label.append(name,said);canvas.parentElement.appendChild(label);
+  let bubble=null,size=null;  // where his words are on screen, for the cats' labels to keep clear of (label-spread.js)
   function words(quiet){
-    const s=buddy.state;label.hidden=quiet||!buddy.said||!object.visible||camera.position.distanceTo(object.position)>WORDS_M;if(label.hidden)return;
-    if(said.textContent!==buddy.said.text)said.textContent=buddy.said.text;
+    bubble=null;const s=buddy.state;label.hidden=quiet||!buddy.said||!object.visible||camera.position.distanceTo(object.position)>WORDS_M;if(label.hidden)return;
+    if(said.textContent!==buddy.said.text){said.textContent=buddy.said.text;size=null;}
     v.set(s.x,object.position.y+config.height_m+.28,-s.y).project(camera);if(v.z>1||Math.abs(v.x)>1.05||Math.abs(v.y)>1.05){label.hidden=true;return;}
     const w=canvas.parentElement.clientWidth,h=canvas.parentElement.clientHeight;
-    label.style.transform=`translate3d(${Math.round((v.x*.5+.5)*w)}px,${Math.round((-v.y*.5+.5)*h)}px,0) translate(-50%,-100%)`;
+    const x=(v.x*.5+.5)*w,y=(-v.y*.5+.5)*h;size??=[label.offsetWidth,label.offsetHeight];bubble={x,y,w:size[0],h:size[1],rank:0};
+    label.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,-100%)`;
   }
-  return {buddy,puppet,object,label,
+  return {buddy,puppet,object,label,get bubble(){return bubble;},
     update(dt,player,{quiet=false,busy=false,facts=[],time}={}){
       Object.assign(world,{facts,time,busy:quiet||busy});
       stepBuddy(buddy,dt,player,world);
       for(const e of buddy.events)log?.info({component:'buddy',...e});
-      const s=buddy.state;if(!buddy.visible||!s){object.visible=false;label.hidden=true;puppet.hush();return;}
+      const s=buddy.state;if(!buddy.visible||!s){object.visible=false;label.hidden=true;bubble=null;puppet.hush();return;}
       const swims=s.mode==='swim',far=camera.position.distanceTo(v.set(s.x,s.z,-s.y));
       // On his feet he stands on the ground as it is drawn; a step in it is eased, not jumped.
       const z=!swims&&s.grounded!==false?drawnHeight(s.x,s.y)??s.z:s.z,on=s.deck?s.z:z;

@@ -37,7 +37,7 @@ export function createParakiteTour({panel,camera,canvas,navigation,practice,worl
   const marker=panel.querySelector('[data-tour-marker]');
   const quit=panel.querySelector('[data-tour-quit]');
   const aim=new T.Vector3(),projected=new T.Vector3(),front=new T.Vector3();
-  let phase='idle',age=0,beat=0,callAt=0,waveAt=0,prior=null,returnPose=null,follow=null,heldA=false,heldX=false,heldB=false;
+  let phase='idle',age=0,retryAt=null,beat=0,callAt=0,waveAt=0,prior=null,returnPose=null,follow=null,heldA=false,heldX=false,heldB=false;
   let shot=null,side=1,savedCamera=null,priorWeather=null,meetup=null,alarmPose=null,alarmAt=0,roughLanding=false,guideWarmTask=null;
   function remember(){try{localStorage.setItem(KEY,'seen');}catch{}}
   function firstVisit(){try{return !localStorage.getItem(KEY);}catch{return true;}}
@@ -52,13 +52,18 @@ export function createParakiteTour({panel,camera,canvas,navigation,practice,worl
     }
     return null;
   }
-  function offer({force=false}={}){
+  /** Juno calls him over. `spot`: where she already stands; otherwise the first open ground in front of him. When there is
+   * none, or he is busy, she tries again each second (update) until he has heard her once. */
+  function offer({force=false,spot:at=null}={}){
     const player=navigation.state;
-    if(!cat||!isAvailable()||navigation.mode!=='walk'||phase!=='idle'||!force&&!firstVisit())return false;
+    if(!cat||phase!=='idle'||!force&&!firstVisit()){retryAt=null;return false;}
+    retryAt=age+1;
+    if(!isAvailable()||navigation.mode!=='walk')return false;
     camera.getWorldDirection(front);
     const facing=Math.atan2(-front.z,front.x);
-    const spot=stageNear(player,facing,[5.5,7,9,12]);
+    const spot=at??stageNear(player,facing,[5.5,7,9,12]);
     if(!spot)return false;
+    retryAt=null;
     prior={body:cat.body,controller:cat.controller,step:cat.step,plan:cat.plan,activity:cat.activity};
     returnPose={...player};priorWeather=navigation.weather;
     setController(world,cat,'agent');
@@ -202,7 +207,7 @@ export function createParakiteTour({panel,camera,canvas,navigation,practice,worl
   }
   function setCue(message){if(cue.textContent!==message)cue.textContent=message;}
   function update(dt,onFoot){
-    if(phase==='idle')return;
+    if(phase==='idle'){if(retryAt!==null){age+=dt;if(age>=retryAt)offer();}return;}
     age+=dt;
     const pad=[...(navigator.getGamepads?.()??[])].find(gamepad=>gamepad?.connected);
     const a=!!pad?.buttons[0]?.pressed,x=!!pad?.buttons[2]?.pressed,b=!!pad?.buttons[1]?.pressed;

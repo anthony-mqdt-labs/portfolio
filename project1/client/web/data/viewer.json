@@ -47,7 +47,7 @@
     },
     {
       "path": "client/web/scene.html",
-      "sha256": "f81b6a8b9d5b65adb2e4d581ca57dc583a6e5af5ba1ddf742815e0944994a2b1"
+      "sha256": "e26391956630b3bad2097fd2b5cb13ef47ec9aac35cf74880218fd9f5afa672a"
     },
     {
       "path": "client/web/src3d/acting.js",
@@ -87,7 +87,7 @@
     },
     {
       "path": "client/web/src3d/buddy.js",
-      "sha256": "9ae70c7aad5993341c90f19f3dd9b9d79ad280c838bc9e0f4096426a7c5536f7"
+      "sha256": "d7c67cbbea99e7c2b0011949996b87dfe4944c4a0de5171b10f29d4a6ccfc1dd"
     },
     {
       "path": "client/web/src3d/canopy-light.js",
@@ -95,7 +95,7 @@
     },
     {
       "path": "client/web/src3d/cat-fur-frame.js",
-      "sha256": "ad2f2b89ed8d4753612e7e93a682138f723ab18660200cf5d98bcd24eea47bff"
+      "sha256": "3d5c997e5d0981467ca325c73112430cf84da66fcbe9b19eebee879cd595c557"
     },
     {
       "path": "client/web/src3d/cat-fur.js",
@@ -111,7 +111,7 @@
     },
     {
       "path": "client/web/src3d/character.js",
-      "sha256": "67c87354ea4fa0bda8bf0387c9ea01f4f8307a83be272bad296ac73127c61663"
+      "sha256": "91911456d3202f496ec75761983ed8639db13e689030688649bd5058f21ff000"
     },
     {
       "path": "client/web/src3d/climb-needles.js",
@@ -143,11 +143,15 @@
     },
     {
       "path": "client/web/src3d/clouds.js",
-      "sha256": "42a4c2b447e46a9af306c10a2670853477f9d1c2acc15f29c982c8b7773d1127"
+      "sha256": "b03cea14cde6a103081d40f21843ec1e7c8ef0015b8e037f2592ec17b9141c47"
     },
     {
       "path": "client/web/src3d/collision.js",
       "sha256": "a650e9e6c913a75cc67e11df679f497d9aafd3a9a9491b10348d2f4bfa0a6e51"
+    },
+    {
+      "path": "client/web/src3d/controls-view.js",
+      "sha256": "02355f5adc445d4fad216a3a3bccfb52c43cf98f8bbefdc617aab573c139f218"
     },
     {
       "path": "client/web/src3d/controls.js",
@@ -255,7 +259,7 @@
     },
     {
       "path": "client/web/src3d/folk.js",
-      "sha256": "4bab9b0ce922897c2bd529ffe4898df22936908e76c905825382832fbee9c706"
+      "sha256": "3b86da4f75d4ea1e77080245f681712b114fe374b78b24913c092ffb7d817662"
     },
     {
       "path": "client/web/src3d/follow-camera.js",
@@ -354,12 +358,16 @@
       "sha256": "4c0b8fc3a1177784a96cc7c96cc4e062338d93fc3202701aaec40fc50958b3cf"
     },
     {
+      "path": "client/web/src3d/label-spread.js",
+      "sha256": "b05fda31ed07ef8a1c6498e7a86354cc61c07d8fb600e1744c9a49129ae2e757"
+    },
+    {
       "path": "client/web/src3d/loading.js",
       "sha256": "f6a0a7f3486fdda1a22c01f5c59a6a5a9825e711f650a0caff1c8a24136ecac6"
     },
     {
       "path": "client/web/src3d/main.js",
-      "sha256": "b93a91abc408d1b817a22500b51533aa592dac657a3e660fdfe174f1e1656da0"
+      "sha256": "32ec8b0e7051a7e174430db21203dee92bb63f51afea619ec254f8e0d9715385"
     },
     {
       "path": "client/web/src3d/meadow-shading.js",
@@ -379,11 +387,11 @@
     },
     {
       "path": "client/web/src3d/navigation.js",
-      "sha256": "20c828eac3e34389aa479cc9500ae8c52998d0feeea5c46ed57127a1a536c134"
+      "sha256": "757fb049e80552a54d43c63d956f9762dc6376d04f530a07a8f1311329692e1a"
     },
     {
       "path": "client/web/src3d/neighbours.js",
-      "sha256": "f9c6553bb8e8ab8bdc1eb662a77e1d35593edc465fd950ebfe6ae9cd61b73d08"
+      "sha256": "a891a4b4420174f3ccd2f03f88e097651f162c3b360d7c5ecf77dbb80f8b9a89"
     },
     {
       "path": "client/web/src3d/octahedral-impostor.js",
@@ -391,7 +399,7 @@
     },
     {
       "path": "client/web/src3d/opening-shot.js",
-      "sha256": "e3d48908c411a870f66b1fd103007bc1950edeac7fb3d9803385e5eed81651f6"
+      "sha256": "b48f05097f64d15bf644945fad810c901d7dd0fb3c004dd9cc07a8cb6af5a72b"
     },
     {
       "path": "client/web/src3d/organoid-encounter.js",
@@ -399,7 +407,7 @@
     },
     {
       "path": "client/web/src3d/organoid-material.js",
-      "sha256": "36678a8e1ae08a1ded1191baefe22e1678ddd99dcdd829ddbfae3b4a9724e2d4"
+      "sha256": "a6b0b0e80e323f18c8391e5decc34e3d7cb66242801126a4ceffa2591f1658f7"
     },
     {
       "path": "client/web/src3d/organoid-tutor.js",
@@ -435,7 +443,7 @@
     },
     {
       "path": "client/web/src3d/parakite-tour.js",
-      "sha256": "8143c1ab79041f194a642ac029964b431dcd90b594e10f75995eb631c31fa3c3"
+      "sha256": "56b682dce6456230968b91251d5be8836bc5239e1ffd1d397c45812a65de9ba1"
     },
     {
       "path": "client/web/src3d/paw-groom.js",
@@ -455,7 +463,7 @@
     },
     {
       "path": "client/web/src3d/player-ui.js",
-      "sha256": "ede70241dc7259105f634c7bad56fc42498825227fed5694ca68c941b0045703"
+      "sha256": "aa1f9a2feeab7e843760aea69163516b7ad589b47c4477d32e69b157bb52cd25"
     },
     {
       "path": "client/web/src3d/player-visibility.js",
@@ -607,7 +615,7 @@
     },
     {
       "path": "client/web/src3d/tumble-body.js",
-      "sha256": "0590b2458fece23100f5b9646e5580a6d5137aabdd0c2ee083de197f10e010ff"
+      "sha256": "28bb57dda5c9a7d81e11f338ff2fa5c0cf100c7497f4fc31aeec9544f9dbc46e"
     },
     {
       "path": "client/web/src3d/turf-texture.js",
@@ -619,7 +627,7 @@
     },
     {
       "path": "client/web/src3d/version.js",
-      "sha256": "cc4038ad5c9415014010807646057f690885c204420a34d936968a95d6ef4b84"
+      "sha256": "35c542e32391fbf27f25b7ff6bb0ee01ae84e26a2f75fc4c41634d5700542ae5"
     },
     {
       "path": "client/web/src3d/visibility-feather.js",
@@ -627,7 +635,7 @@
     },
     {
       "path": "client/web/src3d/wagon-model.js",
-      "sha256": "dd1e83068477326f7e1b6057a228fb7183173fece2120d204ed3d0016239b16d"
+      "sha256": "0fc21ba34f90362886d59976b90101d07d948350f728fb442a0900c1c78084d0"
     },
     {
       "path": "client/web/src3d/wall-pose.js",
@@ -679,11 +687,11 @@
     },
     {
       "path": "shared/activities/balance.js",
-      "sha256": "da25c04fe853244ebd29eaf87cbe81b532a29ccb49600781271e129afacee584"
+      "sha256": "9ae8b0a0fcba0b52f8f18fe84534614d7a5b8f2d9506b3fafa9299d9b5eb244c"
     },
     {
       "path": "shared/activities/balance.json",
-      "sha256": "c61aae8abef8d6d8531809fa67fb339aa3805161ef400cdd799ce9eb6af1f412"
+      "sha256": "b212da671815ce6cac2a967ec863bd613e3c0dc0569e4f2014dd213e56b1183b"
     },
     {
       "path": "shared/activities/branches.js",
@@ -767,7 +775,7 @@
     },
     {
       "path": "shared/activities/moves.js",
-      "sha256": "14c68cde4a7f4e1ddfe2abd47aa28d56d7922e86b18fd26fefaf7434c67bd8a2"
+      "sha256": "bca05a087e876f3c99362eb63cdaae271790cad19a05655a5a81d4c40b592bdf"
     },
     {
       "path": "shared/activities/parakite-dynamics.js",
@@ -1307,7 +1315,7 @@
     },
     {
       "path": "shared/npc/folk.js",
-      "sha256": "3f97f2f4ae8561d2e55c789341e2e427fee35823209b25c4f9977e61097c79f5"
+      "sha256": "308f615c24f4e97e2f640a53100719bfa0bda55d6650e8db8c0a30d0e682651b"
     },
     {
       "path": "shared/npc/folk.json",
@@ -1319,7 +1327,7 @@
     },
     {
       "path": "shared/npc/hide.js",
-      "sha256": "d1ff5e6e607b1dd632b36cf6738faf97da06bd7f27998962d3e2767347ae42c1"
+      "sha256": "fbbbba83ebec2f83054125fd4942f55fed8185d0fdf94d006761fff3465c3d53"
     },
     {
       "path": "shared/npc/influence.js",
@@ -1339,7 +1347,7 @@
     },
     {
       "path": "shared/npc/organoid.json",
-      "sha256": "3471d0b9fade5e2ed706ecb0f0fb861668c6825d422f3277d03adb8036c26e75"
+      "sha256": "9d96023ead96c28e2a4aa60621579c43b915f96291bc7ec1d07a691b54f41771"
     },
     {
       "path": "shared/npc/tag.js",
@@ -1415,19 +1423,19 @@
     },
     {
       "path": "shared/play/wagon.js",
-      "sha256": "00f9489f457ffeda8d89617c0c1c2a1ba93f16d5f2772ef578d3b2a63127bc5b"
+      "sha256": "3799e77f0f62a29e8680db6d0cd721c5810b159301b9b43377355e7299eb0c5d"
     },
     {
       "path": "shared/play/wagon.json",
-      "sha256": "d1f36c89cf3419b166f49e93ed9e49e975bc6ac233bc86d3e534b3b4e768b11e"
+      "sha256": "9dc9ae63e955309a0d2ab4c0b0fe1f5b9bc31b95285e71b8e4330c3e5b684609"
     },
     {
       "path": "shared/story/courier.js",
-      "sha256": "d4384d937700ef0bc3ae0307c27c468b1cd392d3edc5ea7e389b37ba7107f60b"
+      "sha256": "524092af7cd49b843e15982085cfc9dcaa0cc801c40b19f44229c86d6572285b"
     },
     {
       "path": "shared/story/director.js",
-      "sha256": "69ae1be3b8244f98cd3fc6ed8378e673170678fa9daf5b6aefbedd5abc7d6dde"
+      "sha256": "a3a8a38add47722bc10fc3197a2a914230ca630464ac55b93f4422e7a17e84ba"
     },
     {
       "path": "shared/story/festival.js",
@@ -1435,7 +1443,7 @@
     },
     {
       "path": "shared/story/intro.json",
-      "sha256": "d3b948ce7947fb18d2f76fdb7ab7a9e37281d6b518536b5d27c9e7d852d86575"
+      "sha256": "e5ecec3b77ab4aab8e245eed0cc58f61887993d3dc3fe6737e9fcdb56b1a5d5e"
     },
     {
       "path": "shared/story/kuri.json",
@@ -1562,7 +1570,7 @@
     "shared/geometry/waterside/split_rock.glb": "shared/geometry/waterside/split_rock.meshopt.glb"
   },
   "generator": "client/web/tools/make_viewer_data.py",
-  "commit": "172b36e9",
+  "commit": "e4bb26e8",
   "notice": "The browser draws exported core geography and runs the engine-neutral shared flight, ski and freeride rules. Fetched source/data/asset hashes identify this local build; commit is only a generation label.",
   "sources": [
     {

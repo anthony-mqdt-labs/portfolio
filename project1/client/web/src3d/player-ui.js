@@ -1,6 +1,6 @@
 /** The player's interface: a trail map of the valley for fast travel and taking to the air, and a
- * key card for whatever he is doing. Every control it names works for a player in that state, on
- * the keyboard and on a controller; development controls never appear here.
+ * menu page of every control (controls-view.js). No card of controls shows during play: only, once a visit, how to open
+ * this menu. Development controls never appear here.
  *
  * The map is drawn from the world itself, once, on first opening: the ground's relief and 100 m
  * contours, the forest from the published trees, rock where it is too steep to hold them, the snow
@@ -9,64 +9,28 @@
  */
 import * as T from '../vendor/three.module.min.js';
 import { HOUR_LABELS as TIME_LABELS } from './journey-hours.js';
+import { createControlsView, createMenuHint, el, glyph, groupFor, nearestTowards } from './controls-view.js';
 
-const CARDS_KEY='tumbler.controls-seen.v1';
 const TRAVEL_PLACES=['tumble-hill','tree-village','lake-shore'];
 // A paraglider seen from the front: the canopy's arc, its lines, the pilot hanging below.
 const PARAGLIDER='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 10C5 4 19 4 21.5 10C16 7.6 8 7.6 2.5 10Z" fill="currentColor"/><path d="M4.2 9.6 12 17.2M19.8 9.6 12 17.2M12 8.2v9" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/></svg>';
 
-// Each control: what it does, its keyboard keys, its controller buttons. Keys and buttons render
-// as map-legend symbols; an empty list means that input has no binding for it.
-const CONTROLS={
-  walk:{title:'On foot',rows:[
-    ['Walk, runs by default',['WASD'],['L stick, push fully to run']],['Look',['Drag','Arrows'],['R stick']],
-    ['Jump',['Space'],['A']],['Tuck and roll, held',['Shift'],['LB']],['Dive in water, press to toggle; under, swim where you look and Space rises',['Shift'],['LB']],['Dodge at low speed, slide at a run',['Ctrl'],['R3']],
-    ['Dodge at a run',['Shift + Ctrl'],['LB + R3']],['Bound out of a slide',['Space'],['A']],
-    ['Draw the katana',['F'],['Y']],['Slash',['Q','Click'],['B']],['Charge, held',['R'],['RT']],
-    ['Wall run: jump along a wall at speed',['Space'],['A']],['Wall jump, on a wall',['Space'],['A']],
-    ['Climb by moving into a trunk',['WASD'],['L stick']],['Launch from a giant redwood crown',['1','2','3'],['D-pad','X']],['Talk, take, give or pick up, beside a neighbour or a parcel',['E'],['X']],['Leave a game of tag',['N'],['D-pad down']],['Use a toy a neighbour gave you, one after another',['U'],['D-pad left']],['Ride the wagon down a slope, facing downhill',['E'],['X']],['First person',['V'],['L3']],['Build or service equipment nearby',['I'],['RB']],['Board the gondola, on a station deck',['G'],['RB']],['Map',['Esc','M'],['Menu']]]},
-  stair:{title:'On a tree village stair',rows:[
-    ['Climb or go down the stair',['WASD'],['L stick']],['Step off at a gallery, at a gap in the rail',['WASD'],['L stick']],
-    ['Hop along the stair',['Space'],['A']],['Vault the handrail, or jump off where it is open: push out and jump',['Space'],['A']],['Slide down the handrail, held',['Shift'],['LB']],
-    ['First person',['V'],['L3']],['Look',['Drag','Arrows'],['R stick']],['Map',['Esc','M'],['Menu']]]},
-  harness:{title:'Paramotor, on the ground',rows:[
-    ['Start the take-off run',['Space'],['A']],['Steer',['A','D'],['L stick']],['Motor up, down',['R','F'],['RB','LB']],
-    ['Unhook and walk',['E'],['X']],['View',['V'],['Y']],['Look',['Drag','Arrows'],['R stick']],['Map',['Esc','M'],['Menu']]]},
-  paraglider:{title:'Paraglider',rows:[
-    ['Steer',['A','D'],['L stick']],['Speed bar, brakes',['W','S'],['L stick']],['Brake handles, left and right',['J','K'],['LT','RT']],
-    ['Wingovers',['Shift','A','D'],['B','L stick']],['View',['V'],['Y']],
-    ['Look',['Drag','Arrows'],['R stick']],['Let go: dive, high over deep water; unhook, after landing',['E'],['X']],['Map',['Esc','M'],['Menu']]]},
-  paramotor:{title:'Paramotor',rows:[
-    ['Steer',['A','D'],['L stick']],['Speed bar, brakes',['W','S'],['L stick']],['Brake handles, left and right',['J','K'],['LT','RT']],
-    ['Motor up, down',['R','F'],['RB','LB']],['Wingovers',['Shift','A','D'],['B','L stick']],['View',['V'],['Y']],
-    ['Look',['Drag','Arrows'],['R stick']],['Let go: dive, high over deep water; unhook, after landing',['E'],['X']],['Map',['Esc','M'],['Menu']]]},
-  parakite:{title:'Speedflying',rows:[
-    ['Steer',['A','D'],['L stick']],['Dive, flare',['W','S'],['L stick']],['Handles, left and right',['J','K'],['LT','RT']],
-    ['Wingovers',['Shift','A','D'],['B','L stick']],['View',['V'],['Y']],['Look',['Drag','Arrows'],['R stick']],
-    ['Let go: dive, high over deep water; unhook, after landing',['E'],['X']],['Map',['Esc','M'],['Menu']]]},
-  gondola:{title:'Gondola',rows:[['Fast travel to the far station',['T'],['RB']],['View',['V'],['Y']],['Look',['Drag','Arrows'],['R stick']],['Map',['Esc','M'],['Menu']]]},
-};
-const MENU_CONTROLS={
-  map:[['Choose a place',['Arrows','WASD','Click'],['D-pad','L stick']],['Travel or fly from the chosen circle',['Enter'],['A']],
-    ['Fly the speed wing from Tumble Hill',['H'],['X']],['All controls',['Tab'],['RB']],['Back to the valley',['Esc'],['B','Menu']]],
-  controls:[['Back to the map',['Tab'],['LB']],['Back to the valley',['Esc'],['B','Menu']]],
-};
+// The map's own controls: what it does, its keyboard keys, its controller buttons.
+const MAP_CONTROLS=[['Choose a place',['Arrows','WASD','Click'],['D-pad','L stick']],['Travel or fly from the chosen circle',['Enter'],['A']],
+  ['Fly the speed wing from Tumble Hill',['H'],['X']],['Controls',['Tab'],['RB']],['Back to the valley',['Esc'],['B','Menu']]];
 
-const el=(tag,props={},...children)=>{const n=Object.assign(document.createElement(tag),props);n.append(...children.filter(c=>c!=null));return n;};
-const glyph=(label,kind)=>el('span',{className:`glyph glyph-${kind} glyph-${label.length>2?'word':'key'}`,textContent:label});
 const paraModes=new Set(['paraglider','parakite','paramotor']);
 // What a giant redwood's crown perch offers, in the order of its number keys.
 const PERCH_MODES=[['parakite','Speed wing'],['paraglider','Paraglider'],['paramotor','Paramotor']];
 function controlRow([action,keys,pad]){
-  const keyCell=keys.length?keys.map(k=>glyph(k,'key')):[el('span',{className:'glyph-none',textContent:'not on the keyboard'})];
-  return el('div',{className:'control-row'},el('span',{className:'control-action',textContent:action}),el('span',{className:'control-keys'},...keyCell),el('span',{className:'control-pad'},...pad.map(b=>glyph(b,'pad'))));
+  return el('div',{className:'control-row'},el('span',{className:'control-action',textContent:action}),el('span',{className:'control-keys'},...keys.map(k=>glyph(k,'key'))),el('span',{className:'control-pad'},...pad.map(b=>glyph(b,'pad'))));
 }
 function legend(rows,{caption}={}){
   return el('div',{className:'legend'},caption?el('p',{className:'legend-caption',textContent:caption}):null,
     el('div',{className:'control-head'},el('span',{textContent:''}),el('span',{textContent:'Keyboard'}),el('span',{textContent:'Controller'})),...rows.map(controlRow));
 }
 
-export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,courses,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,flightStatsDock,savedGame}){
+export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,courses,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,flightStatsDock,savedGame,armed=()=>false}){
   // The map offers three places to fast-travel to, the speed-wing launch on Tumble Hill and
   // the guided courses (spots). The rest of the valley is
   // still drawn, and the dev menu still reaches every place.
@@ -83,7 +47,7 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
     run(){close(false);if(startParakite(this.id))arrived(this);syncLight();}}));
   for(const s of [...places,...flights])if(s.id==='tumble-hill'||s.id==='fly-tumble-hill')s.callout='above';
   const root=el('div',{className:'player-ui'});
-  const card=el('aside',{className:'key-card',ariaLabel:'Controls'});
+  const hint=el('p',{className:'menu-hint',role:'status'});
   const toast=el('div',{className:'arrival',ariaLive:'polite'});
   const menu=el('section',{className:'trail-map',hidden:true,ariaLabel:'Trail map'});
   const statRows=new Map(['Airspeed','Groundspeed','Above ground','Vertical speed','Load','Wing pressure'].map(label=>{
@@ -100,7 +64,7 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   const letGoKeys=el('span',{},glyph('E','key'));
   const letGo=el('aside',{className:'perch-launch let-go',hidden:true,ariaLabel:'Let go of the wing'},
     el('button',{type:'button',className:'perch-option',onclick:e=>{e.currentTarget.blur();if(navigation.canLetGo)navigation.changeHarness();}},letGoKeys,el('span',{textContent:'Let go and dive'})));
-  root.append(card,flightStats,perch,letGo,toast,menu);document.body.append(root);
+  root.append(hint,flightStats,perch,letGo,toast,menu);document.body.append(root);
 
   // ---- the map, drawn once from the world
   // The sheet keeps framing the whole valley (every named place), as it did when all of them could be travelled to.
@@ -150,8 +114,13 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   const side=el('div',{className:'map-side'});
   sheet.style.setProperty('--map-aspect',W/H);
   frame.append(markers,cartouche,scaleBar,north);sheet.append(frame,side);
-  const controlsSheet=el('div',{className:'controls-sheet',hidden:true});
-  menu.append(sheet,controlsSheet);
+  // The menu's views, in the order the bar, Tab and the shoulder buttons go through them.
+  const controls=createControlsView({nav:()=>menuBar(),savedGame,device:()=>device});
+  const VIEWS={map:{label:'Map',element:sheet,render(){renderSide();hold();layout();}},controls:{label:'Controls',...controls}};
+  menu.append(...Object.values(VIEWS).map(v=>v.element));
+  const menuBar=()=>el('div',{className:'menu-bar',role:'navigation',ariaLabel:'Menu'},...Object.entries(VIEWS).map(([name,{label}])=>{
+    const b=el('button',{type:'button',textContent:label,onclick:()=>{if(name!==sheetName)show(name);}});if(name===sheetName)b.setAttribute('aria-current','page');return b;}),
+    el('button',{type:'button',className:'menu-close',textContent:'Close',onclick:()=>leave()}));
   const here=el('div',{className:'you-are-here',ariaHidden:'true'},el('span',{className:'here-ring'}),el('span',{className:'here-label',textContent:'You are here'}));
   const placeMarkers=spots.map(p=>{
     const dot=el('span',{className:'place-dot'});if(p.kind==='flight')dot.innerHTML=PARAGLIDER;
@@ -185,7 +154,7 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   }
 
   // ---- state
-  let open=false,sheetName='map',panning=false,travelled=false,arriving=null,closedAt=-Infinity,fadeTimer=0,baseFog=null,selected=places.find(p=>p.id==='tree-village')??places[0];
+  let open=false,sheetName='map',device='keys',panning=false,travelled=false,arriving=null,closedAt=-Infinity,fadeTimer=0,baseFog=null,selected=places.find(p=>p.id==='tree-village')??places[0];
   const sceneShown=()=>open&&sheetName==='map';
   // The scene view shows the valley at the time a journey arrives at; anywhere else, the time it is.
   let shownLight=null;
@@ -235,19 +204,17 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
     if(learnParakite&&navigation.mode==='walk')actions.push(el('button',{type:'button',className:'action',onclick:()=>{
       close();if(!learnParakite())notice('Look for Juno on open ground.');
     }},'Learn speedflying with Juno'));
-    side.replaceChildren(el('h3',{className:`side-name side-${selected.kind}`,textContent:selected.label}),el('p',{className:'side-about',textContent:selected.about}),
-      ...(actions.length?[el('div',{className:'actions'},...actions)]:[]),legend(MENU_CONTROLS.map,{caption:'This map'}));
+    side.replaceChildren(menuBar(),el('h3',{className:`side-name side-${selected.kind}`,textContent:selected.label}),el('p',{className:'side-about',textContent:selected.about}),
+      ...(actions.length?[el('div',{className:'actions'},...actions)]:[]),legend(MAP_CONTROLS,{caption:'This map'}));
   }
   function notice(text){toast.replaceChildren(el('span',{className:'notice',textContent:text}));toast.classList.remove('shown');void toast.offsetWidth;toast.classList.add('shown');
   }
-  function renderControls(){
-    controlsSheet.replaceChildren(el('h2',{className:'controls-title',textContent:'Controls'}),
-      el('div',{className:'controls-grid'},...['walk','stair','parakite'].map(m=>el('div',{className:'controls-group'},el('h3',{textContent:CONTROLS[m].title}),legend(CONTROLS[m].rows)))),
-      legend(MENU_CONTROLS.controls,{caption:'This page'}),...(savedGame?[savedGame()]:[]));
-  }
-  function show(name){sheetName=name;sheet.hidden=name!=='map';controlsSheet.hidden=name!=='controls';menu.classList.toggle('scene',sceneShown());syncLight();if(name==='controls')renderControls();else{renderSide();hold();layout();}}
+  function show(name){sheetName=name;for(const [k,v] of Object.entries(VIEWS))v.element.hidden=k!==name;menu.classList.toggle('scene',sceneShown());syncLight();VIEWS[name].render();}
+  function turn(step){const names=Object.keys(VIEWS);show(names[(names.indexOf(sheetName)+step+names.length)%names.length]);}
   function openMenu(){
-    if(open||navigation.suspended)return;open=true;arriving=null;travelled=false;navigation.suspend(true);shownLight=timeOfDay();
+    if(open||navigation.suspended)return;
+    controls.begin(groupFor(navigation.mode,navigation.state,{armed:armed(),neighbour:!!document.querySelector('.interact-prompt:not([hidden]),.tag-status:not([hidden])')}));
+    open=true;arriving=null;travelled=false;navigation.suspend(true);shownLight=timeOfDay();
     if(!drawn)frame.prepend(draw());
     menu.hidden=false;document.body.dataset.menu='open';
     clearTimeout(fadeTimer);menu.classList.remove('leaving');select(nearestTo());show('map');requestAnimationFrame(()=>{hold();layout();});
@@ -259,36 +226,23 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   function travel(){const p=selected,from=sceneShown()?camera.position.clone():null;travelled=true;close(false);arriveAt(p,{pan:!!from});shownLight=timeOfDay();if(from)panDown(from);if(panning)arriving=p;else arrived(p);}
   function arrived(p){toast.replaceChildren(el('strong',{textContent:p.label}),el('span',{textContent:TIME_LABELS[timeOfDay()]??''}));toast.classList.remove('shown');void toast.offsetWidth;toast.classList.add('shown');}
   function move(dx,dy){
-    // The nearest place in the direction pressed, weighting distance by how far off the line it lies.
-    const [sx,sy]=selected.arrive_xy_m;let best=null,score=Infinity;
-    for(const p of spots){if(p===selected)continue;const vx=p.arrive_xy_m[0]-sx,vy=p.arrive_xy_m[1]-sy,dist=Math.hypot(vx,vy),cos=(vx*dx+vy*dy)/dist;
-      if(cos<.35)continue;const s=dist*(2-cos);if(s<score){score=s;best=p;}}
+    const others=spots.filter(p=>p!==selected),best=others[nearestTowards(others.map(p=>p.arrive_xy_m),selected.arrive_xy_m,[dx,dy])];
     if(best)select(best);
   }
   window.addEventListener('resize',()=>{if(open){hold();layout();}});
 
-  // ---- the key card while playing
-  // The card shows in full the first time an activity starts (once a browser), then folds to where the map and all controls are,
-  // so it is there when needed and out of the view the rest of the time.
-  // Folded, it keeps the view switch (the card's own View / First person row) and the map; controller
-  // buttons show only while a controller is connected.
-  let cardKey='',cardPad=false,foldTimer=0;
-  // Only the first time: it covers a third of the screen, and he changes how he moves just as the wagon spills.
-  const met=new Set((()=>{try{return JSON.parse(localStorage.getItem(CARDS_KEY))??[];}catch{return [];}})());
-  const meetCard=k=>{if(met.has(k))return false;met.add(k);try{localStorage.setItem(CARDS_KEY,JSON.stringify([...met]));}catch{}return true;};
-  const padConnected=()=>[...(navigator.getGamepads?.()??[])].some(p=>p?.connected);
-  const foldedPair=(label,keys,buttons,pad)=>[el('span',{textContent:label}),el('span',{className:'control-keys'},...keys.map(k=>glyph(k,'key'))),pad?el('span',{className:'control-pad'},...buttons.map(b=>glyph(b,'pad'))):null];
-  const folded=(k,pad)=>{const view=CONTROLS[k].rows.find(([action])=>action==='View'||action==='First person');
-    return el('div',{className:'card-folded'},...(view?foldedPair('View',view[1],view[2],pad):[]),...foldedPair('Map and all controls',['Esc','M'],['Menu'],pad));};
-  const fold=k=>{card.classList.add('folded');card.replaceChildren(el('h3',{textContent:CONTROLS[k].title}),folded(k,cardPad));};
-  function cardState(){if(navigation.mode==='gondola')return 'gondola';if(navigation.mode==='walk'&&navigation.state?.mode==='stair')return 'stair';if(navigation.mode==='paramotor'&&navigation.state?.grounded&&!navigation.state?.launching)return 'harness';return CONTROLS[navigation.mode]?navigation.mode:null;}
-  function renderCard(){const k=cardState(),pad=padConnected();
-    // A controller connecting or leaving redraws the folded card in place.
-    if(k===cardKey){if(pad!==cardPad){cardPad=pad;if(k&&card.classList.contains('folded'))fold(k);}return;}
-    cardKey=k;cardPad=pad;card.hidden=!k;clearTimeout(foldTimer);if(!k)return;
-    if(!meetCard(k)){fold(k);return;}
-    card.classList.remove('folded');card.replaceChildren(el('h3',{textContent:CONTROLS[k].title}),legend(CONTROLS[k].rows));
-    foldTimer=setTimeout(()=>{if(cardKey===k)fold(k);},12000);}
+  // ---- how to open the menu, once, when play first begins
+  const menuHint=createMenuHint();let hintAt=0,hintFor='';
+  // The body is `ready` once the loading screen has gone (loading.js); the opening is a shot until it ends or he takes over.
+  const SCENES='.talk-scene:not([hidden]),.scene-summary:not([hidden]),#parakite-tour [data-tour-scene]:not([hidden]),body[data-organoid-scene],body.festival-intro';
+  function renderHint(now,pad){
+    const dt=Math.min(.1,(now-hintAt)/1000);hintAt=now;
+    const playing=active()&&document.body.classList.contains('ready')&&!navigation.shot;
+    const shown=menuHint.step(dt,{playing,busy:navigation.suspended||!!document.querySelector(SCENES),menu:open});
+    const by=pad?'pad':'keys';
+    if(shown&&hintFor!==by){hintFor=by;hint.replaceChildren('Map and controls',...(pad?[glyph('Menu','pad')]:['Esc','M'].map(k=>glyph(k,'key'))));}
+    hint.classList.toggle('shown',shown);
+  }
 
   // ---- the crown perch prompt
   // Shown on arriving at a launch perch, faded after a few seconds. The number keys launch at any
@@ -316,7 +270,7 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   function renderLetGo(now){
     if(!(active()&&!open&&navigation.canLetGo)){safeSince=null;letGo.hidden=true;return;}
     safeSince??=now;letGo.hidden=now-safeSince<500;
-    const pad=padConnected();if(pad!==letGoPad){letGoPad=pad;letGoKeys.replaceChildren(pad?glyph('X','pad'):glyph('E','key'));}
+    const pad=device==='pad';if(pad!==letGoPad){letGoPad=pad;letGoKeys.replaceChildren(pad?glyph('X','pad'):glyph('E','key'));}
   }
 
   let nextStats=0,shownTouchdown=null;
@@ -356,28 +310,40 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
     if(!open){if((e.key==='Escape'||e.code==='KeyM')&&!e.repeat){e.preventDefault();openMenu();}return;}
     e.preventDefault();e.stopImmediatePropagation();
     if(e.key==='Escape'){leave();return;}
-    if(e.code==='Tab'){show(sheetName==='map'?'controls':'map');return;}
-    if(sheetName!=='map')return;
+    if(e.code==='Tab'){turn(e.shiftKey?-1:1);return;}
     const dir={ArrowUp:[0,1],KeyW:[0,1],ArrowDown:[0,-1],KeyS:[0,-1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]}[e.code];
+    if(sheetName==='controls'){if(dir)controls.move(dir[0],-dir[1]);else if((e.key==='Enter'||e.code==='Space')&&!e.repeat)controls.press();return;}
     if(dir)move(...dir);else if(e.key==='Enter')go();else if(e.code==='KeyH'){close();startParakite('tumble-hill');}
   },true);
+  // What he is using: the controller from its first touch or when it connects, the keyboard and mouse once they are used again.
+  let padWas=false;
+  function use(next){if(device===next)return;device=next;if(open&&sheetName==='controls')controls.refresh();}
+  function useDevice(pad){
+    const touched=!!pad&&(pad.buttons.some(b=>b.pressed)||pad.axes.slice(0,4).some(a=>Math.abs(a)>.6));
+    if(touched||pad&&!padWas)use('pad');else if(!pad&&padWas)use('keys');padWas=!!pad;
+  }
+  window.addEventListener('keydown',()=>use('keys'),true);window.addEventListener('pointerdown',()=>use('keys'),true);
   const held=new Set();let stickReady=true;
   function poll(now){
-    renderCard();
     renderFlightStats(now);renderLetGo(now);
+    const pad=[...(navigator.getGamepads?.()??[])].find(p=>p?.connected);
+    useDevice(pad);renderHint(now,!!pad);
     if(active()){
-      const pad=[...(navigator.getGamepads?.()??[])].find(p=>p?.connected);
       const edge=i=>{const now=!!pad?.buttons[i]?.pressed,was=held.has(i);now?held.add(i):held.delete(i);return now&&!was;};
       const menuButton=edge(9);
       if(!open){if(menuButton)openMenu();else renderPerch(pad,edge);}
       else{
         if(menuButton||edge(1))leave();
-        else if(sheetName==='map'){
+        else{
           const ax=pad?.axes[0]??0,ay=pad?.axes[1]??0,stick=Math.hypot(ax,ay)>.6;
-          if(stick&&stickReady){move(ax,-ay);stickReady=false;}else if(!stick)stickReady=true;
-          if(edge(12))move(0,1);if(edge(13))move(0,-1);if(edge(14))move(-1,0);if(edge(15))move(1,0);
-          if(edge(0))go();else if(edge(2)){close();startParakite('tumble-hill');}else if(edge(5))show('controls');
-        }else if(edge(4))show('map');
+          const step=(dx,dy)=>sheetName==='controls'?controls.move(dx,-dy):move(dx,dy);
+          if(stick&&stickReady){step(ax,-ay);stickReady=false;}else if(!stick)stickReady=true;
+          if(edge(12))step(0,1);if(edge(13))step(0,-1);if(edge(14))step(-1,0);if(edge(15))step(1,0);
+          const press=edge(0),fly=edge(2),back=edge(4),on=edge(5);
+          if(back||on)turn(on?1:-1);
+          else if(sheetName==='controls'){if(press)controls.press();}
+          else if(press)go();else if(fly){close();startParakite('tumble-hill');}
+        }
       }
     }
     if(!active()||open)renderPerch(null,()=>false);

@@ -18,5 +18,15 @@
  "festival": {"news_from": "ume", "place": "shared/play/festival.json"},
  "lead": {"by": "pip", "from": "tree-village", "where": "west along the north shore, across the river below tobu's bank, then east over the meadows", "walk_m": 1702, "swim_m": 100,
   "path_xy_m": [[-660, 480], [-828, 380], [-872, 380], [-1036, 324], [-1128, 272], [-1248, 172], [-1300, 118], [-1238, 33], [-968, -144], [-796, -208], [-500, -288], [-476.5, -312.5]],
-  "swim_legs": [7]}
+  "swim_legs": [7],
+  "round": {"corner": 2, "to_leg": 11, "pause_s": 12, "say": "It's a long, long way round the lake. Want to go together?"},
+  "says": {
+   "1": "Hollis needs somebody strong! That's you. Come on, race you to the shore!",
+   "3": "Walking it is! I know the way. I know ALL the ways.",
+   "5": "Tobu fishes just down there. He says I scare them off. I don't!",
+   "7": "In we go! Last one across is a soggy sock!",
+   "8": "Pffft! Shake shake shake. Nearly halfway!",
+   "9": "See the blimps? Juno looks after those. She let me hold a spanner once.",
+   "10": "That's his chimney! Come on, come on!"},
+  "wait": ["Come ooon!", "Are you stuck?", "Over here!"]}
 }

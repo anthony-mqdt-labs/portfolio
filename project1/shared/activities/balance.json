@@ -30,6 +30,9 @@
   },
   "roll": {
     "min_grade": 0.18,
+    "level_mps": 3,
+    "level_s": 0.75,
+    "tuck_control": 0.28,
     "min_mps": 2.5,
     "steer_mps2": 4,
     "min_s": 0.6,
@@ -37,10 +40,10 @@
     "exit_budget": 0.9
   },
   "surfaces": {
-    "grass": {"hold_grade": 0.8, "tumble_drag_per_s": 0.9, "slide_friction": 0.55, "roll_drag_per_s": 0.6},
-    "trail": {"hold_grade": 1.2, "felt_grade": 0.35, "tumble_drag_per_s": 1.8, "slide_friction": 0.95, "roll_drag_per_s": 0.6},
-    "granite": {"hold_grade": 0.6, "tumble_drag_per_s": 0.7, "slide_friction": 0.4, "roll_drag_per_s": 0.45},
-    "snow": {"hold_grade": 0.42, "tumble_drag_per_s": 0.5, "slide_friction": 0.12, "roll_drag_per_s": 0.35},
+    "grass": {"hold_grade": 0.8, "tumble_drag_per_s": 0.9, "slide_friction": 0.55, "roll_drag_per_s": 0.3},
+    "trail": {"hold_grade": 1.2, "felt_grade": 0.35, "tumble_drag_per_s": 1.8, "slide_friction": 0.95, "roll_drag_per_s": 0.3},
+    "granite": {"hold_grade": 0.6, "tumble_drag_per_s": 0.7, "slide_friction": 0.4, "roll_drag_per_s": 0.25},
+    "snow": {"hold_grade": 0.42, "tumble_drag_per_s": 0.5, "slide_friction": 0.12, "roll_drag_per_s": 0.2},
     "ice": {"hold_grade": 0.2, "tumble_drag_per_s": 0.25, "slide_friction": 0.06, "roll_drag_per_s": 0.2, "speed_ref_mps": 5.5, "turn_weight": 2.0}
   }
 }

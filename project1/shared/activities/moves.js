@@ -29,20 +29,26 @@ export function stepGround(state,input,dt,config,world,height=world.height){
   if(!bal)return stepWalk(state,input,dt,config,height,world.hitTest);
   const before=state.balance??createBalance();
   const onFeet=(state.grounded??true)&&['grounded',undefined].includes(state.jumpPhase);
-  if(!onFeet&&!DOWN.has(before.phase))return {...stepWalk(state,input,dt,config,height,world.hitTest),balance:before};
+  if(!onFeet&&!DOWN.has(before.phase)){
+    const s=stepWalk(state,input,dt,config,height,world.hitTest);
+    // Down from a jump on the move with the tuck held, he rolls out of the landing and keeps his way.
+    if(input.tuck&&!state.grounded&&s.grounded&&s.jumpPhase==='landing'&&s.speed>=bal.config.roll.level_mps)
+      return {...s,jumpPhase:'grounded',jumpTime:0,balance:{...before,phase:'roll',t:0,vx:s.vx,vy:s.vy,tuckHeld:true,auto:false,once:true}};
+    return {...s,balance:before};
+  }
   // On a deck the boards are level and timber, whatever the slope below them.
   const ground=state.deck?{...senseGround(()=>state.z,state.x,state.y),surface:'granite'}:{...senseGround(height,state.x,state.y),surface:ice?'ice':bal.surfaceAt(state.x,state.y)};
-  const b=stepBalance(before,ground,{vx:state.vx??0,vy:state.vy??0},input,dt,bal.config);
+  const b=stepBalance(before,ground,{vx:state.vx??0,vy:state.vy??0,heading:state.heading??0},input,dt,bal.config);
   if(DOWN.has(b.phase)){
     // No traction: the legs neither push nor brake, so the balance's velocity carries
     // him and the swept collision (trunks, walls, steps) still has its say.
     const s=stepWalk({...state,vx:b.vx,vy:b.vy,jumpPhase:'grounded'},{x:0,y:0},dt,{...config,accel_mps2:0,decel_mps2:0},height,world.hitTest);
     // Rolling on ground too steep to stand on ends where the slope eases. Held by a rock before that, he gets up there.
     const held=b.phase==='roll'&&Math.hypot(s.x-state.x,s.y-state.y)<bal.config.phases.rest_mps*dt?(before.held??0)+dt:0;
-    return {...s,balance:{...b,vx:s.vx,vy:s.vy,held,...held>HELD_S&&{phase:'recover',t:0,held:0,auto:false}}};
+    return {...s,balance:{...b,vx:s.vx,vy:s.vy,held,...held>HELD_S&&{phase:'recover',t:0,held:0,auto:false,once:false,spent:!!input.tuck}}};
   }
   const k=b.control;
-  return {...stepWalk(state,{...input,x:(input.x??0)*k,y:(input.y??0)*k,jump:b.phase==='steady'&&input.jump,slide:b.phase==='steady'&&input.slide},dt,config,height,world.hitTest),balance:b};
+  return {...stepWalk(state,{...input,x:(input.x??0)*k,y:(input.y??0)*k,jump:(b.phase==='steady'||b.phase==='tuck')&&input.jump,slide:(b.phase==='steady'||b.phase==='tuck')&&input.slide},dt,config,height,world.hitTest),balance:b};
 }
 
 /** On foot or in the water, and nothing else (no trees, stairs or branches): the player's moves use it, and so

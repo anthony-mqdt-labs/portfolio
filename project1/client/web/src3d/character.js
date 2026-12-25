@@ -264,7 +264,7 @@ export function createCharacter(asset, config) {
     // core's own phase progress and spin, never played on a clock. The tumble clip
     // turns the hips about a tuck, so the spin rate is the slope's, not the clip's.
     const bal=context.balance,down=pose==='balance'&&bal;
-    const balanceClip=!down?null:bal.phase==='trip'?config.fall_clips?.bounce:['tumble','roll'].includes(bal.phase)?config.fall_clips?.tumble
+    const balanceClip=!down?null:bal.phase==='trip'?config.fall_clips?.bounce:['tumble','roll','tuck'].includes(bal.phase)?config.fall_clips?.tumble
       :bal.phase==='slide'?(config.idle_sequence??[]).find(step=>step.hold)?.clip:config.landing?.heavy;
     const name = context.bodyClip??(dive?config.swim_clips?.dive:null)??balanceClip??(sliding?config.slide_clip:null)??shot??authoredJump??(pivoting?pivotClip:null)??(pose==='idle'?idleExtra():null)??(pose==='climb'?climbClip(context.climb):null)??(pose==='swim'?swimClip(context.swim):null)??config.clips[runOut?gaitFor(speed,config.walk,config.clips):['jump','climb','swim'].includes(pose)?'idle':pose];
     const action = actions[name];
@@ -308,7 +308,8 @@ export function createCharacter(asset, config) {
     }else if(balanceClip&&!context.bodyClip){
       const d=action.getClip().duration;action.paused=true;action.clampWhenFinished=true;
       // S0 holds the tuck upright (frame 10, hips at 360°) and turns the whole body itself.
-      action.time=['tumble','roll'].includes(bal.phase)?d*(spike.mode==='s0'?10:tumbleFrame(bal.spin))/TUMBLE_FRAMES:bal.phase==='slide'?d:d*Math.min(1,bal.progress??0);
+      // Bent down in a held tuck (`tuck`) is that same frame, on his feet.
+      action.time=bal.phase==='tuck'?d*10/TUMBLE_FRAMES:['tumble','roll'].includes(bal.phase)?d*(spike.mode==='s0'?10:tumbleFrame(bal.spin))/TUMBLE_FRAMES:bal.phase==='slide'?d:d*Math.min(1,bal.progress??0);
     }else if(sliding){
       const u=dodging?1-context.slide.dodgeLeft/config.walk.parkour.dodge_s:
         Math.min(1,(context.slide.slideTime??0)/(config.walk.slide?.duration_s??1));

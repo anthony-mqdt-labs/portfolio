@@ -19,22 +19,22 @@ import {claim} from '../npc/claims.js';
 import {setInfluence,storyInfluences} from '../npc/influence.js';
 import {offer,catCandidate,bodyBusy} from '../play/interact.js';
 import {createItems,carried,onGround,takeItem,giveItem,pickUpItem,throwItem,spillItems,stepItems,recheckItems} from '../play/items.js';
-import {placeWagon,towWagon,canRide} from '../play/wagon.js';
+import {placeWagon,towWagon,canRide,spilledBy} from '../play/wagon.js';
 import {pushClear,wagonDiscs} from '../play/contact.js';
 import {useToy,throwFor} from '../play/toys.js';
 import {createStory,reduceStory,storyFacts,isWinter} from './state.js';
 import {createFestival} from './festival.js';
 import {writeSave} from './save.js';
-import {createDirector,stepDirector} from './director.js';
+import {createDirector,stepDirector,offersRound} from './director.js';
 
 /** leave_m: past this the cat stops talking. blimp_m: this near a mast is at the blimps. thanks: what a
  * delivery adds to a cat's affinity (-1..1). A line stays up read_s plus a second for every read_cps characters. */
 /** late_s: a press this soon after an offer slipped away still does it, if the cat is within late_m. No ride is offered
  * ride_gap_s after any other offer, nor within owed_m of someone whose parcel he has. */
-const PRESS={late_s:.5,late_m:5,ride_gap_s:1.5,owed_m:8};
+const ROUND_M=15,PRESS={late_s:.5,late_m:5,ride_gap_s:1.5,owed_m:8};
 /** The one cat noise of a scene, before the words of its line: seconds. */
 export const MEOW_S=.75;
-const LEAVE_M=9,NOTICE_S=.2,BLIMP_M=40,THANKS=.4,READ_S=1.6,READ_CPS=15;
+const HOME_S=180,LEAVE_M=9,NOTICE_S=.2,BLIMP_M=40,THANKS=.4,READ_S=1.6,READ_CPS=15;
 /** How long a line stays up: to be read, and to be said. */
 export const holdOf=(text,extra=0)=>Math.max(READ_S+text.length/READ_CPS,perform(text).seconds+extra+.5);
 /** A cat with something for the player sets off once they are between near_m and far_m, stops at the folk's
@@ -184,24 +184,36 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
   function direct(dt,mode,body,lesson){
     const free=c=>!!c&&c.body.mode==='walk'&&talk?.cat!==c&&(c.controller==='auto'||c.controller==='agent'&&c.id===led);
     const cats=Object.fromEntries([intro.giver.cat,intro.lead.by].map(id=>world.cats.find(c=>c.id===id)).filter(Boolean)
-      .map(c=>[c.id,{xy:[c.body.state.x,c.body.state.y],free:free(c),idle:!c.step&&!c.plan?.length}]));
-    const s={t:world.time,onFoot:mode==='walk'&&!!body,player:body?[body.x,body.y]:[0,0],lesson,cats};
+      .map(c=>[c.id,{xy:[c.body.state.x,c.body.state.y],free:free(c),idle:!c.step&&!c.plan?.length,playing:c.activity==='chase'}]));
+    const took=went;went=false;
+    const s={t:world.time,onFoot:mode==='walk'&&!!body,player:body?[body.x,body.y]:[0,0],lesson,cats,tag:!!world.tag&&!world.tag.out,went:took};
     const r=stepDirector(director,story,s,dt,intro);director=r.d;
     for(const o of r.out){
       if(o.event){happened([{event:o.event,by:o.by}]);continue;}
       const cat=world.cats.find(c=>c.id===o.cat);if(!cat)continue;
+      // Round the lake with him (find's 'round'): set down at the far corner, a few steps ahead.
+      if(o.place){const [x,y]=o.place,z=world.height(x,y);if(Number.isFinite(z))cat.body={...cat.body,mode:'walk',state:{...cat.body.state,mode:'ground',x,y,z,speed:0,vx:0,vy:0}};continue;}
       if(o.say){const line=lineFor(cat,{intent:o.say,beat:o.beat??null});if(line)speak(cat,line);continue;}
       if(o.command.verb==='stop'&&cat.id===led){command(world,cat,o.command);setController(world,cat,'auto');led=null;continue;}
       if(o.cat===intro.lead.by&&o.command.verb==='go_to'&&!led){led=cat.id;setController(world,cat,'agent');}
       command(world,cat,o.command);
     }
   }
-  let led=null;
+  let led=null,went=false;
+  /** Pip's offer at the shore, while he is by him: go round the lake together (director.js, intro.lead.round). */
+  const round=(mode,body)=>{
+    if(!offersRound(director)||mode!=='walk'||bodyBusy(mode,body))return null;
+    const s=world.cats.find(c=>c.id===intro.lead.by).body.state,d=Math.hypot(s.x-body.x,s.y-body.y);
+    return d<ROUND_M?{verb:'round',kind:'cat',id:intro.lead.by,item:null,distance_m:d}:null;
+  };
+  /** Where that sets him down: the corner the last leg starts from, facing along it, for that line is known to be clear. */
+  const roundTo=()=>{const p=intro.lead.path_xy_m,k=intro.lead.round.to_leg,[b,c]=[p[k-1],p[k]];return {x:b[0],y:b[1],heading:Math.atan2(c[1]-b[1],c[0]-b[0])};};
 
   /** At the festival everyone is always chatting with someone: such a guest turns to him when he walks up. */
   const mingling=c=>!!evening?.has(story,c)&&c.controller==='auto'&&c.step?.clip==='chat';
   function find(mode,body){
     if(talk||!body)return null;
+    const far=round(mode,body);if(far)return far;
     const ready=story.agreed_t!==null||cast.find(c=>c.id===giver)?.mind.memory.first.asked!==undefined;
     const out=id=>Object.entries(story.parcels).filter(([,p])=>id===p.from&&p.at==='giver'&&ready).map(([item])=>item);
     const mine=id=>Object.entries(story.parcels).filter(([,p])=>id===p.to).map(([item])=>item);
@@ -210,14 +222,14 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
     if(found)offered={o:found,t:time};
     const owed=()=>cast.some(c=>Math.hypot(c.body.state.x-body.x,c.body.state.y-body.y)<PRESS.owed_m&&mine(c.id).some(i=>inHand(mode).includes(i)));
     // Nothing else to do here, the wagon at hand and the ground falling away ahead: E rides it.
-    if(!found&&hasWagon()&&cart&&!(offered&&time-offered.t<PRESS.ride_gap_s)&&!owed()&&mode==='walk'&&!bodyBusy(mode,body)&&canRide(wagonRules,cart,body,world.height))return {verb:'ride',kind:'wagon',id:'wagon',item:null,distance_m:0};
+    if(!found&&hasWagon()&&cart&&!(offered&&time-offered.t<PRESS.ride_gap_s)&&!owed()&&mode==='walk'&&!bodyBusy(mode,body)&&canRide(wagonRules,cart,body,world.height,world))return {verb:'ride',kind:'wagon',id:'wagon',item:null,distance_m:0};
     if(found?.verb!=='talk')return found;
     const cat=world.cats.find(c=>c.id===found.id);
     return smallTalk(cat,mode).some(b=>lineFor(cat,b))?found:null;
   }
   const label=o=>{
     const name=o.kind==='cat'?world.cats.find(c=>c.id===o.id).name:null;
-    return {give:`Give ${name} the parcel`,take:'Take the parcels',pick_up:`Pick up ${table.items[o.item]?.label}`,talk:`Talk to ${name}`,ride:'Ride the wagon'}[o.verb];
+    return {give:`Give ${name} the parcel`,take:'Take the parcels',pick_up:`Pick up ${table.items[o.item]?.label}`,talk:`Talk to ${name}`,ride:'Ride the wagon',round:`Go round the lake with ${name}`}[o.verb];
   };
 
   return {
@@ -256,6 +268,7 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
       }
       if(!o)return false;
       offered=null;
+      if(o.verb==='round'){went=true;onEvent?.({event:'went_round',t:time,to:roundTo()});return true;}
       if(o.verb==='pick_up')return apply(pickUpItem(items,o.item));
       if(o.verb==='ride'){onEvent?.({event:'wagon_ride',t:time,at:[cart.x,cart.y,cart.z],heading:body.heading??0});return true;}
       const cat=world.cats.find(c=>c.id===o.id);
@@ -287,7 +300,8 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
       if(hasWagon()&&body){
         if(!cart){cart=placeWagon(wagonRules,body,world.height);towing=true;}
         if(mode==='wagon'){cart={x:body.x,y:body.y,z:body.z,heading:body.heading??cart.heading};towing=true;if(Number.isFinite(world.height(cart.x,cart.y))&&!world.waterAt?.(cart.x,cart.y))dry=cart;}
-        else ({wagon:cart,towing}=towWagon(wagonRules,cart,body,mode==='walk'&&!bodyBusy(mode,body),towing,world.height,world.hitTest));
+        else{const t=towWagon(wagonRules,cart,body,mode==='walk'&&!bodyBusy(mode,body),towing,world.height,world.hitTest);({wagon:cart,towing}=t);
+          if(t.left)for(const id of spilledBy(wagonRules,t.left,onGround(items)))apply(pickUpItem(items,id));}
       }
       // Nobody walks through it: a cat on foot goes round.
       if(cart)for(const c of world.cats){
@@ -311,7 +325,12 @@ export function createCourier({world,rules,bibles,intro,table,reactions=null,wag
     /** What came of the last scene, {cat, kind, title, quote}, once; else null. */
     takeScene(){const e=ended;ended=null;return e;},
     /** He did something elsewhere that the story keeps: {event: 'ghost_run', won} or {event: 'course_flown'} (state.js). */
-    did(event){const was=story;happened([event]);return story!==was;},
+    did(event){
+      const was=story;happened([event]);
+      // The walk home from the festival is quiet: no cat starts a game of tag for a while.
+      if(event.event==='festival_over'&&story!==was)for(const c of world.cats)c.tagSnubUntil=Math.max(c.tagSnubUntil??0,world.time+HOME_S);
+      return story!==was;
+    },
     /** The player did something the cats may notice (witness.js). */
     witness:e=>ears.witness(e),
     save:()=>writeSave({time_s:time,story,items,cats:saveMinds(world),player:stood},intro),

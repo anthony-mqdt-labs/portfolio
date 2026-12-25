@@ -187,18 +187,41 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground,{m
   // through them at the ground it charts.
   const clearRect={value:new T.Vector4(0,0,1,1)},clear={value:0};
   const nearFar={value:new T.Vector2(camera.near,camera.far)};
+  // Glass, smoke and light that hang in the air (`over.objects`: Boltzman) write no depth, so clouds march on behind them
+  // and would be laid over them. They are left out of the world, drawn into a layer of their own against its depth, and put
+  // on after the clouds; a cloud nearer than them (`uOverAt`, metres) still covers them.
+  // ponytail: one distance for the whole layer (its first object's); give each pixel its own if something spans a cloud.
+  const overTarget=new T.WebGLRenderTarget(1,1,{samples:opaque.samples});overTarget.texture.colorSpace=T.LinearSRGBColorSpace;
+  const over={objects:[],texture:overTarget.texture,on:{value:0}},overAt={value:0},cloudAt={value:null},cloudAtOn={value:0};
+  const overDepth=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({colorWrite:false,depthFunc:T.AlwaysDepth,uniforms:{uDepth:{value:opaque.depthTexture}},
+    vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:'uniform sampler2D uDepth;void main(){gl_FragDepth=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r;}'}));
+  overDepth.frustumCulled=false;
+  // One render for the depth and the objects: a multisampled target does not keep its samples between two. The objects stay
+  // where they are in the world's own graph (already up to date this frame); this scene only lists them.
+  const overScene=new T.Scene(),overEye=new T.Vector3();overScene.matrixWorldAutoUpdate=false;
+  function renderOver(shown,warm=false){
+    overScene.children=[overDepth,...shown];renderer.setRenderTarget(overTarget);
+    if(warm)renderer.compile(overScene,camera);
+    else{overAt.value=overEye.setFromMatrixPosition(shown[0].matrixWorld).distanceTo(camera.position);renderer.render(overScene,camera);}
+  }
   const composite={uWorld:{value:opaque.texture},uCloud:{value:cloudy.texture},uAir:{value:null},uAirDepth:{value:null},uUnder:{value:0},uInverse:{value:camera.projectionMatrixInverse},uFrame:{value:camera.matrixWorld},
     uCaustic:style.waterCaustic,uWaterRay:style.waterRay,uSurface:style.waterSurface,uWaterSun:style.waterSun,uWaterSky:style.waterSky,uWaterTake:style.waterTake,uWaterDim:style.waterDim};
   fullscreen.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthWrite:false,depthTest:false,
-    uniforms:{...composite,uDepth:{value:opaque.depthTexture},uRays:{value:rays.target.texture},uRayStrength:rays.strength,uRayDepth:nearFar,uWarmth:style.warmth,uAirOn:airOn,uRayTint:style.rayTint,uDither:style.dither,uClearRect:clearRect,uClear:clear},
+    uniforms:{...composite,uDepth:{value:opaque.depthTexture},uRays:{value:rays.target.texture},uRayStrength:rays.strength,uRayDepth:nearFar,uWarmth:style.warmth,uAirOn:airOn,uRayTint:style.rayTint,uDither:style.dither,uClearRect:clearRect,uClear:clear,uOver:{value:overTarget.texture},uOverOn:over.on,uOverAt:overAt,uCloudAt:cloudAt,uCloudAtOn:cloudAtOn},
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:`uniform sampler2D uWorld,uCloud,uDepth,uRays;${AIR_UPSAMPLE_GLSL}${WATER_LIGHT_GLSL}uniform float uUnder;uniform mat4 uInverse,uFrame;uniform vec3 uWaterSun,uWaterSky,uWaterTake,uWaterDim;uniform float uRayStrength,uWarmth,uClear,uAirOn,uDither;uniform vec3 uRayTint;uniform vec2 uRayDepth;uniform vec4 uClearRect;varying vec2 vUv;
+    fragmentShader:`uniform sampler2D uWorld,uCloud,uDepth,uRays,uOver,uCloudAt;uniform float uOverOn,uOverAt,uCloudAtOn;${AIR_UPSAMPLE_GLSL}${WATER_LIGHT_GLSL}uniform float uUnder;uniform mat4 uInverse,uFrame;uniform vec3 uWaterSun,uWaterSky,uWaterTake,uWaterDim;uniform float uRayStrength,uWarmth,uClear,uAirOn,uDither;uniform vec3 uRayTint;uniform vec2 uRayDepth;uniform vec4 uClearRect;varying vec2 vUv;
       float viewZ(float z){return uRayDepth.x*uRayDepth.y/(uRayDepth.y-z*(uRayDepth.y-uRayDepth.x));}
       vec3 composite(vec2 uv){vec4 c=texture2D(uCloud,uv);
         // Feathered outward, so the rectangle itself stays clear; wider as the clouds return, so no edge shows.
         vec2 e=vec2(mix(.06,.4,1.-uClear));vec2 inside=smoothstep(uClearRect.xy-e,uClearRect.xy,uv)*(1.-smoothstep(uClearRect.zw,uClearRect.zw+e,uv));
         c*=1.-uClear*inside.x*inside.y;  // premultiplied: colour and cover thin together
-        return texture2D(uWorld,uv).rgb*(1.-c.a)+c.rgb;}
+        vec3 color=texture2D(uWorld,uv).rgb*(1.-c.a)+c.rgb;
+        if(uOverOn>.5){vec4 o=texture2D(uOver,uv);
+          // The march's own record of how far this pixel's cloud is (cover-weighted): in front, it hides what it covers.
+          if(uCloudAtOn>.5&&o.a>0.){vec4 z=texture2D(uCloudAt,uv);if(z.a>.01)o*=1.-c.a*(1.-smoothstep(.5,1.5,z.r/z.a/uOverAt));}
+          color=color*(1.-o.a)+o.rgb;}
+        return color;}
       // The world as the water lets it through (underwater.js): the waves' light on everything that lies or swims in it, each
       // colour dimmed on its way down from the surface and again on its way to the eye.
       vec3 inWater(vec3 color){
@@ -253,7 +276,7 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground,{m
     style.sunEffects.value=strength;
     renderer.getDrawingBufferSize(dimensions);
     if(opaque.width!==dimensions.x||opaque.height!==dimensions.y){
-      opaque.setSize(dimensions.x,dimensions.y);cloudy.setSize(Math.ceil(dimensions.x*.5),Math.ceil(dimensions.y*.5));size.set(cloudy.width,cloudy.height);
+      opaque.setSize(dimensions.x,dimensions.y);overTarget.setSize(dimensions.x,dimensions.y);cloudy.setSize(Math.ceil(dimensions.x*.5),Math.ceil(dimensions.y*.5));size.set(cloudy.width,cloudy.height);
       // Reprojection needs an even half-size picture, so each quarter pixel stands for exactly one 2x2 block.
       const w=2*Math.ceil(dimensions.x/4),h=2*Math.ceil(dimensions.y/4);
       for(const t of history)t.setSize(w,h);low.setSize(w/2,h/2);if(march==='reproject')size.set(w,h);historyValid=false;
@@ -261,9 +284,14 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground,{m
     sky.lighting.update();sky.shadows.update();
     selectMarch();
     camera.getWorldDirection(forward.value);
-    renderer.setRenderTarget(opaque);renderer.render(scene,camera);
+    // Under water no clouds are laid over the view, and the water's light falls on everything: they stay in the world.
+    const shown=submerged?[]:over.objects.filter(o=>o.visible);over.on.value=shown.length?1:0;
+    for(const o of shown)o.visible=false;
+    try{renderer.setRenderTarget(opaque);renderer.render(scene,camera);}finally{for(const o of shown)o.visible=true;}
     const color=renderer.getClearColor(savedColor),alpha=renderer.getClearAlpha();
     renderer.setClearColor(0,0);
+    if(!marchWarm&&over.objects.length)renderOver(over.objects,true);
+    if(shown.length)renderOver(shown);
     const reproject=march==='reproject'&&!submerged,next=history[current^1];
     if(!reproject)historyValid=false;
     renderer.setRenderTarget(reproject?next:cloudy);renderer.clear();
@@ -296,8 +324,9 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground,{m
       }
       // Last frame's projection and view rotation; its eye is kept apart (lastEye) so no matrix holds a translation.
       previous.multiplyMatrices(camera.projectionMatrix,rotation.extractRotation(camera.matrixWorldInverse));lastEye.copy(camera.position);
-      current^=1;historyValid=true;frame++;picture=next.textures[0];
+      current^=1;historyValid=true;frame++;picture=next.textures[0];cloudAt.value=next.textures[1];
     }
+    cloudAtOn.value=reproject?1:0;
     rays.material.uniforms.uCloud.value=picture;composite.uCloud.value=picture;
     rays.render(renderer,camera,dimensions.x,dimensions.y,submerged?0:strength*style.rayGain.value);
     airOn.value=submerged?0:air.amount.value;composite.uUnder.value=submerged?1:0;
@@ -306,6 +335,6 @@ export function createCloudPass(renderer,scene,camera,atmosphereByTime,ground,{m
     renderer.setClearColor(color,alpha);renderer.setRenderTarget(target);renderer.render(fullscreen,quadCamera);
   }
   // Edge smoothing samples for the scene; a change re-allocates the target on the next frame.
-  function setSamples(n){const v=Math.min(n,renderer.capabilities.maxSamples);if(opaque.samples!==v){opaque.samples=v;opaque.dispose();}}
-  return {render,setSamples,rays,air,volumes,opaque,cloudy,get march(){return march;},set march(v){march=v;historyValid=false;},setSky,clearRect,clear,get sky(){return sky.atmosphere;},get shadows(){return sky.shadows;},get lighting(){return sky.lighting;},dispose(){renderer.domElement.removeEventListener('webglcontextrestored',resetMarch);for(const b of built.values()){b.lighting.dispose();b.shadows.dispose();}rays.dispose();air.dispose();opaque.dispose();cloudy.dispose();low.dispose();history.forEach(t=>t.dispose());resolve.dispose();texture.dispose();geometry.dispose();fullscreen.children.forEach(m=>{m.geometry.dispose();m.material.dispose();});[...built.values()].flatMap(b=>b.boxes).forEach(m=>{m.userData.cloudMarch.full.dispose();m.userData.cloudMarch.skip.dispose();});}};
+  function setSamples(n){const v=Math.min(n,renderer.capabilities.maxSamples);for(const t of [opaque,overTarget])if(t.samples!==v){t.samples=v;t.dispose();}}
+  return {render,setSamples,rays,air,volumes,opaque,over,cloudy,get march(){return march;},set march(v){march=v;historyValid=false;},setSky,clearRect,clear,get sky(){return sky.atmosphere;},get shadows(){return sky.shadows;},get lighting(){return sky.lighting;},dispose(){renderer.domElement.removeEventListener('webglcontextrestored',resetMarch);for(const b of built.values()){b.lighting.dispose();b.shadows.dispose();}rays.dispose();air.dispose();opaque.dispose();overTarget.dispose();overDepth.geometry.dispose();overDepth.material.dispose();cloudy.dispose();low.dispose();history.forEach(t=>t.dispose());resolve.dispose();texture.dispose();geometry.dispose();fullscreen.children.forEach(m=>{m.geometry.dispose();m.material.dispose();});[...built.values()].flatMap(b=>b.boxes).forEach(m=>{m.userData.cloudMarch.full.dispose();m.userData.cloudMarch.skip.dispose();});}};
 }

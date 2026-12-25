@@ -8,6 +8,8 @@ const mat=(color,extra={})=>new T.MeshStandardMaterial({color,roughness:.8,...ex
 /** Drawn larger than life (visual-review lessons, 2026-12-15): at life size the meadow, knee to hip high on him, swallowed
  * the wagon whole (the critic, 2026-12-16). */
 export const WAGON_SCALE=1.6;
+/** Between the middles of a pair of wheels, before the scale. */
+const TRACK=.68;
 
 /** A small wooden pull wagon: a plank bed with low sides, four spoked wheels, a tongue rising to his hand. `bed` is
  * where the load lies (its top, the wagon's own frame). */
@@ -37,19 +39,32 @@ export function buildWagon(){
   tongue.rotation.z=.55;root.userData.tongue=tongue;
   const bed=new T.Group();bed.position.set(0,H+.03,0);body.add(bed);
   body.scale.setScalar(WAGON_SCALE);
-  Object.assign(root.userData,{bed,body});return root;
+  Object.assign(root.userData,{bed,body,bedY:bed.position.y});return root;
 }
 
 /** Put the wagon where the courier says: on the ground, facing `heading` (radians from east), its body pitched to the
- * slope under it; the wheels turn with the distance rolled. `ground(x, y)` is the terrain height. */
-export function placeWagon(root,w,ground,riding=false){
-  const L=WAGON_SCALE,h=w.heading,fx=Math.cos(h)*L/2,fy=Math.sin(h)*L/2;
-  const front=ground(w.x+fx,w.y+fy)??w.z,back=ground(w.x-fx,w.y-fy)??w.z;
-  const last=root.userData.last;root.userData.last={x:w.x,y:w.y};
-  if(last)for(const wheel of root.userData.wheels){const d=Math.hypot(w.x-last.x,w.y-last.y);wheel.rotation.z-=d/(.15*WAGON_SCALE);}
-  root.position.set(w.x,(front+back)/2,-w.y);root.rotation.set(0,h,0);root.userData.body.rotation.z=Math.atan2(front-back,L);
-  root.userData.tongue.rotation.z=riding?1.85:.55;  // riding, he holds the tongue back over the bed to steer
-  root.userData.riding=riding;  // and the load is stacked behind him (held-items.js)
+ * slope under it; the wheels turn with the distance rolled. `ground(x, y)` is the terrain height. `ride`: the ride's state
+ * while he rides it (true where the caller has none), else false; `pose` its wagonPose (shared/play/wagon.js): the tip
+ * onto two wheels, the rocking and the rattle of the load. A ride that ends with the wagon out of his hands
+ * (`w.towing` false) was a spill: it lies on its side until he has it again. */
+export function placeWagon(root,w,ground,ride=false,pose=null){
+  const u=root.userData,body=u.body,L=WAGON_SCALE,h=w.heading,fx=Math.cos(h)*L/2,fy=Math.sin(h)*L/2;
+  const front=ground(w.x+fx,w.y+fy)??w.z,back=ground(w.x-fx,w.y-fy)??w.z,now=performance.now(),dt=Math.min(.1,(now-(u.at??now))/1000);u.at=now;
+  const last=u.last;u.last={x:w.x,y:w.y};
+  if(last)for(const wheel of u.wheels){const d=Math.hypot(w.x-last.x,w.y-last.y);wheel.rotation.z-=d/(.15*WAGON_SCALE);}
+  if(ride)u.down=0;else if(u.riding&&w.towing===false)u.down=Math.sign(u.roll||1);
+  if(w.towing)u.down=0;
+  const goal=ride?pose?.roll??0:(u.down??0)*Math.PI/2;u.roll=ride?goal:(u.roll??0)+(goal-(u.roll??0))*(1-Math.exp(-dt*9));
+  // Off a lip it is where the ride is, in the air; else on the ground.
+  root.position.set(w.x,ride&&ride.grounded===false?ride.z:(front+back)/2,-w.y);root.rotation.set(0,h,0);
+  // Tipped about the wheels it still stands on, half a track out: +x is its front, so a positive turn about x rolls it right.
+  const a=u.roll,out=Math.sign(a)*TRACK/2*WAGON_SCALE;body.rotation.set(a,0,Math.atan2(front-back,L));
+  body.position.set(0,Math.abs(out*Math.sin(a)),out*(1-Math.cos(a)));
+  const r=pose?.rattle;u.bed.position.set(0,u.bedY+(r?.up??0),r?.across??0);u.bed.rotation.y=r?.turn??0;
+  const running=!!ride?.wagon&&!pose?.seated;
+  u.tongue.rotation.z=ride&&!running?1.85:.55;  // riding, he holds the tongue back over the bed to steer
+  u.tongue.rotation.y=-(ride?.wagon?.turn??0)*.4;
+  u.riding=!!ride;  // and the load is stacked behind him (held-items.js)
   root.visible=true;
 }
 

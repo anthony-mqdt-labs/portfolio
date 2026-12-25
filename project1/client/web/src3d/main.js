@@ -33,7 +33,8 @@ import {createReflections,createMovers,loadProbes,PROBE_FILE,MOVERS_LAYER,DEPTH_
 import {createUnderwater} from './underwater.js';
 import { buildTreeGroundShadows } from './forest.js';
 import {instanceMatrix,toScene} from './world.js';
-import {openingShot} from './opening-shot.js';
+import {openingShot,along,createOpeningFlight} from './opening-shot.js';
+import {launchFlight} from '../../../shared/activities/flight.js';
 import {setTreeLighting} from './tree-surface.js';
 import {createDistantTreeShadows,updateTreeSunShadow,bindTreeSunShadow,setTreeShadowFocus,setNearTreeShadows,SCENERY_SHADOW_SPAN,SCENERY_SHADOW_RESOLUTION} from './tree-shadows.js';
 import {createRidgeCull} from './ridge-cull.js';
@@ -631,6 +632,7 @@ export async function main() {
     return out;
   }
   const folk=await createFolkLayer({fetchData,worldmap,placement,flightConfig,walkConfig:characterConfig.walk,height:walkHeight,ground:(x,y)=>ground.height(x,y),hitTest,gondola:gondolaLine,balance:{config:balanceConfig,surfaceAt:balanceSurface},assets,scene,camera,canvas,decodeImage});
+  folk.api.world.surfaceAt=rideSurfaceAt;  // what the wagon's offer reads (shared/play/wagon.js)
   // The game of tag (shared/npc/tag.js): the session and its cats, the cats on their way, and who the camera watches
   // (the cat that is it, else the nearest one); null when there is no game and none coming.
   const tagView=()=>{
@@ -658,7 +660,7 @@ export async function main() {
   folk.api.world.buddy=buddy.buddy;  // his needs and memories are saved with the cats' (memory.js)
   // What is true for him now: the story's facts, and the hour.
   const buddyFacts=()=>[...storyFacts(neighbours.courier.story,'kuri',0),...(['dusk','twilight','bluehour','moon'].includes(lightName)?['night']:[]),...(lightName==='fog'?['fog']:[])];
-  const buddyPlayer=()=>{const s=navigation.state;if(!s||arena?.inside||arena?.busy)return null;
+  const buddyPlayer=()=>{const s=navigation.state;if(!s||arena?.inside||arena?.busy||openingFlight.flying)return null;  // he comes, and says his first hello, once the opening is over
     return {...s,speed:s.speed??0,heading:s.heading??0,mode:navigation.mode==='walk'&&['ground','swim','stair','wall'].includes(s.mode??'ground')?'ground':'away',flying:!!flightConfig.modes[navigation.mode]&&s.grounded===false};};
   // Cabins run on the folk world's clock, so the cats ride in the cabins drawn.
   const gondola=createGondolaLayer({line:gondolaLine,scene,navigation,clock:()=>folk.api.world.time,panel:document.getElementById('gondola-panel')});
@@ -722,7 +724,8 @@ export async function main() {
   // The Organoid as guide: tips about the thing the player is standing near, on the ground only.
   const tutor=stageOrganoidTutor({config:organoidConfig,organoid,soundscape,clip:organoidCues[organoidConfig.tutor.call.clip],
     panel:document.getElementById('organoid-tip'),navigation,characterScale:()=>characterConfig.scale,
-    anchors:{'tumble-hill':tumbleHill.fall_line_xy_m,gondola:gondolaLine.stations.map(s=>s.xy_m)}});
+    anchors:{get tag(){const g=tagView(),p=navigation.state;return g&&!g.ended?[[p.x,p.y]]:[];},  // wherever he is, while a cat plays or comes to play
+      'tumble-hill':tumbleHill.fall_line_xy_m,gondola:gondolaLine.stations.map(s=>s.xy_m)}});
   boltzman=createBoltzmanGuide({scene,organoid,soundscape,onFinish:()=>neighbours?.courier.did({event:'course_flown'}),points:createCoursePoints(),env:{ground:(x,y)=>navigation.sampleFloor(x,y),
     clear:(x,y,z,r=3)=>!hitTest([x,y,z],[x,y,z],r)&&!hitTest.soft?.([x,y,z],r).length}});
   // A failed run on a course is over at once: no fall to sit through. One soft blink hides the cut.
@@ -798,9 +801,9 @@ export async function main() {
   const canLeave=()=>navigation.mode==='walk'&&!navigation.suspended&&!talkScene?.cinematic;
   window.addEventListener('keydown',e=>{if(e.code==='KeyN'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&canLeave())leaveTag('quit');});
   function stepLeave(dt){
-    const pads=navigator.getGamepads?.()??[],down=[...pads].some(p=>p?.connected&&p.buttons[13]?.pressed),toy=[...pads].some(p=>p?.connected&&p.buttons[14]?.pressed);
+    const pads=navigator.getGamepads?.()??[],down=[...pads].some(p=>p?.connected&&p.buttons[13]?.pressed),toy=[...pads].some(p=>p?.connected&&p.buttons[12]?.pressed);
     if(down&&!padLeave&&canLeave())leaveTag('quit');padLeave=down;
-    if(toy&&!padToy)neighbours?.useToy();padToy=toy;  // A7: D-pad left uses the toy in his hands
+    if(toy&&!padToy)neighbours?.useToy();padToy=toy;  // A7: D-pad up uses the toy in his hands (left is the unicycle)
     if(!leaveGesture)return;
     const g=leaveGesture,span=g.kind==='up'?1.2:1.7;g.t+=dt;
     if(g.t>=span){leaveGesture=null;character.gesture.shoo=0;character.gesture.wave=0;return;}
@@ -926,10 +929,12 @@ export async function main() {
   // Clouds march a quarter of their pixels a frame and reproject the rest; `?cloudMarch=full` marches every pixel, as before.
   // Edge smoothing is 4 samples everywhere (the user's verdict, 2026-12-14): grass suffers without it.
   const cloudPass=createCloudPass(renderer,scene,camera,worldmap.atmosphere,ground,{march:new URLSearchParams(location.search).get('cloudMarch')==='full'?'full':'reproject',samples:4});
+  // Boltzman's glass, smoke and rings go on after the clouds, which would otherwise be drawn over them.
+  cloudPass.over.objects=[organoidActor.mesh,boltzman.fx.group];
   // Cat fur (cat-fur.js): a combed nap and locks that stand at the outline, on every cat; arms, legs, paws, feet and tails fray
   // in the finished frame instead (cat-fur-frame.js). '' is the old fur (four shells on the Ronin), kept for comparison.
   markCat(character.object);markCat(scene.getObjectByName('cat_folk'));for(const layer of meadow.layers)keepCoverage(layer.material);
-  const furFrame=createFurFrame(renderer,scene,camera,cloudPass.opaque),furSubject=new T.Vector3();
+  const furFrame=createFurFrame(renderer,scene,camera,cloudPass.opaque,cloudPass.over),furSubject=new T.Vector3();
   const catFur=createCatFur([character.object,...scene.getObjectByName('cat_folk').children],{ronin:character.object});
   const setFur=kind=>{catFur.set(kind);folk.api.refreshDetail();};setFur('fins');
   // Strands are fixed to the cat being played, or to where the orbit camera looks.
@@ -1202,11 +1207,11 @@ export async function main() {
   const {x:openingX,y:openingY,heading:openingHeading}=openingShot.ronin;
   const [startX,startY]=walkSpawn(openingX,openingY,characterConfig.walk,walkHeight,hitTest,0)
     ??clearSpot(...placeById['tree-village'].arrive_xy_m);
-  // Start in front of Ronin so the chase frame can see his face and the village beyond him.
-  let OPENING_ARRIVAL={x:startX,y:startY,heading:openingHeading,yaw:openingHeading+Math.PI/2,pitch:-.072};
+  // Seen from behind, the village at his back and the open meadow ahead, where Juno lands.
+  let OPENING_ARRIVAL={x:startX,y:startY,heading:openingHeading,yaw:openingHeading-Math.PI/2,pitch:-.16};
   // A saved game goes on where he last stood (story/save.js), seen from behind, if that is away from the opening and
-  // the ground there still holds him.
-  const left=savedPlace((()=>{try{return localStorage.getItem(SAVE_KEY);}catch{return null;}})()),resumeAt=left&&Math.hypot(left.x-startX,left.y-startY)>60?walkSpawn(left.x,left.y,characterConfig.walk,walkHeight,hitTest,0):null;
+  // the ground there still holds him, or some within a few steps: up against a stall or a trunk the spot itself is too tight.
+  const RESUME_M=24,left=savedPlace((()=>{try{return localStorage.getItem(SAVE_KEY);}catch{return null;}})()),resumeAt=left&&Math.hypot(left.x-startX,left.y-startY)>60?walkSpawn(left.x,left.y,characterConfig.walk,walkHeight,hitTest,RESUME_M):null;
   if(resumeAt)OPENING_ARRIVAL={x:resumeAt[0],y:resumeAt[1],heading:left.heading,yaw:left.heading-Math.PI/2,pitch:-.24};
   // Juno waits on open ground a few metres ahead of him on load, in the first view, so the parakite lessons are
   // easy to find ("Make sure Juno is well placed on-load"). She is a pilot who started in the air; she lands
@@ -1217,7 +1222,7 @@ export async function main() {
     const world=folk.api.world,cat=world.cats.find(c=>c.id===id);
     if(!cat)return;
     for(const [d,side] of spots){
-      const a=OPENING_ARRIVAL.heading+Math.PI+side,x=OPENING_ARRIVAL.x+Math.cos(a)*d,y=OPENING_ARRIVAL.y+Math.sin(a)*d;
+      const a=OPENING_ARRIVAL.heading+side,x=OPENING_ARRIVAL.x+Math.cos(a)*d,y=OPENING_ARRIVAL.y+Math.sin(a)*d;
       const z=walkSpawn(x,y,characterConfig.walk,walkHeight,hitTest,0);
       if(!z)continue;
       stage(world,cat,{x,y,z:z[2],heading:Math.atan2(OPENING_ARRIVAL.y-y,OPENING_ARRIVAL.x-x)});
@@ -1225,8 +1230,20 @@ export async function main() {
       return;
     }
   }
-  stageAtOpening('juno',[[9,.5],[9,-.5],[12,.4],[12,-.4],[7,.8],[7,-.8],[15,.3],[15,-.3]],(world,cat,pose)=>{setController(world,cat,'agent');stageFlightGuide(world,cat,pose);});
-  const openingPath=openingShot.waypoints.map(toScene),openingTarget=toScene(openingShot.target);
+  if(resumeAt)stageAtOpening('juno',[[9,.5],[9,-.5],[12,.4],[12,-.4],[7,.8],[7,-.8],[15,.3],[15,-.3]],(world,cat,pose)=>{setController(world,cat,'agent');stageFlightGuide(world,cat,pose);});
+  const openingCamera=(t,position,look)=>{position.copy(toScene(along(openingShot.camera,t)));look.copy(toScene(along(openingShot.look,t)));};
+  // Juno flies the opening with the camera, lands in front of him and calls him over (parakite-tour.js).
+  const openingJuno=folk.api.world.cats.find(c=>c.id==='juno'),openingFlight=createOpeningFlight({
+    launch:()=>{setController(folk.api.world,openingJuno,'agent');return launchFlight(playerFlight,'parakite',{xy_m:openingShot.juno[0].slice(1,3),heading_deg:0},()=>0,'calm');},
+    stage:(pose,airborne)=>stageFlightGuide(folk.api.world,openingJuno,pose,airborne),
+    say:text=>{folk.api.speaker='juno';command(folk.api.world,openingJuno,{verb:'say',text});},
+    onLanded(){
+      const {x,y}=openingShot.landing,z=walkHeight(x,y),spot={x,y,z,heading:Math.atan2(startY-y,startX-x)};
+      stageFlightGuide(folk.api.world,openingJuno,spot);
+      folk.api.speaker=null;
+      if(parakiteTour.offer({spot}))command(folk.api.world,openingJuno,{verb:'say',text:openingShot.greeting});
+      else setController(folk.api.world,openingJuno,'auto');
+    }});
   function placeView(place){
     // Framed by hand in the game on 2026-11-19 (Fly camera; target 60 m along its look).
     if(place.id==='tree-village')return {position:[-723.2534,99.2090,-543.9767],target:[-704.3150,93.8070,-487.3008]};
@@ -1365,6 +1382,7 @@ export async function main() {
     shut.finished.then(()=>{evening();respawnVeil.animate([{opacity:1,background:NIGHT},{opacity:0,background:NIGHT}],{duration:1600,easing:'ease-out'});shut.cancel();},()=>{});
   };
   toyEffects=createToyEffects({scene,ground:(x,y)=>ground.height(x,y),butterfly:ecology.butterfly});
+  const ROUND_SHOT={seconds:8,settle:5.6,rise_m:110,fov:62};
   neighbours=await createNeighbours({fetchData,folk,placement,scene,playerRoot:character.object,festival:festivalRules,onFestival:eveningFalls,sky:()=>lightName==='day'?['morning']:[],
     // Juno's lesson has its own E and its own scenes; so has the Organoid.
     available:()=>!ghostRace?.near&&!navigation.suspended&&!organoid.active&&(parakiteTour.phase==='idle'||parakiteTour.phase==='offering'&&document.querySelector('[data-tour-talk]').hidden),
@@ -1372,6 +1390,18 @@ export async function main() {
     // A7: a toy used. Its sound comes from his hands; the seeds and butterflies are drawn where they fall.
     // The wagon: E on a slope gets him in (shared/play/wagon.js canRide); the ride rules take it from there.
     onRide:()=>{navigation.select('wagon','here');document.body.dataset.flying='false';},
+    // Round the lake with pip: he is there at once, and the camera flies over the water after him.
+    onRound:({to})=>{
+      const from=camera.position.clone(),ahead=camera.getWorldDirection(new T.Vector3()).multiplyScalar(30).add(from);
+      navigation.placeOnFoot(to.x,to.y,to.heading);
+      const z=ground.height(to.x,to.y),him=new T.Vector3(to.x,z+1,-to.y),end=new T.Vector3(to.x-Math.cos(to.heading)*45,z+22,-to.y+Math.sin(to.heading)*45);
+      navigation.introShot((t,position,look)=>{
+        const u=T.MathUtils.smootherstep(t,0,ROUND_SHOT.settle+.6);
+        position.lerpVectors(from,end,u);position.y+=ROUND_SHOT.rise_m*Math.sin(Math.PI*u);
+        look.lerpVectors(ahead,him,T.MathUtils.smootherstep(t,0,2.2));
+      },ROUND_SHOT);
+      updateShadow(true);
+    },
     onToy:e=>{const s=navigation.state;if(s){soundscape.toy(e.sound,{x:s.x,y:s.y,z:s.z});toyEffects?.show({...e,hand:[s.x,s.y,s.z]});}leaveGesture={kind:'up',t:0};}});  // a paw up as he uses it
   window.addEventListener('keydown',e=>{if(e.code==='KeyU'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))neighbours.useToy();});
   ghostRace=createGhostRace({race:raceCourse,fetchData,assets,characterConfig,freeride:freerideConfig,scene,navigation,folk,sound:soundscape,notice:text=>playerUI.notice(text),log:runLog,
@@ -1385,7 +1415,7 @@ export async function main() {
   if(!metGiver(neighbours.courier.story))stageAtOpening('pip',[[20,1.1],[20,-1.1],[24,.9],[24,-.9],[16,1.4],[16,-1.4]],stageOnFoot);
   // A saved game already in winter; `?winter=` still decides for a page that asks.
   if(neighbours.courier.winter&&!winter.on&&!new URLSearchParams(location.search).has('winter'))winter.set(true,{source:'story'});
-  const playerUI=createPlayerUI({festivalExit:()=>arena?.inside&&!arena.busy?{label:'Exit festival',about:'The evening ends, and you are left outside the gate.',go:()=>leaveFestival()}:null,savedGame:neighbours.panel,places:places.places,arriveAt,startParakite,navigation,ground,snowAt,
+  const playerUI=createPlayerUI({armed:()=>['drawn','run','attack'].includes(character.katana),festivalExit:()=>arena?.inside&&!arena.busy?{label:'Exit festival',about:'The evening ends, and you are left outside the gate.',go:()=>leaveFestival()}:null,savedGame:neighbours.panel,places:places.places,arriveAt,startParakite,navigation,ground,snowAt,
     learnParakite:()=>parakiteTour.offer({force:true}),
     flightStatsDock:()=>parakitePractice.statsDock??parakiteTour.statsDock,
     trees:placement.instances.filter(i=>i.asset.startsWith('redwood/')).map(i=>i.position_m),worldmap,courses:guided.courses,
@@ -1543,7 +1573,7 @@ export async function main() {
     const warmView=onProgress=>warmScene({...warmOptions,onProgress});
     // The first load warms the opening framing the glide starts from, not the Look around viewpoint.
     if(!viewParam&&!requestedCourse&&!requestedPractice&&!requestedOrganoid&&!presentedOnce){
-      camera.position.copy(openingPath[0]);controls.setTarget(...openingTarget);controls.update();
+      openingCamera(0,camera.position,controls.target);controls.update();
       camera.fov=openingShot.fov;camera.updateProjectionMatrix();
     }
     // Build the shaders the map's view needs (falls, far terrain, river rock) and the next hour's tree pictures now,
@@ -1594,7 +1624,7 @@ export async function main() {
       loading.meter(.98,'Drawing the meadow…');
       // He is already standing at OPENING_ARRIVAL in walk mode; the camera opens on the tour's first
       // point and, once the player enters, flies it round to him until they take over.
-      if(!resumeAt)navigation.introShot(openingPath,openingTarget,openingShot.seconds,openingShot.fov);
+      if(!resumeAt){navigation.introShot(openingCamera,openingShot);openingFlight.begin();}
       const time=await nextPaint();
       if(contextLost||stopped)return;
       drawFrame(time,0);
@@ -1641,7 +1671,7 @@ export async function main() {
     loading.reveal();
     navigation.suspend(false);
     canvas.focus({preventScroll:true});
-    if(!resumeAt||!metGiver(neighbours.courier.story))parakiteTour.offer();
+    if(resumeAt&&!metGiver(neighbours.courier.story))parakiteTour.offer();
     status.textContent='Walk the meadow.';
     presenting=true;presentedOnce=true;
     startup.ready=true;startup.playing=true;if(auto)startup.autoStarted=true;
@@ -1685,6 +1715,8 @@ export async function main() {
     camera.position.sub(cameraShake);
     gondola.update();
     const tourFoot=navigation.mode==='walk'&&navigation.state?.mode!=='climb'&&navigation.state?.mode!=='swim'?navigation.state:null;
+    openingFlight.update(startup.playing?Math.min(delta,50)/1000:0);
+    document.body.toggleAttribute('data-opening',!!navigation.shot?.intro);
     parakiteTour.update(Math.min(delta,50)/1000,tourFoot);
     const tagMove=navigation.mode==='walk'&&!navigation.state?.mode?folk.api.world.tag?.move:null;
     const tagPose=tagMove?act(tagMove,'player',folk.api.moveInfo,walkHeight):null;
@@ -1716,9 +1748,9 @@ export async function main() {
     const pilot=navigation.state;
     guidedShadowLead=navigation.view==='chase'&&guide&&pilot&&!pilot.grounded&&
       Math.hypot(guide.x-pilot.x,guide.y-pilot.y)<85?guide:null;
-    folk.update(Math.min(delta,50)/1000,onFoot,!!guide);
+    folk.update(Math.min(delta,50)/1000,onFoot,!!guide||openingFlight.flying,buddy.bubble);
     neighbours?.update(Math.min(delta,50)/1000,navigation.mode,navigation.state,{flying:!!flightConfig.modes[navigation.mode]&&navigation.state?.grounded===false,onHead:ecology.visits.bee.v.state==='perch',
-      lesson:['idle','offering'].includes(parakiteTour.phase)?lessonEnd:'active',hold:parakiteTour.cinematic?'scene':parakiteTour.phase!=='idle'?'lead':null});
+      lesson:['idle','offering'].includes(parakiteTour.phase)?lessonEnd:'active',hold:parakiteTour.cinematic?'scene':parakiteTour.phase!=='idle'||openingFlight.flying?'lead':null});
     if(arena){const s=navigation.state;if(arena.shouldEnter(festivalOpen(neighbours.courier.story),s))enterFestival();festivalGate=arena.update(Math.min(delta,50)/1000,s);}
     buddy.update(Math.min(delta,50)/1000,buddyPlayer(),{quiet:!!talkScene?.cinematic||!!document.body.dataset.menu,busy:!!neighbours?.courier.talking||parakiteTour.phase!=='idle'||organoid.active,facts:neighbours?buddyFacts():[],time:folk.api.world.time});
     talkScene?.update(Math.min(delta,50)/1000);

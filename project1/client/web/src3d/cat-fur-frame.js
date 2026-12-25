@@ -61,7 +61,7 @@ export function markCat(root){
 
 const PRELUDE=`
 precision highp float;precision highp sampler2D;
-uniform sampler2D uHdr,uWorld,uDepth;uniform vec2 uRange,uRes;uniform mat4 uInvProj,uCam;
+uniform sampler2D uHdr,uWorld,uDepth,uOver;uniform float uOverOn;uniform vec2 uRange,uRes;uniform mat4 uInvProj,uCam;
 uniform vec3 uEye,uSubject;uniform float uPixelAngle,uExposure;
 vec3 toSrgb(vec3 c){c=max(c,0.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
 // The game's own tone curve (three's ACES fit).
@@ -95,6 +95,8 @@ const SCREEN_FUR=`
   float strand(vec3 q,vec3 g,float size){return noise3((q-g*dot(q,g)*.93)/size);}
   void main(){
     vec4 base=texture(uHdr,vUv);float a=texture(uWorld,vUv).a,d=rawDepth(vUv),z=isSky(d)?60000.:metresZ(d);fragColor=vec4(base.rgb,a);
+    // Boltzman in front of a cat (the over layer, clouds.js): no hair is drawn on his glass or smoke.
+    if(uOverOn>.5&&texture(uOver,vUv).a>.1){OUT;return;}
     if(furred(a)){
       vec3 p=worldAt(vUv),n=normalAt(vUv,p,z),q=p-uSubject,g=lie(p,n);float px=z*uPixelAngle,fine=1.-smoothstep(.0012,.006,px);
       float s=strand(q,g,max(.0045,px*2.2))*.65+strand(q+3.,g,.016)*.35;
@@ -117,13 +119,13 @@ const VERTEX='out vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.
 
 /** `begin()` returns the target to draw the world into; `render(subject, target, linear)` draws the frayed picture to
  * `target` (null: the screen), tone-mapped unless `linear` (for a pass that tone-maps after, such as para-pass.js). */
-export function createFurFrame(renderer,scene,camera,opaque){
+export function createFurFrame(renderer,scene,camera,opaque,over={texture:null,on:{value:0}}){
   const supported=renderer.extensions.has('EXT_color_buffer_float');
   const hdr=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType});hdr.texture.colorSpace=T.LinearSRGBColorSpace;
   const quad=new T.Scene(),quadCamera=new T.OrthographicCamera(-1,1,1,-1,0,1),geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));geometry.setAttribute('uv',new T.Float32BufferAttribute([0,0,2,0,0,2],2));
   const mesh=new T.Mesh(geometry);mesh.frustumCulled=false;quad.add(mesh);
-  const size=new T.Vector2(),uniforms={uHdr:{value:hdr.texture},uWorld:{value:opaque.texture},uDepth:{value:opaque.depthTexture},uRange:{value:new T.Vector2()},uRes:{value:new T.Vector2(1,1)},
+  const size=new T.Vector2(),uniforms={uHdr:{value:hdr.texture},uWorld:{value:opaque.texture},uDepth:{value:opaque.depthTexture},uOver:{value:over.texture},uOverOn:over.on,uRange:{value:new T.Vector2()},uRes:{value:new T.Vector2(1,1)},
     uInvProj:{value:new T.Matrix4()},uCam:{value:new T.Matrix4()},uEye:{value:new T.Vector3()},uSubject:{value:new T.Vector3()},uPixelAngle:{value:.001},uExposure:{value:1}};
   const make=out=>new T.ShaderMaterial({glslVersion:T.GLSL3,depthTest:false,depthWrite:false,toneMapped:false,uniforms,vertexShader:VERTEX,
     fragmentShader:`${PRELUDE}\nin vec2 vUv;out vec4 fragColor;\n#define OUT ${out}\n${SCREEN_FUR}`});

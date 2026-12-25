@@ -1,7 +1,7 @@
 /** S0 TUMBLE SPIKE: throwaway, not production. See docs/design/S0-TUMBLE-SPIKE.md.
  *
  * A spring body over the authored clips while a body is down (shared/activities/balance.js:
- * trip, tumble, slide, recover, roll). Presentation only: the core still owns where the body
+ * trip, tumble, slide, recover, roll, tuck). Presentation only: the core still owns where the body
  * is and how fast it goes; this owns how it looks getting there.
  *
  * - Root: the body turns about (ground normal × velocity) at |v|/r, on the ground it is on,
@@ -21,7 +21,7 @@ import * as T from '../vendor/three.module.min.js';
 const G=9.81,SUB_S=1/120,EASE_IN_S=.12,EASE_OUT_S=.3,DAMP_PER_S=3,FRICTION=.3,LIP_G=1.5,LIP_M=.03,RISE_PER_S=35,DROP_PER_S=20,SINK_M=.04;
 // How hard the limbs follow the clip (1/s; fewer at speed, so they flail), and whether the
 // feet bear weight (trip, recover) or only the trunk does.
-const PHASES={trip:{stiff:12,feet:true},tumble:{stiff:5},roll:{stiff:9},slide:{stiff:3},recover:{stiff:16,feet:true}};
+const PHASES={trip:{stiff:12,feet:true},tumble:{stiff:5},roll:{stiff:9},slide:{stiff:3},recover:{stiff:16,feet:true},tuck:{stiff:16,feet:true}};
 // Radii as a fraction of the body's hip height.
 const R={trunk:.27,head:.29,elbow:.07,paw:.09,knee:.09,ankle:.14};
 

@@ -26,7 +26,8 @@
     "read_s": 4,
     "read_per_char_s": 0.05,
     "tips": [
-      {"id":"tumble","near":"tumble-hill","radius_m":60,"text":"Run down the fall line and hold Shift (LB) to tuck and roll. Let go on the flat to find your feet."},
+      {"id":"tag","near":"tag","radius_m":1,"text":"Somebody wants a game of tag! Space (A) jumps. Shift (LB) tucks and rolls. Left Ctrl (R3) slides, or dodges when you’re slow. N (D-pad down) ends the game."},
+      {"id":"tumble","near":"tumble-hill","radius_m":60,"text":"Hold Shift (LB) to tuck, and the hill rolls you. Let go to stand. Jump and hold it, and you roll out of the landing."},
       {"id":"gondola","near":"gondola","radius_m":6,"text":"That’s the gondola! Press G (RB) to board the next cabin. Riding, T (RB) is fast travel and V (Y) changes the view."},
       {"id":"katana","near":"tumble-hill","radius_m":60,"text":"Draw your katana with F (Y) and slash with Q (B). The bells, targets and scarecrows answer back!"}
     ]

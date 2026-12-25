@@ -630,8 +630,9 @@ function walkTo(world,cat,step,dt){
   }
   const detour=stuck>cfg.stuck_s?(Math.floor(stuck/3)%2?1:-1)*1.2:0;
   // Each cat walks at its own stride's ground speed, so the paws stay planted at any pace.
-  // A sprint is the run gait played fast (play.sprint), for games only.
-  const sprint=step.pace==='sprint',pace=sprint?'run':PACES.includes(step.pace)?step.pace:'walk',speed=(sprint?athletics(world,cat).top_mps*.8:cat.gaits[pace]*cfg.cadence*cat.pace)*(cat.needs.energy<.15?.7:1)
+  // A sprint is the run gait played fast (play.sprint): over to a game, or leading him somewhere, and then tired or not,
+  // for he runs at 9 m/s and it must stay ahead.
+  const sprint=step.pace==='sprint',pace=sprint?'run':PACES.includes(step.pace)?step.pace:'walk',speed=(sprint?athletics(world,cat).top_mps:cat.gaits[pace]*cfg.cadence*cat.pace*(cat.needs.energy<.15?.7:1))
     // Mood shows in the walk: keyed-up cats step out, low ones drag a little.
     *(1+world.config.mind.mood_pace*(moodOf(cat).arousal*2-1));
   const angle=Math.atan2(target[1]-s.y,target[0]-s.x)+detour;
