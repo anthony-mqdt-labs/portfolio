@@ -124,7 +124,8 @@ export function createFireVoice(context,out,position,refDistance){
 export function buildFestival(config,height,trees=[]){
   const plan=planFestival(config,height,trees),F=config.bonfire;
   const group=new T.Group();group.name='festival';group.visible=false;
-  const night={value:0},flicker={value:1},pixelScale={value:800};
+  // night: how far evening has come; lit: how many of the lights are on (1 all, 0 only the fire); lamps: what the lamps give.
+  const night={value:0},lit={value:1},lamps={value:0},flicker={value:1},pixelScale={value:800};
   const matrix=new T.Matrix4(),q=new T.Quaternion(),s=new T.Vector3(1,1,1),v=new T.Vector3(),up=new T.Vector3(0,1,0);
   const dark=toonMaterial({color:'#4a3322',emissive:'#4a1c08'}),stone=toonMaterial({color:'#7d7a74',emissive:'#2a1408'});
   const snowy=[];  // what takes a snow cap (main.js markSnowCaps)
@@ -135,7 +136,7 @@ export function buildFestival(config,height,trees=[]){
   // Greenery along the festoon and wound up each post, with a red bow under its top.
   const winding=p=>Array.from({length:40},(_,i)=>{const a=i/39*Math.PI*6,r=.1;return [p.foot[0]+Math.cos(a)*r,p.foot[1]+.15+i/39*(lights.post_height_m-.25),p.foot[2]+Math.sin(a)*r];});
   const collar=[-.35,0,.35].map(y=>({points:Array.from({length:25},(_,k)=>{const a=k/24*Math.PI*2,r=lights.canopy.trunk_radius_m+.06;return [plan.trunk[0]+Math.cos(a)*r,plan.trunk[1]+y,plan.trunk[2]+Math.sin(a)*r];}),size:1.8}));
-  const dressing=buildProps(plan.props,{height,night,seats:plan.seats,seatLength:config.seats.length_m,posts:plan.posts,postHeight:lights.post_height_m,
+  const dressing=buildProps(plan.props,{height,night:lamps,shine:lit,seats:plan.seats,seatLength:config.seats.length_m,posts:plan.posts,postHeight:lights.post_height_m,
     lamps:[{at:[plan.fire[0],plan.fire[1]+1.6,plan.fire[2]],power:26,reach:24}],
     garlands:[...plan.spans.slice(0,plan.posts.length).map(span=>({points:Array.from({length:25},(_,k)=>catenaryAt(span,k/24)),size:1.15})),...plan.posts.map(p=>({points:winding(p),size:.9})),...collar],
     bows:plan.posts.map(p=>{const yaw=Math.atan2(p.foot[0]-plan.fire[0],p.foot[2]-plan.fire[2]);return {at:[p.top[0]+Math.sin(yaw)*.16,p.top[1]-.35,p.top[2]+Math.cos(yaw)*.16],yaw,size:1.5};})});
@@ -194,7 +195,7 @@ export function buildFestival(config,height,trees=[]){
     for(let k=0;k<plan.ringBulbs;k++){const dx=plan.bulbs[k*3]-x,dz=plan.bulbs[k*3+2]-z,w=edge/(1+(dx*dx+dz*dz)*1.6),c=tint[plan.colour[k]];light[i*3]+=c.r*w;light[i*3+1]+=c.g*w;light[i*3+2]+=c.b*w;}
   }
   spill.setAttribute('aLight',new T.BufferAttribute(light,3));
-  const spillMesh=new T.Mesh(spill,new T.ShaderMaterial({name:'festival_spill',uniforms:{uNight:night,uGain:{value:C.spill_gain}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8,
+  const spillMesh=new T.Mesh(spill,new T.ShaderMaterial({name:'festival_spill',uniforms:{uNight:lamps,uGain:{value:C.spill_gain}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8,
     vertexShader:'attribute vec3 aLight;varying vec3 vLight;void main(){vLight=aLight;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:'uniform float uNight,uGain;varying vec3 vLight;void main(){gl_FragColor=vec4(vLight*uGain*uNight,1.);}'}));
   spillMesh.position.set(...fire);spillMesh.renderOrder=2;spillMesh.name='festival_spill';group.add(spillMesh);
@@ -238,11 +239,14 @@ export function buildFestival(config,height,trees=[]){
     voice(soundscape){soundscape?.addVoice?.((context,out)=>{voice=createFireVoice(context,out,fire,F.sound_ref_m);voice.set(group.visible);});
       soundscape?.addVoice?.((context,out)=>{music=createMusicBox(context,out,boxAt,config.music);music.set(group.visible);});},
     setVisible(on){group.visible=on;voice?.set(on);music?.set(on);for(const s of plan.solids)s.off=!on;},
+    /** How much of the string light is on, 1 to 0: the trees and stalls go first, then the ring, post by post. */
+    dim(k){lit.value=k;const n=Math.round(count*k);bulbs.count=n;haloGeometry.setDrawRange(0,n);},
     update(dt,camera,canvasHeight){
       if(!group.visible)return;
       const t=style.time.value;
       flicker.value=.86+.1*Math.sin(t*11.3)*Math.sin(t*7.1+1.3)+.04*Math.sin(t*23.7);
       night.value=1-T.MathUtils.smoothstep(style.skySun.value.y,.12,.6);
+      lamps.value=night.value*(.16+.84*lit.value);  // the fire's own light is baked in with the lamps', so some stays
       pixelScale.value=canvasHeight/(2*Math.tan(T.MathUtils.degToRad(camera.fov)/2));
       const distance=camera.position.distanceTo(centre);
       dressing.update(t,distance);voice?.update(dt,distance<90);music?.update(camera.position.distanceTo(boxCentre)<60);

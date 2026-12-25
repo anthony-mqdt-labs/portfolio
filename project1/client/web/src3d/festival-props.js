@@ -128,7 +128,7 @@ EMBLEM.skate=(put,c,p,s)=>{put('clean',box(.16,.34,.06),c,[p[0]-.08*s,p[1]+.06*s
 const SELLS=['mug','star','ball','fish','cane','yarn','skate'],INK=[DARK,'#a8662f',RED,BLUE,RED,GREEN,BLUE];
 
 /** Draw the plan. `garlands`: more runs to hang greenery on; `bows`: {at,yaw,size}; `seats`: plan seats; `lamps`: more lamps. */
-export function buildProps(plan,{garlands=[],bows=[],seats=[],seatLength=2,posts=[],postHeight=4,lamps=[],height,night}){
+export function buildProps(plan,{shine={value:1},garlands=[],bows=[],seats=[],seatLength=2,posts=[],postHeight=4,lamps=[],height,night}){
   const group=new T.Group();group.name='festival_props';
   const allLamps=[...plan.lamps,...lamps],pens=createPens(allLamps),{pen,sets}=pens;
 
@@ -280,5 +280,5 @@ export function buildProps(plan,{garlands=[],bows=[],seats=[],seatLength=2,posts
     vertexShader:'attribute float aLit;varying float vLit;void main(){vLit=aLit;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:'uniform float uNight;varying float vLit;void main(){gl_FragColor=vec4(vec3(1.,.5,.18)*vLit*uNight,1.);}'}));
   pool.name='festival_pools';pool.renderOrder=2;group.add(pool);
-  return {group,snowy:[snowyMesh],update(time,distance){greens.thin(distance);glowMaterial.color.setScalar(1+night.value*.9);pyramid.update(time);}};
+  return {group,snowy:[snowyMesh],update(time,distance){greens.thin(distance);glowMaterial.color.setScalar((1+night.value*.9)*(.06+.94*shine.value));pyramid.update(time);}};
 }

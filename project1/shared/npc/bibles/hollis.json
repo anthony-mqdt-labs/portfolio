@@ -49,7 +49,7 @@
  "wants_from_player": "To carry what he can no longer carry, all the way to the far side, and to come back and tell him it landed. Under that, someone who will sit for one story about the old river.",
  "festival": "Quietly moved. The last winter festival was the year the lake first froze solid, and he walked across his old crossing on the ice. He will not skate, but he will stand at the shore by the fire and tell anyone where the river used to run under it.",
  "lines": [
-  {"intent": "greet", "text": "Ah. Another one for the lake. Sit, young one. The fish aren't going anywhere.", "act": ["warm", "warm", "warm", "wry"]},
+  {"intent": "greet", "text": "Ah. Two of you. Sit, young ones, the both of you. The fish aren't going anywhere.", "act": ["warm", "warm", "warm", "wry"]},
   {"intent": "greet", "text": "Mind the line. There. Now, you've a good pair of legs on you, haven't you?", "when": "the player walks up close while he is fishing", "facts": ["close_by", "fishing"]},
   {"intent": "greet", "text": "Ah, {name}. Pip said you'd come this way. Pip says a lot.", "when": "pip led the player to him", "facts": ["pip_led"]},
   {"intent": "give", "text": "Three parcels. One for Tobu down on the river, one for Juno up by the blimps, one for Ume at her herbs. Any order. They'll keep.", "act": ["proud", "plain", "warm", "wry"]},
@@ -61,6 +61,7 @@
   {"intent": "parcel_tumbled", "text": "Dropped is not lost. Pick it up, and on you go.", "act": ["wry", "warm"]},
   {"intent": "second_visit", "text": "Back again. Trout come up at dusk, {name}. Always have. Stay and you'll see."},
   {"intent": "second_visit", "text": "All three across? Ah. Then the ferry ran today.", "when": "every parcel has been delivered", "facts": ["all_delivered"]},
+  {"intent": "second_visit", "text": "Ah. There's a light up the far valley, these last nights. Nobody I know lit it.", "when": "the first visit after the festival's ending", "facts": ["festival_over", "all_delivered"], "act": ["warm", "wonder", "plain"], "draft": true},
   {"intent": "player_tumbled", "text": "Ah. Ground's harder than water. Softer to come back up from, though."},
   {"intent": "player_tumbled", "text": "Easy, young one. Never trust a hill that looks like a still pond.", "when": "the player tumbled on a slope near him", "facts": ["close_by", "on_slope"]},
   {"intent": "player_tumbled", "text": "When I was your age I fell off the ferry twice a summer. Up you get.", "when": "a second tumble in his sight", "facts": ["tumbled_again"]},

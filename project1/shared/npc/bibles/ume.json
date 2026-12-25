@@ -65,6 +65,7 @@
   {"intent": "greet", "text": "Well now. I hear you've a swing on you, dear. Mind the herbs.", "when": "first meeting, and another cat has told her the player whacked something", "facts": ["first_meeting", "heard_whacked"]},
   {"intent": "second_visit", "text": "Somebody's been whacking fences, I hear. Mind mine, dear.", "when": "another cat has told her the player whacked something", "facts": ["heard_whacked"]},
   {"intent": "second_visit", "text": "Back again? Good. Now, about Tobu. No. I shouldn't. ...Sit down.", "when": "before the festival news", "facts": ["news_untold"]},
+  {"intent": "second_visit", "text": "Slept in, did you, dear? Kuri told Pip, and Pip told everyone.", "when": "the first visit after the festival's ending", "facts": ["festival_over", "all_delivered"], "act": ["wry", "warm"], "draft": true},
   {"intent": "player_tumbled", "text": "Oh! Mind the herbs! And yourself. Herbs first."},
   {"intent": "player_tumbled", "text": "Your mother did the very same thing, {name}. Up you get. Comfrey for the bruise."},
   {"intent": "player_tumbled", "text": "Careful of the cane, dear. Down's easy; it's up that takes practice.", "when": "the player tumbled close to her", "facts": ["close_by"]},

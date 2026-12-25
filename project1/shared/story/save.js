@@ -16,13 +16,15 @@
  */
 import {storyFault,FEATS} from './state.js';
 
-export const FORMAT='tumbler-save',SAVE_VERSION=2;
+export const FORMAT='tumbler-save',SAVE_VERSION=3;
 
 /** `[n]` turns a version n save into version n+1. Change the save's shape, raise SAVE_VERSION and add
  * its step here, with a test. */
 export const MIGRATIONS=Object.freeze({
   // S6: the festival's evening, and what he did elsewhere.
   1:s=>({...s,story:{...s.story,festival_t:null,feats:{...FEATS}}}),
+  // The festival got its ending (ending.json): one left before that is still on.
+  2:s=>({...s,story:{...s.story,festival_over_t:null}}),
 });
 
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);

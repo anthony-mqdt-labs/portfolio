@@ -47,7 +47,7 @@
     },
     {
       "path": "client/web/scene.html",
-      "sha256": "e26391956630b3bad2097fd2b5cb13ef47ec9aac35cf74880218fd9f5afa672a"
+      "sha256": "e58553c1d2e8866543402242c372ab37a24c33f058d24ba5c27e5161a98f532b"
     },
     {
       "path": "client/web/src3d/acting.js",
@@ -87,7 +87,7 @@
     },
     {
       "path": "client/web/src3d/buddy.js",
-      "sha256": "d7c67cbbea99e7c2b0011949996b87dfe4944c4a0de5171b10f29d4a6ccfc1dd"
+      "sha256": "37e8eec3f4270c3662bd000d7825972342509f9f675a8fc30137bd57ce9cec5f"
     },
     {
       "path": "client/web/src3d/canopy-light.js",
@@ -183,11 +183,15 @@
     },
     {
       "path": "client/web/src3d/festival-arena.js",
-      "sha256": "55a5d95680103bef9b73d81dc7cb1f86405a4dde0d3b85d94bdf393f538b8946"
+      "sha256": "ec877261541dd48c031d14d3e11af5667a6b5ca8fa707518760d2526fb33046e"
     },
     {
       "path": "client/web/src3d/festival-decor.js",
-      "sha256": "4fe0a25bbe02ec31fb571e2e4f0114d0732232f3ad59c9eeccf37a8b9b75c0bc"
+      "sha256": "a3aee15c2f935a5bc7d20b3fd5f6dd7205ada4dac42be0295dd64de6bb705847"
+    },
+    {
+      "path": "client/web/src3d/festival-ending.js",
+      "sha256": "360beabe58a5b79c0fe27ca354499b4a9895c075fb43780193e418e48d120d1c"
     },
     {
       "path": "client/web/src3d/festival-garland.js",
@@ -207,7 +211,7 @@
     },
     {
       "path": "client/web/src3d/festival-props.js",
-      "sha256": "7e1577b30806eb4a1cf6bd5067d1cd1e2de4656be449349eab3138d31a7f565c"
+      "sha256": "3fe99af735646de96b0b3f91553ebbdab8a2312418323b471c71b951c17a4fd5"
     },
     {
       "path": "client/web/src3d/festival-pyramid.js",
@@ -350,6 +354,10 @@
       "sha256": "2400d83b5ba40611269c37d5c48a6cbcd790389c8c137b19df57ee0341dacc1a"
     },
     {
+      "path": "client/web/src3d/journal.js",
+      "sha256": "b1a25fcff257e23df927a14539740cfd138b2ad0133b810c95388c6778a4754a"
+    },
+    {
       "path": "client/web/src3d/journey-hours.js",
       "sha256": "b6bb12f5b2c6f9e0f0410581a920c5b07018ba583ae901dd3ddf504903891493"
     },
@@ -367,7 +375,7 @@
     },
     {
       "path": "client/web/src3d/main.js",
-      "sha256": "32ec8b0e7051a7e174430db21203dee92bb63f51afea619ec254f8e0d9715385"
+      "sha256": "98205b3d0a79a4ea2d4409c8c07f1156caca6f647fa464e135d6473ca60231e5"
     },
     {
       "path": "client/web/src3d/meadow-shading.js",
@@ -391,7 +399,7 @@
     },
     {
       "path": "client/web/src3d/neighbours.js",
-      "sha256": "a891a4b4420174f3ccd2f03f88e097651f162c3b360d7c5ecf77dbb80f8b9a89"
+      "sha256": "0ccb8e7ae6b2a2c44e15525e015591053b6326c9357cb5b0ba2edc5439833c87"
     },
     {
       "path": "client/web/src3d/octahedral-impostor.js",
@@ -627,7 +635,7 @@
     },
     {
       "path": "client/web/src3d/version.js",
-      "sha256": "35c542e32391fbf27f25b7ff6bb0ee01ae84e26a2f75fc4c41634d5700542ae5"
+      "sha256": "8db50bfe326ba855ea0dee2be3e79b499042e3cdc929e8f0cbd00f31ddbc7544"
     },
     {
       "path": "client/web/src3d/visibility-feather.js",
@@ -1275,11 +1283,11 @@
     },
     {
       "path": "shared/npc/bibles/hollis.json",
-      "sha256": "54ef1b1061ee6eb31995a07d06a95b77dce4a94d018c31fc979c37c467fe5b1c"
+      "sha256": "7783941476458759f9db979903eb82554dea0313d38946f36a4eaf3b9d51cce4"
     },
     {
       "path": "shared/npc/bibles/juno.json",
-      "sha256": "6100b07096895819b06151ca0b5eb814fe4e9849cc436f6b906404e1aa6d5da9"
+      "sha256": "be58ec878eb4f4c8d36c2d036aac361a710a1813fe2564eb7e141b44fff8554b"
     },
     {
       "path": "shared/npc/bibles/kuri.json",
@@ -1287,15 +1295,15 @@
     },
     {
       "path": "shared/npc/bibles/tobu.json",
-      "sha256": "65c06b8ef00d02509d688e4ca3ac3e39edb1e399e62adcd5f6387a881a3224fe"
+      "sha256": "f084890e34ce071ff6bf3c9a537322c24cfc7f02558ea07f085080cb349ef99d"
     },
     {
       "path": "shared/npc/bibles/ume.json",
-      "sha256": "6e0d663ccd89787a1e023b100a3fb4ae56e598c43eb774455287bbbd25ac6fcb"
+      "sha256": "5ec5503cd9960ff3b959b92603375b0aa6dd1d9a549673d84edafde70a9b6ed2"
     },
     {
       "path": "shared/npc/buddy.js",
-      "sha256": "17c6a082174c0e70bcaaef9cd1fe69f4ffcfc14d898ce9a3bd7f3b7136046520"
+      "sha256": "3668198e93945961dfb01c0467415e2cfdf107cfdd07367b3be7bc025e870cf7"
     },
     {
       "path": "shared/npc/buddy.json",
@@ -1438,6 +1446,14 @@
       "sha256": "a3a8a38add47722bc10fc3197a2a914230ca630464ac55b93f4422e7a17e84ba"
     },
     {
+      "path": "shared/story/ending.js",
+      "sha256": "fd6e9f70f1df60cd1eca4235a6630c1e53665ca25b7fd330a9af232a29cd82e2"
+    },
+    {
+      "path": "shared/story/ending.json",
+      "sha256": "e5e5fe3144b094aa69983a0ff68013bf38342ca2c1c6ae8fc33087205318a7f0"
+    },
+    {
       "path": "shared/story/festival.js",
       "sha256": "a6527da5dab8684adf14c9f019089fb0805d8f88ec5f736de7b86c9dda8a1069"
     },
@@ -1446,16 +1462,20 @@
       "sha256": "e5ecec3b77ab4aab8e245eed0cc58f61887993d3dc3fe6737e9fcdb56b1a5d5e"
     },
     {
+      "path": "shared/story/journal.json",
+      "sha256": "1fe723fa2f760d2efa377807f866d53052467c199844b57724cea702013b0e50"
+    },
+    {
       "path": "shared/story/kuri.json",
-      "sha256": "a256c240df751809613f41d3101b883703059cf062d551cefeb27de9376c28f5"
+      "sha256": "8ef41d9a6f5ee55c8de7617f683b4972becc8d93412cf0e6259874c8292cf0fd"
     },
     {
       "path": "shared/story/save.js",
-      "sha256": "cdb1fbea0ea592c1b1c363cb507c261ce7ca2f275fc2de6a285076b42dd6190d"
+      "sha256": "7919c6b966465dd711c599d20fc53bab8524cd5ff5b01dfac3ef95b0101ca4bb"
     },
     {
       "path": "shared/story/state.js",
-      "sha256": "32301ea7428414aa8cc799405c7fd4fbbb1e58e7efc0f2d30e96f16b42966c37"
+      "sha256": "c8a8e6257ccc8ddf4a637b544edf471c93fccba62c819c8d6f1270952749430a"
     },
     {
       "path": "shared/world/out/forest_floor.json",
@@ -1570,7 +1590,7 @@
     "shared/geometry/waterside/split_rock.glb": "shared/geometry/waterside/split_rock.meshopt.glb"
   },
   "generator": "client/web/tools/make_viewer_data.py",
-  "commit": "e4bb26e8",
+  "commit": "ad0d0939",
   "notice": "The browser draws exported core geography and runs the engine-neutral shared flight, ski and freeride rules. Fetched source/data/asset hashes identify this local build; commit is only a generation label.",
   "sources": [
     {

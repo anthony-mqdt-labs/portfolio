@@ -65,6 +65,7 @@
   {"intent": "second_visit", "text": "{name}. Wing's tuned. You pick the line this time.", "when": "near the launch; aloft register", "facts": ["aloft", "near_launch"], "tone": "warm"},
   {"intent": "second_visit", "text": "Busy. Blimp three.", "when": "at the blimps, the first thing she says", "facts": ["grounded", "at_blimps", "arriving"], "tone": "clipped"},
   {"intent": "second_visit", "text": "Still here? Then hold the spanner. I think better when someone's holding the spanner.", "when": "the player stayed after being brushed off", "facts": ["grounded", "stayed"], "tone": "clipped"},
+  {"intent": "second_visit", "text": "It held. All night. I counted the bulbs this morning. None out.", "when": "the first visit after the festival's ending", "facts": ["festival_over", "all_delivered"], "act": ["proud", "warm", "plain", "shy"], "draft": true},
   {"intent": "player_tumbled", "text": "Good roll. Shoulders tucked. Centre your weight sooner."},
   {"intent": "player_tumbled", "text": "That's a run worth keeping. Up you get.", "when": "after a hard tumble", "facts": ["hard_tumble"]},
   {"intent": "player_tumbled", "text": "Noted. Obstruction. ...And you. You're fine. You're fine?", "when": "the player tumbled into her or her kit", "facts": ["tumbled_into_cat"]},

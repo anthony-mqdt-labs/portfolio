@@ -28,8 +28,8 @@ export function createBuddyLayer({config,bible,story,home,asset,walk,height,draw
     label.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,-100%)`;
   }
   return {buddy,puppet,object,label,get bubble(){return bubble;},
-    update(dt,player,{quiet=false,busy=false,facts=[],time}={}){
-      Object.assign(world,{facts,time,busy:quiet||busy});
+    update(dt,player,{quiet=false,busy=false,facts=[],time,post=null}={}){
+      Object.assign(world,{facts,time,post,busy:quiet||busy});
       stepBuddy(buddy,dt,player,world);
       for(const e of buddy.events)log?.info({component:'buddy',...e});
       const s=buddy.state;if(!buddy.visible||!s){object.visible=false;label.hidden=true;bubble=null;puppet.hush();return;}

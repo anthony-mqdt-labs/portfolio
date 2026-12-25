@@ -39,6 +39,8 @@ function speak(b,line,moment){
   noteSaid(b.mind.memory,line.text);b.said={...line,id:++b.lineId,until:b.time+1.6+line.text.length*.062};
   b.talkAt=b.time+between(b.config.talk.gap_s,b.random);b.events.push({event:'buddy_said',moment});return b.said;
 }
+/** Say this line now, whatever he was saying ({text, act}): a scene's words. */
+export function tell(b,line){b.beat=null;return speak(b,{tone:'plain',...line},'scene');}
 /** Say the line of his bible that fits this moment best: what is true now, then what he has not said for longest. */
 export function say(b,moment,force=false){
   if(b.said&&!force)return null;
@@ -56,7 +58,7 @@ function felt(b,kind,weight=.5){
 const told=(b,id)=>b.mind.memory.first[`story_${id}`]!==undefined;
 /** The next beat of the script that may play now, or null. */
 export function nextBeat(b){
-  return b.story.beats.find(({id,needs:n})=>!told(b,id)&&(n.after??[]).every(a=>told(b,a))&&(n.facts??[]).every(f=>b.facts.includes(f))&&b.together>=(n.together_min??0)*60)??null;
+  return b.story.beats.find(({id,needs:n})=>!told(b,id)&&(n.after??[]).every(a=>told(b,a))&&(n.facts??[]).every(f=>b.facts.includes(f))&&!n.unless?.some(f=>b.facts.includes(f))&&b.together>=(n.together_min??0)*60)??null;
 }
 /** One line of a beat at a time; it counts as told at its last line, so one cut short is told again. */
 function tellBeat(b){
@@ -109,11 +111,19 @@ function arrive(b,p,world,why){
   b.events.push({event:'buddy_arrived',why});return true;
 }
 
+/** `world.post`: a spot he holds instead of keeping up with Ronin, {x, y, heading, clip, look, cut}: he walks to it, faces
+ * `heading` and does `clip` there; `cut` puts him on it at once (once for each new post). */
 export function stepBuddy(b,dt,player,world){
   b.events.length=0;b.moved=false;b.time+=dt;
   const f=b.config.follow,p=player;
   if(b.said&&b.time>b.said.until)b.said=null;
   if(!p?.mode){b.visible=false;b.state=null;b.said=null;b.wasMode=null;return b;}
+  const post=world.post??null;
+  if(post&&post!==b.post&&(post.cut||!b.state)){
+    b.state={x:post.x,y:post.y,z:world.height(post.x,post.y)??p.z,heading:post.heading,speed:0,grounded:true};
+    Object.assign(b,{visible:true,moved:true,stuck:0,busy:null,going:false,still:0,met:true,greet:null});
+  }
+  b.post=post;
   if(!b.state||!b.visible){
     if(p.mode!=='ground'||!arrive(b,p,world,'joined'))return b;
   }
@@ -122,27 +132,29 @@ export function stepBuddy(b,dt,player,world){
   const dx=p.x-s.x,dy=p.y-s.y,far=Math.hypot(dx,dy),near=far<b.config.talk.hear_m;
   const away=p.mode==='away';
   // Ronin back on the ground a long way off, or Kuri held up by something: he turns up near by, unseen.
-  if(!away&&(far>f.lost_m||b.stuck>f.stuck_s&&far>4)){if(arrive(b,p,world,far>f.lost_m?'lost':'stuck')){s=b.state;if(b.wasMode==='away')b.greet='second_visit';}}
+  if(!away&&!post&&(far>f.lost_m||b.stuck>f.stuck_s&&far>4)){if(arrive(b,p,world,far>f.lost_m?'lost':'stuck')){s=b.state;if(b.wasMode==='away')b.greet='second_visit';}}
   // Where he wants to be: beside Ronin, on whichever side he already is.
   const cx=Math.cos(p.heading),cy=Math.sin(p.heading),across=(s.x-p.x)*-cy+(s.y-p.y)*cx;
   if(Math.abs(across)>.5)b.side=Math.sign(across);
-  const back=f.behind_m-p.speed*f.lead_s,tx=p.x-cx*back-cy*b.side*f.side_m,ty=p.y-cy*back+cx*b.side*f.side_m,gx=tx-s.x,gy=ty-s.y,gap=Math.hypot(gx,gy);
+  const back=f.behind_m-p.speed*f.lead_s,tx=post?post.x:p.x-cx*back-cy*b.side*f.side_m,ty=post?post.y:p.y-cy*back+cx*b.side*f.side_m,gx=tx-s.x,gy=ty-s.y,gap=Math.hypot(gx,gy);
   if(b.going?gap<f.settle_m&&p.speed<.3:gap>f.leave_m||far<.7||p.speed>.6&&gap>f.settle_m)b.going=!b.going;
-  if(away)b.going=false;
+  if(post)b.going=gap>(b.going?.12:.4);
+  else if(away)b.going=false;
   // He matches Ronin's pace and adds what the gap asks for.
-  const pace=b.going?Math.min(b.walk.run_mps,Math.max(gap<1?.55:.9,p.speed*Math.min(1,.55+gap*.3)+Math.max(0,gap-.5)*1.1)):0;
+  const pace=post&&b.going?Math.min(b.walk.walk_mps,.35+gap*1.4):b.going?Math.min(b.walk.run_mps,Math.max(gap<1?.55:.9,p.speed*Math.min(1,.55+gap*.3)+Math.max(0,gap-.5)*1.1)):0;
   if(b.going&&b.busy&&!b.busy.keep)b.busy=null;
   if(b.busy&&b.time>b.busy.until)b.busy=null;
   const m=pace<=b.walk.walk_mps?pace/b.walk.walk_mps:1,input=b.busy?.keep||pace<.05||gap<.05?{x:0,y:0}:
     {x:gx/gap*m,y:gy/gap*m,run_amount:Math.max(0,(pace-b.walk.walk_mps)/(b.walk.run_mps-b.walk.walk_mps)),jump:false};
   // A step too high to walk, or Ronin above him: he jumps for it.
-  if(b.going&&b.stuck>.25&&s.grounded!==false&&far>1)input.jump=true;
+  if(b.going&&!post&&b.stuck>.25&&s.grounded!==false&&far>1)input.jump=true;
   if(s.jumpPhase==='airborne'&&s.vz>0)input.jump=true;
   const wet=s.mode==='swim',x0=s.x,y0=s.y;
   s=b.state=stepWater(s,input,dt,b.walk,world);
   if((input.x||input.y)&&Math.hypot(s.x-x0,s.y-y0)<pace*dt*.2)b.stuck+=dt;else b.stuck=Math.max(0,b.stuck-dt*2);
   const swims=s.mode==='swim';if(swims&&!wet&&!b.said){say(b,'swim');felt(b,'swim',.2);}
-  if(!b.going&&!swims&&!away&&far>.4)s.heading+=wrap(Math.atan2(dy,dx)-s.heading)*(1-Math.exp(-dt*(b.still>.4&&Math.abs(wrap(Math.atan2(dy,dx)-s.heading))>.9?4:0)));
+  if(post){if(!b.going)s.heading+=wrap(post.heading-s.heading)*(1-Math.exp(-dt*4));}
+  else if(!b.going&&!swims&&!away&&far>.4)s.heading+=wrap(Math.atan2(dy,dx)-s.heading)*(1-Math.exp(-dt*(b.still>.4&&Math.abs(wrap(Math.atan2(dy,dx)-s.heading))>.9?4:0)));
   // What Ronin just did.
   if(p.mode==='ground'){
     if(p.grounded===false)b.airTop=Math.max(b.airTop,p.jumpTier??1);
@@ -154,20 +166,20 @@ export function stepBuddy(b,dt,player,world){
   if(away){b.awayFor=(b.awayFor??0)+dt;if(b.awayFor-dt<1.5&&b.awayFor>=1.5&&p.flying){perform(b,'wave',2);say(b,'player_flew_over');felt(b,'player_flew_over',.3);}}
   if(b.wasMode==='away'&&!away)b.greet='second_visit';
   b.wasMode=p.mode;
-  if(!b.met&&near&&p.mode==='ground'&&p.speed<2){b.met=true;b.greet=null;if(!b.going)perform(b,'wave',2);say(b,'greet');felt(b,'greet',.3);remember(b,'player','player',b.now,{meeting:true});}
+  if(!b.met&&near&&!post&&p.mode==='ground'&&p.speed<2){b.met=true;b.greet=null;if(!b.going)perform(b,'wave',2);say(b,'greet');felt(b,'greet',.3);remember(b,'player','player',b.now,{meeting:true});}
   else if(b.greet&&near&&p.mode==='ground'){if(p.speed<2&&!b.going)perform(b,'wave',2);say(b,b.greet);felt(b,b.greet,.3);b.greet=null;}
   // Standing about: fidgets, then he sits, then he naps.
   const sits=b.config.rest.sit_s*(.5+.7*b.needs.energy)*(b.facts.includes('at_home')?.6:1);
   const idle=!b.going&&!swims&&s.grounded!==false&&s.speed<.1;b.still=idle?b.still+dt:0;
   if(!idle)b.fidgetAt=between(b.config.rest.fidget_s,b.random);
-  if(idle&&!b.busy&&!b.said&&b.still>b.fidgetAt&&b.still<sits-6){
+  if(idle&&!post&&!b.busy&&!b.said&&b.still>b.fidgetAt&&b.still<sits-6){
     const clip=fidget(b);gain(b,b.config.mind.fidgets[clip]);perform(b,clip,LOOPS[clip]??b.config.seconds?.[clip]??3);b.fidgetAt=b.still+between(b.config.rest.fidget_s,b.random);}
   if(near)b.together+=dt;
   // The script first, when the two of them are still and nobody else is talking; walked away from, a beat waits and starts again.
-  if(b.beat&&!(idle&&near))b.beat=null;
+  if(b.beat&&(post||!(idle&&near)))b.beat=null;
   if(b.beat){if(!b.said&&!world.busy)tellBeat(b);}
-  else if(idle&&near&&!b.said&&!world.busy&&b.still>3&&b.time>b.beatAt&&b.time>b.talkAt-b.config.talk.gap_s[0]+12){const beat=nextBeat(b);if(beat){b.beat={beat,at:0};tellBeat(b);}}
-  if(idle&&near&&!b.said&&!world.busy&&b.time>b.talkAt&&b.still>3&&b.still<b.config.rest.nap_s)say(b,'quiet');
+  else if(idle&&near&&!post&&!b.said&&!world.busy&&b.still>3&&b.time>b.beatAt&&b.time>b.talkAt-b.config.talk.gap_s[0]+12){const beat=nextBeat(b);if(beat){b.beat={beat,at:0};tellBeat(b);}}
+  if(idle&&near&&!post&&!b.said&&!world.busy&&b.time>b.talkAt&&b.still>3&&b.still<b.config.rest.nap_s)say(b,'quiet');
   // What his body shows.
   const quick=!swims&&s.grounded!==false&&s.speed>(b.rolling?f.unroll_mps:f.roll_mps);
   if(b.time>b.rollAt+f.roll_for_s)b.rollAt=b.time+between(f.roll_every_s,b.random)*(.6+.8*b.needs.fun);
@@ -179,6 +191,7 @@ export function stepBuddy(b,dt,player,world){
   else if(b.rolling)show('ball_roll');
   else if(s.speed>.08)show('travel',{travel:true});
   else if(b.busy);
+  else if(post)show(post.clip??(b.said?'talk':'idle'));
   else if(b.still>b.config.rest.nap_s&&!b.said)show('nap');
   else if(b.still>sits)show(b.said?'sit':'sit_lookaround');
   else show(b.said?'talk':'idle');
@@ -186,6 +199,6 @@ export function stepBuddy(b,dt,player,world){
   if(near)remember(b,'player','player',b.now);
   stepMind(b,dt,{beside:near&&!away,swims});
   // He looks at Ronin when Ronin is near or talked to, up at him when he flies, else where he is going.
-  b.look=b.act.clip==='nap'||b.rolling?null:away||b.said||near&&Math.sin(b.time*.37)+Math.sin(b.time*.23+1)>-.2?{x:p.x,y:p.y,z:p.z+1.35}:null;
+  b.look=post?.look?post.look:b.act.clip==='nap'||b.rolling?null:away||b.said||near&&Math.sin(b.time*.37)+Math.sin(b.time*.23+1)>-.2?{x:p.x,y:p.y,z:p.z+1.35}:null;
   return b;
 }

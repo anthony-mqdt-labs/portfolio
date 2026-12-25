@@ -113,6 +113,9 @@ import {createCoursePoints} from './course-points.js';
 import {createCatFur} from './cat-fur.js';
 import {createFurFrame,keepCode,keepCoverage,markCat} from './cat-fur-frame.js';
 import {createFestivalArena} from './festival-arena.js';
+import {createFestivalEnding,buildDoorFlowers} from './festival-ending.js';
+import {createJournal,showLoadingPage} from './journal.js';
+import {readSave} from '../../../shared/story/save.js';
 
 const root = new URL('../../../', import.meta.url);
 const observed=new Map();
@@ -240,6 +243,10 @@ export async function main() {
   const paths = [...new Set([...placement.instances.map(i => i.asset),...habitats.plantings.map(i=>i.asset),...aquatic.plantings.map(i=>i.asset),'waterside/duck.glb',...meadowData.species.map(i=>i.asset),'waterside/frog.glb','waterside/dragonfly_wings.glb',flightConfig.wing_asset,flightConfig.motor_asset,...Object.values(flightConfig.modes).map(m=>m.wing_asset).filter(Boolean),...Object.values(rideConfig.modes).map(m=>m.asset),freerideConfig.unicycle.asset,freerideConfig.wing.asset])];
   const buddyConfig=await fetchData('shared/npc/buddy.json');checkVersion(buddyConfig,1,'buddy');
   const [buddyBible,buddyStory]=await Promise.all([fetchData(buddyConfig.bible),fetchData(buddyConfig.story)]);checkVersion(buddyBible,1,'kuri bible');checkVersion(buddyStory,1,'kuri story');
+  // Kuri's journal: the page on the loading screen is as far as the saved story has come.
+  const [journalPages,journalIntro]=await Promise.all([fetchData('shared/story/journal.json'),fetchData('shared/story/intro.json')]);checkVersion(journalPages,1,'journal');
+  {const kept=readSave((()=>{try{return localStorage.getItem(SAVE_KEY);}catch{return null;}})(),journalIntro);if(kept.ok)showLoadingPage(journalPages,storyFacts(kept.save.story,'kuri',0));}
+  const kuriPages=createJournal(journalPages);
   for(const path of [characterConfig.asset,buddyConfig.asset,...treePlan.stages.map(stage=>stage.asset),...Object.values(treePlan.profiles??{}).flatMap(p=>p.stages.map(s=>s.asset))])if(!paths.includes(path))paths.push(path);
   // Stone sites (moraine.js) place these after loading, so they must be fetched up front.
   for(const path of ['waterside/river_rock.glb','waterside/sedge.glb','waterside/gravel.glb','waterside/reeds.glb','waterside/split_rock.glb','climb/hold.glb','deadfall/fallen_redwood.glb','deadfall/fallen_limb.glb','meadow/flower_cluster_white.glb','meadow/flower_cluster_violet.glb','meadow/flower_cluster_red.glb','meadow/flower_cluster_orange.glb'])if(!paths.includes(path))paths.push(path);
@@ -598,7 +605,7 @@ export async function main() {
   let tagPartner=()=>null;
   // The neighbours (neighbours.js), set once the rest of play is up: what E does beside a cat or a parcel.
   let neighbours=null,talkScene=null,toyEffects=null,folkUp=null;
-  let arena=null,enterFestival=()=>{},leaveFestival=()=>{},festivalGate=-1;  // the festival's evening as a place (festival-arena.js)
+  let arena=null,ending=null,homePost=null,enterFestival=()=>{},leaveFestival=()=>{},festivalGate=-1;  // the festival's evening as a place (festival-arena.js)
   const ropeSwings=buildRopeSwings(groundAt,hitTest,gorge.ropes);scene.add(ropeSwings.group);
   const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt:rideSurfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{huntPull:(p,dir)=>ecology.hunt.nearest(p,dir)?.pull,tagPartner:()=>tagPartner(),holds:findHolds,ropes:ropeSwings.near,tops:rockTops(stones.filter(r=>!r.scree&&!r.hold&&(r.deadfall?false:r.scale[0]>=1.1)),hitTest,groundAt),wagon:wagonRules,solids:s=>playerSolids(s),onRideCrash:e=>neighbours?.courier.spill(e.at,e.v),claimInteract:()=>!!(ghostRace?.near&&ghostRace.press()||navigation.mode==='walk'&&neighbours?.press()),freeride:{config:freerideConfig,rig:freerideRig,world:{height:rideHeight,traction:freeTraction,grind,hitTest,balance:balanceConfig,flight:flightConfig}},cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},skate:skateRules.skate,skateRig:createSkates(character),firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>document.getElementById('haptics').checked});
   const yardPlayer=()=>{
@@ -660,7 +667,7 @@ export async function main() {
   folk.api.world.buddy=buddy.buddy;  // his needs and memories are saved with the cats' (memory.js)
   // What is true for him now: the story's facts, and the hour.
   const buddyFacts=()=>[...storyFacts(neighbours.courier.story,'kuri',0),...(['dusk','twilight','bluehour','moon'].includes(lightName)?['night']:[]),...(lightName==='fog'?['fog']:[])];
-  const buddyPlayer=()=>{const s=navigation.state;if(!s||arena?.inside||arena?.busy||openingFlight.flying)return null;  // he comes, and says his first hello, once the opening is over
+  const buddyPlayer=()=>{const s=navigation.state;if(!s||arena?.busy||openingFlight.flying)return null;  // he comes, and says his first hello, once the opening is over
     return {...s,speed:s.speed??0,heading:s.heading??0,mode:navigation.mode==='walk'&&['ground','swim','stair','wall'].includes(s.mode??'ground')?'ground':'away',flying:!!flightConfig.modes[navigation.mode]&&s.grounded===false};};
   // Cabins run on the folk world's clock, so the cats ride in the cabins drawn.
   const gondola=createGondolaLayer({line:gondolaLine,scene,navigation,clock:()=>folk.api.world.time,panel:document.getElementById('gondola-panel')});
@@ -798,7 +805,7 @@ export async function main() {
     }
     return true;
   }
-  const canLeave=()=>navigation.mode==='walk'&&!navigation.suspended&&!talkScene?.cinematic;
+  const canLeave=()=>navigation.mode==='walk'&&!navigation.suspended&&!talkScene?.cinematic&&!ending?.cinematic;
   window.addEventListener('keydown',e=>{if(e.code==='KeyN'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&canLeave())leaveTag('quit');});
   function stepLeave(dt){
     const pads=navigator.getGamepads?.()??[],down=[...pads].some(p=>p?.connected&&p.buttons[13]?.pressed),toy=[...pads].some(p=>p?.connected&&p.buttons[12]?.pressed);
@@ -1142,7 +1149,7 @@ export async function main() {
     style.cloudTint.value.fromArray(p.cloudTint??[1,1,1]);style.waterLight.value.fromArray(p.waterLight??[1,1,1]);style.rayTint.value.fromArray(p.rayTint??[1,1,1]);style.rayGain.value=p.rays??1;
     style.selfLight.value=p.selfLight??1;tethers.material.color.copy(tetherColour).multiplyScalar(p.selfLight??1);style.dither.value=p.air?1:0;
     setAir(p);ropeLights?.setLevel(Number(p.ropeLights)||0);
-    sun.color.set(p.color); sun.intensity = p.intensity;
+    sun.color.set(p.color); sun.intensity = p.intensity; sun.shadow.intensity = 1;
     hemisphere.color.set(p.fill); hemisphere.intensity = p.ambient;
     scene.fog.color.set(p.fog); scene.background.copy(scene.fog.color);
     renderer.toneMappingExposure = p.exposure;
@@ -1385,8 +1392,12 @@ export async function main() {
   const ROUND_SHOT={seconds:8,settle:5.6,rise_m:110,fov:62};
   neighbours=await createNeighbours({fetchData,folk,placement,scene,playerRoot:character.object,festival:festivalRules,onFestival:eveningFalls,sky:()=>lightName==='day'?['morning']:[],
     // Juno's lesson has its own E and its own scenes; so has the Organoid.
-    available:()=>!ghostRace?.near&&!navigation.suspended&&!organoid.active&&(parakiteTour.phase==='idle'||parakiteTour.phase==='offering'&&document.querySelector('[data-tour-talk]').hidden),
-    onWinter:()=>winter.set(true,{source:'story'}),onNotice:text=>playerUI.notice(text),log:runLog,
+    available:()=>!ghostRace?.near&&!ending?.offering&&!navigation.suspended&&!organoid.active&&(parakiteTour.phase==='idle'||parakiteTour.phase==='offering'&&document.querySelector('[data-tour-talk]').hidden),
+    // The snow comes down behind a page of Kuri's journal, once what Ume said has been put away.
+    onWinter:async()=>{
+      while(document.querySelector('.scene-summary:not([hidden])'))await new Promise(requestAnimationFrame);
+      navigation.suspend(true);await kuriPages.show('snow');winter.set(true,{source:'story'});await kuriPages.turned();await kuriPages.hide();navigation.suspend(false);canvas.focus({preventScroll:true});
+    },onNotice:text=>playerUI.notice(text),log:runLog,
     // A7: a toy used. Its sound comes from his hands; the seeds and butterflies are drawn where they fall.
     // The wagon: E on a slope gets him in (shared/play/wagon.js canRide); the ride rules take it from there.
     onRide:()=>{navigation.select('wagon','here');document.body.dataset.flying='false';},
@@ -1415,7 +1426,7 @@ export async function main() {
   if(!metGiver(neighbours.courier.story))stageAtOpening('pip',[[20,1.1],[20,-1.1],[24,.9],[24,-.9],[16,1.4],[16,-1.4]],stageOnFoot);
   // A saved game already in winter; `?winter=` still decides for a page that asks.
   if(neighbours.courier.winter&&!winter.on&&!new URLSearchParams(location.search).has('winter'))winter.set(true,{source:'story'});
-  const playerUI=createPlayerUI({armed:()=>['drawn','run','attack'].includes(character.katana),festivalExit:()=>arena?.inside&&!arena.busy?{label:'Exit festival',about:'The evening ends, and you are left outside the gate.',go:()=>leaveFestival()}:null,savedGame:neighbours.panel,places:places.places,arriveAt,startParakite,navigation,ground,snowAt,
+  const playerUI=createPlayerUI({armed:()=>['drawn','run','attack'].includes(character.katana),festivalExit:()=>arena?.inside&&!arena.busy?{label:'Exit festival',about:'The fire will still be burning when you come back.',go:()=>leaveFestival()}:null,savedGame:neighbours.panel,places:places.places,arriveAt,startParakite,navigation,ground,snowAt,
     learnParakite:()=>parakiteTour.offer({force:true}),
     flightStatsDock:()=>parakitePractice.statsDock??parakiteTour.statsDock,
     trees:placement.instances.filter(i=>i.asset.startsWith('redwood/')).map(i=>i.position_m),worldmap,courses:guided.courses,
@@ -1459,7 +1470,8 @@ export async function main() {
   setLight(JOURNEY[0]);document.getElementById('light').value=JOURNEY[0];
   {const s=neighbours.courier.story;if(resumeAt&&s.festival_t!==null&&festivalOpen(s)&&Math.hypot(resumeAt[0]-festX,resumeAt[1]-festY)<festivalRules.guests.ground_m)evening();}
   // The evening as a place of its own (festival-arena.js): a Christmas card as he walks in, a lean world behind it, a wall, and
-  // the camera's look round. Leaving by a gate or the map ends the festival; he is put outside the first gate in the light he came in.
+  // the camera's look round. Leaving by a gate or the map puts him outside the first gate in the light he came in, and it all waits for him.
+  // It ends by the fire (festival-ending.js): then it is morning, at his and Kuri's own door.
   arena=createFestivalArena({rules:festivalRules,renderer,scene,camera,cloudPass,ground:(x,y)=>ground.height(x,y),hitTest,navigation,soundscape,hide:[sky,horizonRange],cats:()=>folk.api.world.cats.map(c=>({id:c.id,x:c.body.state.x,y:c.body.state.y,z:c.body.state.z,speed:c.body.state.speed})),flourish:(...a)=>folk.api.flourish(...a),
     face:(id,at,seconds)=>folk.api.command(id,{verb:'face',at,seconds}),log:runLog});
   let lightBefore=null;
@@ -1468,10 +1480,33 @@ export async function main() {
     navigation.placeOnFoot(stand.x,stand.y,stand.heading);evening();updateShadow(true);
   });
   leaveFestival=()=>arena.leave(async out=>{
-    neighbours.courier.did({event:'festival_over'});
     if(lightBefore&&lightBefore!==lightName){setLight(lightBefore);document.getElementById('light').value=lightBefore;timeOfDay=lightBefore;}
     navigation.placeOnFoot(out.x,out.y,out.heading);updateShadow(true);
   });
+  // Their own door, for the morning: a few metres out from it toward the lake, looking home, with Kuri on the step side.
+  const homeAt=placement.instances.find(i=>i.tags?.includes(buddyConfig.home.tag)).position_m,doorSpot=(()=>{
+    const a=Math.atan2(festY-homeAt[1],festX-homeAt[0]),place=(r,side)=>walkSpawn(homeAt[0]+Math.cos(a)*r-Math.sin(a)*side,homeAt[1]+Math.sin(a)*r+Math.cos(a)*side,characterConfig.walk,walkHeight,hitTest,6);
+    const him=place(11,0),kuri=place(8.5,1.6);return {him,kuri,heading:Math.atan2(homeAt[1]-him[1],homeAt[0]-him[0])};
+  })();
+  const doorFlowers=buildDoorFlowers({at:doorSpot.kuri,ground:(x,y)=>ground.height(x,y),clear:(x,y)=>!!walkSpawn(x,y,characterConfig.walk,walkHeight,hitTest,0)});scene.add(doorFlowers);
+  const over=()=>neighbours.courier.story.festival_over_t!==null;doorFlowers.visible=over();
+  ending=createFestivalEnding({script:await fetchData('shared/story/ending.json'),rules:festivalRules,scene,camera,canvas,navigation,character,folk:folk.api,buddy,festival,arena,soundscape,ground:(x,y)=>ground.height(x,y),log:runLog,
+    // Night has come by the time the bell is rung, so the lights go out under the stars.
+    // The fire's light on a face: the one key light, warm, coming from the fire to whoever the camera is on.
+    // A light of its own would recompile every lit material in the valley. The scenery's shadows are the moon's, so
+    // they rest; the characters' own turn with style.sun. setLight puts it all back.
+    firelight:(from,gain)=>{style.sun.value.copy(from);sun.color.set('#ff9d52');sun.intensity=gain;sun.shadow.intensity=0;sun.position.copy(sun.target.position).addScaledVector(from,900);hemisphere.color.set('#6a6078');hemisphere.intensity=.62;},
+    nightfall:()=>arena.relight(()=>{setLight('moon');updateShadow(true);}),
+    onOver:async clear=>{
+      await kuriPages.show('morning');clear();navigation.suspend(true);
+      await arena.leave(async()=>{
+        neighbours.courier.did({event:'festival_over'});doorFlowers.visible=over();
+        setLight('day');document.getElementById('light').value=timeOfDay='day';
+        const {him:[x,y],kuri:[kx,ky],heading}=doorSpot;navigation.placeOnFoot(x,y,heading);navigation.suspend(true);
+        homePost={x:kx,y:ky,heading:Math.atan2(y-ky,x-kx),clip:'sit',cut:true,from:[x,y]};updateShadow(true);
+      },{covered:true});
+      await kuriPages.turned();await kuriPages.hide();navigation.suspend(false);canvas.focus({preventScroll:true});
+    }});
   addEventListener('keydown',e=>{if(e.code==='KeyE'&&festivalGate>=0&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();leaveFestival();}},true);
 
   const player=()=>navigation.mode==='orbit'?null:navigation.mode==='fly'?{x:camera.position.x,y:-camera.position.z,z:camera.position.y}:navigation.state;
@@ -1530,7 +1565,7 @@ export async function main() {
   // Read-only inspection hook used for repeatable visual/performance checks.
   const visibilityToggle=document.getElementById('visibility-spotlight'),adaptiveToggle=document.getElementById('adaptive');
   const playerVisibility=createPlayerVisibility(camera,renderer,[placements.group,forest.group,geology?.group,riverGranite.group,gorgeGranite.group,gondola.group].filter(Boolean),[placements.group,gondola.group]);
-  window.tumbler = { waterWaves, underwater, get arena(){return arena;}, catFur, setFur, ghostRace, raceCourse, ropeSwings, rockBake, neighbours, talkScene, folkLayer:folk, buddy, winter, festival, fogFlow, fogWake, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
+  window.tumbler = { waterWaves, underwater, get arena(){return arena;},get ending(){return ending;},kuriPages, catFur, setFur, ghostRace, raceCourse, ropeSwings, rockBake, neighbours, talkScene, folkLayer:folk, buddy, winter, festival, fogFlow, fogWake, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
     get mode(){return reflectionSelect.value;},set mode(v){if(['off','mirror','layered'].includes(v))reflectionSelect.value=v;},layered,movers,probes:probeData,keep:mirrorKeep,get stats(){return reflectionSelect.value==='layered'?layered?.stats:mirror?.stats;},get target(){return mirror?.target;},get scale(){return mirror?.scale;},set scale(v){if(mirror)mirror.scale=v;},get reach(){return mirror?.reach;},set reach(v){if(mirror)mirror.reach=v;}},falls,organoid,tutor,boltzman,guided,parakiteTour,playerUI,setUiMode,arriveAt,places,startParakite,startParamotor,passTime,mountainMapStats,play,toTumbleHill,setTumbleMode, folk:folk.api,gondola,airCues,riverGranite,gorgeGranite,walkHeight,meadowAir,meadowWind,generators,startup,begin:beginGame,flightRig, distantTreeShadows, scene, camera, renderer, controls, navigation, character, firstPerson, paraSignals, paraPass, paraStreaks, soundscape, salvage, ride: { config: rideConfig, snowAt, surfaceAt, height: rideHeight, hitTest, worldmap, setActivity }, freeride: { config: freerideConfig, rig: freerideRig, grind, traction: freeTraction }, forest, treeShadows, cloudPass, actorShadows, ground, terrain, geology, speedflying, transition, forestFloor, forestSoil, ecology, closeMeadow, cornLilies, meadow, metrics, views, setView, setLight, provenance: {files:verifiedFiles}, stats: { terrain:terrain.stats,forest: forest.stats, meadow: meadow.stats, placements: placements.stats } };
   async function prepareFirstView(){
     presenting=false;startup.ready=false;startup.rendered=false;startup.playing=false;
@@ -1722,7 +1757,7 @@ export async function main() {
     const tagPose=tagMove?act(tagMove,'player',folk.api.moveInfo,walkHeight):null;
     // Awake throughout: a move acted over his seated idle reads as a heap on the ground.
     if(tagPose){if(!tagHold)navigation.suspend(true);tagHold=tagMove;character.wake();character.pose(tagPose.bones);}
-    if(!organoid.active&&!parakiteTour.cinematic&&!talkScene?.cinematic)navigation.update(Math.min(delta,50)/1000);
+    if(!organoid.active&&!parakiteTour.cinematic&&!talkScene?.cinematic&&!ending?.cinematic)navigation.update(Math.min(delta,50)/1000);
     ghostRace?.update(Math.min(delta,50)/1000);
     if(tagPose){
       const s=navigation.state;s.x=tagPose.x;s.y=tagPose.y;s.vx=0;s.vy=0;s.speed=0;
@@ -1750,19 +1785,21 @@ export async function main() {
       Math.hypot(guide.x-pilot.x,guide.y-pilot.y)<85?guide:null;
     folk.update(Math.min(delta,50)/1000,onFoot,!!guide||openingFlight.flying,buddy.bubble);
     neighbours?.update(Math.min(delta,50)/1000,navigation.mode,navigation.state,{flying:!!flightConfig.modes[navigation.mode]&&navigation.state?.grounded===false,onHead:ecology.visits.bee.v.state==='perch',
-      lesson:['idle','offering'].includes(parakiteTour.phase)?lessonEnd:'active',hold:parakiteTour.cinematic?'scene':parakiteTour.phase!=='idle'||openingFlight.flying?'lead':null});
+      put_away:!!ending?.cinematic,lesson:['idle','offering'].includes(parakiteTour.phase)?lessonEnd:'active',hold:parakiteTour.cinematic?'scene':parakiteTour.phase!=='idle'||openingFlight.flying?'lead':null});
     if(arena){const s=navigation.state;if(arena.shouldEnter(festivalOpen(neighbours.courier.story),s))enterFestival();festivalGate=arena.update(Math.min(delta,50)/1000,s);}
-    buddy.update(Math.min(delta,50)/1000,buddyPlayer(),{quiet:!!talkScene?.cinematic||!!document.body.dataset.menu,busy:!!neighbours?.courier.talking||parakiteTour.phase!=='idle'||organoid.active,facts:neighbours?buddyFacts():[],time:folk.api.world.time});
+    buddy.update(Math.min(delta,50)/1000,buddyPlayer(),{post:ending?.post??homePost,quiet:!!talkScene?.cinematic||!!ending?.cinematic||kuriPages.open||!!document.body.dataset.menu,busy:arena?.inside||!!neighbours?.courier.talking||parakiteTour.phase!=='idle'||organoid.active,facts:neighbours?buddyFacts():[],time:folk.api.world.time});
     talkScene?.update(Math.min(delta,50)/1000);
+    ending?.update(Math.min(delta,50)/1000);
+    if(homePost){const s=navigation.state;if(!s||Math.hypot(s.x-homePost.from[0],s.y-homePost.from[1])>2.5)homePost=null;}
     toyEffects?.update(Math.min(delta,50)/1000,performance.now()/1000);
     const game=navigation.mode==='walk'?tagView():null,watch=game?.partner;
     tagSight=watch?tagSightAt.set(watch.x,watch.z+.8,-watch.y):null;
     tagShow.update(Math.min(delta,50)/1000,game,game&&{x:navigation.state.x,y:navigation.state.y,z:navigation.state.z,height:1.1*characterConfig.scale});
     // The chevron is drawn through everything: off while a neighbour's scene or the map is up, like the tag HUD (scene.html).
-    if(talkScene?.cinematic||document.body.dataset.menu)tagShow.marker.visible=false;
+    if(talkScene?.cinematic||ending?.cinematic||document.body.dataset.menu)tagShow.marker.visible=false;
     const quake=navigation.mode==='walk'?character.shake??0:0;
     cameraShake.set((Math.random()-.5)*quake,(Math.random()-.5)*quake,(Math.random()-.5)*quake);camera.position.add(cameraShake);
-    if(!organoid.active&&!parakiteTour.cinematic&&!talkScene?.cinematic&&navigation.mode!=='orbit'&&navigation.view==='chase')navigation.constrainCamera();
+    if(!organoid.active&&!parakiteTour.cinematic&&!talkScene?.cinematic&&!ending?.cinematic&&navigation.mode!=='orbit'&&navigation.view==='chase')navigation.constrainCamera();
     character.glint(camera.position,Math.min(delta,50)/1000,Number(motionSelect.value)>0);
     tutor.update(Math.min(delta,150)/1000,onFoot);
     if(navigation.mode==='parakite'&&boltzman.failed(navigation.state,Math.min(delta,150)/1000))retryCourse();

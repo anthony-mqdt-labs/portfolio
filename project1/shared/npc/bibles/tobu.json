@@ -62,6 +62,7 @@
   {"intent": "parcel_tumbled", "text": "Dropped it? I drop things in the river all the time. Mostly fish.", "when": "the parcel was dropped and picked up again", "facts": ["parcel_dropped"], "act": ["ask", "wry", "wry"]},
   {"intent": "second_visit", "text": "{name}. Saved you one."},
   {"intent": "second_visit", "text": "Back. Sit, then. River's low, but they're biting.", "when": "the player returns without a parcel", "facts": ["no_parcel"]},
+  {"intent": "second_visit", "text": "You sat down. ...Good.", "when": "the first visit after the festival's ending", "facts": ["festival_over", "all_delivered"], "act": ["plain", "warm"], "draft": true},
   {"intent": "player_tumbled", "text": "Easy. You'll spook the fish."},
   {"intent": "player_tumbled", "text": "...You all right? Good. The fish are not."},
   {"intent": "player_tumbled", "text": "Had one roll down the bank like that once. This long. Honest.", "when": "a long tumble ending near the river", "facts": ["long_tumble", "near_water"]},

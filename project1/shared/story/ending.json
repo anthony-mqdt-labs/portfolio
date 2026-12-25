@@ -1,0 +1,40 @@
+{
+ "version": 1,
+ "status": "draft words",
+ "note": "The festival's ending (docs/plans/festival-ending/DESIGN.md), played by ending.js and drawn by client/web/src3d/festival-ending.js. Places are [out, left, up] metres from the fire: out is toward the first gate, left is a quarter turn from it. A beat gives its cue, waits wait_s, says its lines, then waits for `press` or goes on after hold_s.",
+ "gate": {"post_m": [27, 2.6], "text": "It's a big one, isn't it. You go in. I'll watch the road tonight.", "act": ["hush", "warm"], "later": "Go on, Ronin. It's my turn to be by the door."},
+ "call": {"after_s": 75, "again_s": 50, "hear_m": 26, "within_m": 5.6, "who": "hollis", "text": "Ah. It's near enough time. Now, who's got the bell?", "press": "Ring Tobu's bell"},
+ "marks": {
+  "ronin": [3.6, -0.68],
+  "kuri_dark": [15, 1.2],
+  "kuri_edge": [6.6, 4.6],
+  "kuri": [3.6, 0.66],
+  "sword": [2.75, -1.25],
+  "cats": {"ume": [58, 4.2], "pip": [82, 3.9], "hollis": [106, 4.3], "clem": [128, 4.1], "mabel": [150, 4.1], "nubs": [172, 3.7], "juno": [196, 4.2], "bree": [218, 4.0], "rowan": [240, 4.5], "tobu": [262, 6.4]}
+ },
+ "kite_m": [-3, 11, 15],
+ "beats": [
+  {"id": "bell", "wait_s": 1.6, "lines": [
+    {"who": "pip", "text": "The bell! Everybody! That's the bell!", "act": ["happy", "happy", "wonder"]},
+    {"who": "tobu", "text": "Sounds better out here. ...One more minute, then.", "act": ["warm", "plain"]}]},
+  {"id": "dark", "wait_s": 0.8, "lines": [
+    {"who": "juno", "text": "Lights off. On purpose. Nobody touch anything.", "act": ["plain", "wry"]}], "hold_s": 4.5},
+  {"id": "kite", "wait_s": 3.2, "lines": [
+    {"who": "juno", "text": "Kite's up. It's up, and it isn't lit. ...The propeller. {name}, you've still got the propeller.", "act": ["proud", "worry", "ask"]}], "press": "Give Juno the propeller"},
+  {"id": "lit", "wait_s": 3.4, "lines": [
+    {"who": "juno", "text": "It holds. It holds.", "act": ["wonder", "happy"]},
+    {"who": "ume", "text": "Juno, dear. You never said. ...Now the seeds, {name}. All of them. That's what they're for.", "act": ["wonder", "warm", "warm"]}], "press": "Throw the seeds in the fire"},
+  {"id": "seeds", "wait_s": 6.5, "lines": [
+    {"who": "hollis", "text": "Forty years, I took folk across one boat at a time. Ah. Look at them go.", "act": ["warm", "wonder"]}], "hold_s": 1.5},
+  {"id": "gate", "wait_s": 3.6, "lines": [
+    {"who": "kuri", "text": "Ronin? They did that on purpose?", "act": ["wonder", "ask"]},
+    {"who": "kuri", "text": "Is it all right if I come closer?", "act": ["shy", "ask"]}], "press": "Make room for Kuri"},
+  {"id": "warm", "wait_s": 5.4, "lines": [
+    {"who": "kuri", "text": "Oh. It's only warm.", "act": ["wonder", "warm"]},
+    {"who": "kuri", "text": "I left the gate, though. Nobody's watching the road.", "act": ["hush", "worry"]}], "press": "Put down the sword"},
+  {"id": "sword", "wait_s": 5.2, "lines": [
+    {"who": "kuri", "text": "...All right. Me neither, then.", "act": ["hush", "warm"]}], "hold_s": 2.6},
+  {"id": "here", "wait_s": 2.4, "lines": [
+    {"who": "kuri", "text": "Ronin? I think this is it. I think we're here.", "act": ["hush", "happy", "warm"]}], "hold_s": 7}
+ ]
+}

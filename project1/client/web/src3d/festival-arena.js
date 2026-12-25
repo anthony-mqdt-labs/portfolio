@@ -7,7 +7,7 @@
  * An invisible wall (solids in the world's collision) keeps every walker inside. Then the card lifts, the camera shows the
  * evening, and he has himself back, just inside the first gate.
  *
- * Leaving is by a gate (asked first) or the map; either ends the festival. The card comes down again, the world comes back,
+ * Leaving is by a gate (asked first) or the map; the evening stays open until its ending (ending.json). The card comes down again, the world comes back,
  * and he is outside the first gate. The decisions (the story, the light, where he stands) are main.js's; this module draws. */
 import * as T from '../vendor/three.module.min.js';
 import {createCarols,createFestivalAir,createFestivalFoley,createClinks,planParty,PARTY} from './festival-sound.js';
@@ -96,7 +96,7 @@ export const spline=(a,b,c,d,t,out)=>{const t2=t*t,t3=t2*t;return out.set(0,0,0)
  * another (an id) or to him ('player')}. */
 export function createFestivalArena({rules,renderer,scene,camera,cloudPass,ground,hitTest,navigation,soundscape,hide=[],root=document.body,cats=()=>[],flourish=null,face=null,log=console}){
   const A=rules.arena,[sx,sy]=rules.spot_xy_m,card=createCard(root),backdrop=createBackdrop();scene.add(backdrop.mesh);
-  let lean=false,inside=false,busy=false,intro=null,carols=null,air=null,foley=null,clink=null,nextSong=0,songs=0,nextParty=0,calm=1;
+  let lean=false,inside=false,busy=false,intro=null,carols=null,air=null,foley=null,clink=null,nextSong=0,songs=0,nextParty=0,calm=1,hush=false,rearm=false;
   soundscape?.addVoice?.((context,out)=>{carols=createCarols(context,out);air=createFestivalAir(context,out,{gain:.55});foley=createFestivalFoley(context,out,{gain:1.2});clink=createClinks(context,out);});
   // The wall: a ring of tall boxes, off until he is inside (collision.js switches solids by `off`). `clear`: it stops bodies,
   // not the camera's sight (navigation.js), so the view never bumps into air.
@@ -105,7 +105,7 @@ export function createFestivalArena({rules,renderer,scene,camera,cloudPass,groun
     const shape={id:`festival_wall_${i}`,kind:'arena_wall',min:[x-half,y-half,z-20],max:[x+half,y+half,z+A.wall_height_m],off:true,clear:true};wall.push(shape);hitTest?.add(shape);}
   const gates=rules.decor.gates.map(({offset_m:[dx,dy]})=>{const l=Math.hypot(dx,dy);return {x:sx+dx,y:sy+dy,ox:dx/l,oy:dy/l};});
   const prompt=document.createElement('div');prompt.className='festival-exit';prompt.hidden=true;
-  prompt.innerHTML='<kbd>E</kbd>Leave the festival<small>The evening ends, and you go back to the valley.</small>';root.appendChild(prompt);
+  prompt.innerHTML='<kbd>E</kbd>Leave the festival<small>The fire will still be burning when you come back.</small>';root.appendChild(prompt);
 
   /** Photograph everything past FAR_M−radius from the middle into the backdrop, with the light as it is now. Clouds and sun rays
    * are in the picture; the haze over the far ground (cloudPass.air) is left to the live frame, which puts it on the backdrop. */
@@ -183,7 +183,8 @@ export function createFestivalArena({rules,renderer,scene,camera,cloudPass,groun
     get stand(){const g=gates[0];return {x:g.x-g.ox*A.in_m,y:g.y-g.oy*A.in_m,heading:Math.atan2(-g.oy,-g.ox),ox:g.ox,oy:g.oy};},
     get exit(){const g=gates[0];return {x:g.x+g.ox*A.out_m,y:g.y+g.oy*A.out_m,heading:Math.atan2(g.oy,g.ox)};},
     /** Should the card come down? He is on foot, near, and the festival is on (main.js knows the story). */
-    shouldEnter(open,s){return open&&!inside&&!busy&&!!s&&navigation.mode==='walk'&&!navigation.suspended&&Math.hypot(s.x-sx,s.y-sy)<A.enter_m;},
+    /** Having left, he comes back by walking in through the gate again, or from far off as at first. */
+    shouldEnter(open,s){if(rearm&&s&&!inside&&!busy){const d=Math.hypot(s.x-sx,s.y-sy);if(d>A.radius_m||d<Math.hypot(gates[0].x-sx,gates[0].y-sy))rearm=false;}return open&&!rearm&&!inside&&!busy&&!!s&&navigation.mode==='walk'&&!navigation.suspended&&Math.hypot(s.x-sx,s.y-sy)<A.enter_m;},
     /** The card, then `arrive()` behind it (story, light, placing him), the bake, and the opening shots. */
     async enter(arrive){
       busy=true;music('card');
@@ -197,12 +198,20 @@ export function createFestivalArena({rules,renderer,scene,camera,cloudPass,groun
       }catch(error){console.error('festival arena',error);}
       startIntro(api.stand);busy=false;await card.hide();
     },
-    /** The card again, `depart()` behind it (the story's end, the light, placing him outside), the world back. */
-    async leave(depart){
-      if(!inside||busy)return;busy=true;prompt.hidden=true;endIntro();music('goodnight');
-      await card.show({title:'Goodnight',sub:'The lanterns are going out',status:'Walking home'});
+    /** Quiet for the ending: no carols, crowd or party but what `play(song, gain)` asks for. */
+    set hush(on){if(on===hush)return;hush=on;if(on){carols?.stop(2);air?.set(false);foley?.set(false);nextSong=nextParty=0;}},get hush(){return hush;},
+    /** A new light on the evening, behind a cover: `change()` sets it, and the backdrop is photographed again in it. */
+    async relight(change){if(!inside)return;setLean(false);change();await wait(700);bake();setLean(true);},
+    play(song,gain=.2){carols?.play(song,{gain,loop:false,sleigh:false});},
+    /** The card again, `depart()` behind it (the light, placing him outside), the world back. He comes again by the gate
+     * (shouldEnter). `covered`: the caller has its own cover up (the ending), so no card. */
+    async leave(depart,{covered=false}={}){
+      if(!inside||busy)return;busy=true;prompt.hidden=true;endIntro();
+      if(covered){try{setLean(false);inside=false;await depart(api.exit);await wait(1800);}catch(error){console.error('festival arena',error);}music('off');busy=false;return;}
+      music('goodnight');rearm=true;
+      await card.show({title:'Back to the valley',sub:'The fire is still burning',status:'Following the lanterns out'});
       try{setLean(false);inside=false;await depart(api.exit);await wait(1800);}catch(error){console.error('festival arena',error);}
-      card.status('Until next year',true);await wait(700);music('off');busy=false;await card.hide();
+      card.status('Come back when you like',true);await wait(700);music('off');busy=false;await card.hide();
     },
     /** Each frame, before the frame is drawn: the opening shots, the far plane, and the prompt at a gate. Returns the gate he is at, or -1. */
     update(dt,s){

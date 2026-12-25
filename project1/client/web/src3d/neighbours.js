@@ -47,7 +47,7 @@ export async function createNeighbours({fetchData,folk,placement,scene,playerRoo
     },
     /** After the folk have moved. `state` is the player's movement state, `flying` true under a wing, `onHead` while a bee sits on him,
      * `lesson` how juno's lesson stands (shared/story/director.js), `hold` what else has him (courier.js step). */
-    update(dt,nextMode,state,{flying=false,onHead=false,lesson='idle',hold=null}={}){
+    update(dt,nextMode,state,{flying=false,onHead=false,lesson='idle',hold=null,put_away=false}={}){
       if(!(dt>0))return;mode=nextMode;body=state;
       if(unsaid){onNotice?.(unsaid);unsaid=null;}
       courier.step(dt,mode,body,{lesson,hold});
@@ -60,6 +60,7 @@ export async function createNeighbours({fetchData,folk,placement,scene,playerRoo
       const out=courier.story.parcels;
       // The wagon, where the courier keeps it (shared/play/wagon.js): behind him on foot, under him riding, or left behind.
       const w=courier.wagon;if(w)placeWagon(cart,w,(x,y)=>world.ground(x,y),mode==='wagon'&&body,mode==='wagon'?wagonPose(wagon,body):null);else cart.visible=false;
+      if(put_away)cart.visible=false;
       held.update(courier.items,Object.keys(out).filter(id=>out[id].at==='giver').sort(),{player:playerRoot,giver:giverRoot,wagon:w?cart:null,plain:!!courier.talking?.scene});
       if((asked-=dt)<=0){asked=PROMPT_S;shown=available()?courier.prompt(mode,body)?.text??null:null;}
       prompt.hidden=!shown||!!courier.talking;if(shown&&prompt.dataset.text!==shown){prompt.dataset.text=shown;prompt.textContent=`${shown} · E / X`;}

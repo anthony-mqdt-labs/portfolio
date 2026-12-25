@@ -11,7 +11,7 @@
  *   {event: 'request_agreed'}     the player said they will carry the parcels
  *   {event: 'news_told'}          the festival news is out, and with it winter
  *   {event: 'festival_began'}     he walked in to the festival for the first time (festival.js)
- *   {event: 'festival_over'}
+ *   {event: 'festival_over'}      he sat by the fire to the end (ending.json); leaving early is not this
  *   {event: 'ghost_run', won}     he finished the Ghost Run
  *   {event: 'course_flown'}       he flew a guided course to its end
  * An event that changes nothing (a repeat, one out of place, any other event) returns the same object,

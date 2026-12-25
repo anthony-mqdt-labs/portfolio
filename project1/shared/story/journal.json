@@ -1,0 +1,10 @@
+{
+ "version": 1,
+ "status": "draft words",
+ "note": "Kuri's journal: the first page is the question the game asks and the last is its answer. `when` is the story fact a page needs; the last page whose fact is true is the one the loading screen shows. client/web/scene.html carries the first page's words too, so they are there before anything has loaded.",
+ "pages": [
+  {"id": "arrived", "when": null, "lines": ["There is a valley. There is grass. Nobody has asked us where we came from.", "Ronin sleeps sitting up, facing the door."]},
+  {"id": "snow", "when": "news_told", "lines": ["It snowed while Ume was still talking.", "They are going to light a fire by the lake. On purpose! For fun!", "Ronin counted the ways out. I counted the cats. Sixteen."]},
+  {"id": "morning", "when": "festival_over", "lines": ["Ronin slept. All night. I checked twice.", "I kept a few of the seeds back. I hope that's allowed."]}
+ ]
+}
