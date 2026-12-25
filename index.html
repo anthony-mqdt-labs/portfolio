@@ -698,7 +698,8 @@ const CONTENT = {
    "carousel": [
      { "src": "glacial-shots/glacial-valley-lake.webp", "fit": "cover", "alt": "Glacial Valley: a turquoise lake fed by a waterfall, ringed by pine forest below granite peaks", "caption": "Lake and falls" },
      { "src": "glacial-shots/glacial-valley-overlook.webp", "fit": "cover", "alt": "Glacial Valley: a grassy hillside overlook above a winding turquoise river, with tethered balloons and granite peaks beyond", "caption": "Valley overlook" },
-     { "src": "glacial-shots/glacial-valley-paraglide.webp", "fit": "cover", "alt": "Glacial Valley: two paragliders gliding low over a still lake that mirrors the clouds and pine shoreline", "caption": "Paragliding the lake" }
+     { "src": "glacial-shots/glacial-valley-paraglide.webp", "fit": "cover", "alt": "Glacial Valley: two paragliders gliding low over a still lake that mirrors the clouds and pine shoreline", "caption": "Paragliding the lake" },
+     { "video": "glacial-shots/neko-valley-film.mp4", "poster": "glacial-shots/neko-valley-film.webp", "alt": "Neko Valley, a short film: a cat ronin draws his sword, races friends through the redwoods, paraglides over the lake and dives in to catch a fish", "caption": "Neko Valley — with sound", "audio": true, "full": true }
    ]
   },
   // {
@@ -859,7 +860,7 @@ function renderMain() {
             const media = s.video
               ? '<video class="carousel-video" src="' + esc(s.video) + '"' +
                   (s.poster ? ' poster="' + esc(s.poster) + '"' : '') +
-                  ' muted loop playsinline preload="' + (j === 0 ? 'auto' : 'none') + '"' +
+                  ' muted' + (s.full ? ' data-full' : ' loop') + ' playsinline preload="' + (j === 0 ? 'auto' : 'none') + '"' +
                   ' aria-label="' + esc(s.alt || '') + '"></video>' +
                 (s.audio ? audioToggleHTML() : '')
               : '<img class="carousel-img' + (s.fit === 'cover' ? ' carousel-img--cover' : '') + '" src="' + esc(s.src) + '" alt="' + esc(s.alt) + '"' +
@@ -1636,10 +1637,21 @@ function initCarousel(root, opts = {}) {
     stop();
     if (!auto || reducedMotion.matches || document.hidden) return;
     const video = slides[index] && slides[index].querySelector('video');
+    if (video && video.hasAttribute('data-full')) return; /* a film moves on when it ends */
     const known = video && isFinite(video.duration) && video.duration > 0;
     const delay = video ? Math.min(12000, Math.max(7000, known ? video.duration * 1000 : 8000)) : 6000;
     timer = setTimeout(() => { show(index + 1); start(); }, delay);
   }
+
+  /* a film plays through once, then the carousel moves on; enlarged, it replays */
+  slides.forEach((slide, i) => {
+    const film = slide.querySelector('video[data-full]');
+    if (film) film.addEventListener('ended', () => {
+      if (i !== index) return;
+      if (auto && !reducedMotion.matches) { show(index + 1); start(); }
+      else film.play().catch(() => {});
+    });
+  });
 
   root.addEventListener('click', (e) => {
     const audio = e.target.closest('[data-carousel-audio]');
