@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Telling change from luck · Amphidrome · Anthony Marquardt</title>
+  <meta name="description" content="A tool for simulated residents that separates real effects from chance, and how often it gets that wrong.">
+  <meta name="theme-color" content="#19151b">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Amphidrome: Telling change from luck">
+  <meta property="og:description" content="A tool for simulated residents that separates real effects from chance, and how often it gets that wrong.">
+  <meta property="og:image" content="https://anthonymarquardt.com/amphidrome/experiments/media/live.webp">
+  <link rel="canonical" href="https://anthonymarquardt.com/amphidrome/experiments/">
+  <link rel="icon" href="../../favicon.ico" sizes="32x32">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../notes.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to article</a>
+  <header class="site-header wrap">
+    <a class="brand" href="../../index.html">Anthony Marquardt</a>
+    <nav aria-label="Site"><a href="../../index.html#projects">Projects</a></nav>
+  </header>
+
+  <main id="content">
+    <article>
+      <header class="hero wrap">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="crosshair" aria-hidden="true">✦</span> Amphidrome</p>
+          <h1>Telling change from <em>luck</em></h1>
+          <p class="deck">The residents of Amphidrome form opinions of one another, and some of them never let go. I built a tool to work out where those opinions come from.</p>
+          <div class="actions">
+            <a class="button primary" href="amphidrome-experiments.md" download><span aria-hidden="true">↓</span> Download Markdown</a>
+            <button class="button secondary" type="button" data-print hidden>Print / Save PDF</button>
+          </div>
+          <noscript><p class="small">To save a PDF, print this page from your browser.</p></noscript>
+        </div>
+        <figure class="hero-figure">
+          <img src="media/live.webp" width="1468" height="563" fetchpriority="high" alt="Cutaway drawing of a three-storey neighbourhood, with small figures walking, waiting and chatting on each level and a cable car at the side.">
+          <figcaption><span>Fig. 01 <span class="muted">/ Live view</span></span><span>24 residents, second day</span></figcaption>
+        </figure>
+      </header>
+
+      <div class="folio wrap">
+        <nav class="contents" aria-label="On this page">
+          <a href="#tool"><span>01</span> The tool</a>
+          <a href="#experiment"><span>02</span> The experiment</a>
+          <a href="#false-alarms"><span>03</span> The false alarms</a>
+          <a href="#next"><span>04</span> Next steps</a>
+        </nav>
+
+        <section class="chapter" id="tool" aria-labelledby="tool-title">
+          <div class="chapter-heading">
+            <p class="eyebrow">01 / The tool</p>
+            <h2 id="tool-title">Looking inside one neighbourhood</h2>
+          </div>
+          <div class="chapter-body">
+            <p class="lead">I studied a single neighbourhood of 24 residents, spread over three storeys of a converted office block. They hold jobs, swap goods, spread stories and fill in for one another. I scripted how each person behaves. I did not script how the group behaves.</p>
+            <p>That gap is what makes the project fun and also hard to debug. If two residents fall out, it could come from low mood, an old story or a delayed cable car, and watching them will not settle it. I needed instruments.</p>
+            <dl class="recipe">
+              <div>
+                <dt><span>01</span> Question a resident</dt>
+                <dd>Select a person to read their needs, motives, memories and relationships, along with whom they would currently pause for. You can then edit one trait and see how the rest of their day departs from the original.</dd>
+              </div>
+              <div>
+                <dt><span>02</span> Map the relationships</dt>
+                <dd>Each relationship has two trust values, one per direction, and they are often unequal. One pair I captured sat at 58% one way and 85% the other. A network view plots all of them and can be rewound.</dd>
+              </div>
+              <div>
+                <dt><span>03</span> Compare events with opinions</dt>
+                <dd>Nobody in this neighbourhood ever sells a short measure. A stressed or wary customer may think they did, a competitor may claim it falsely, and both versions spread. The tool lists what each party witnessed, concluded and repeated.</dd>
+              </div>
+              <div>
+                <dt><span>04</span> Leave no fingerprints</dt>
+                <dd>It executes the actual game code, which rules out a second model going stale. State flows out of the game every second and nothing flows back. A test simulates one day with recording on and one with it off, and fails unless both cities finish the same.</dd>
+              </div>
+            </dl>
+            <figure class="formula">
+              <figcaption class="eyebrow">What makes one resident stop for another</figcaption>
+              <pre><code>openness   × 0.58
+mood       × 0.39
+trust      × 0.37
+stress     × −0.38
+outsider     −0.23   (someone from a different storey)
+favour owed  +0.12
+
+Starting a chat takes 0.59 in total. Accepting one takes 0.44.</code></pre>
+            </figure>
+            <p class="small">For two of the older residents the outsider penalty is 0.39. All the weights are hand-picked.</p>
+          </div>
+        </section>
+
+        <section class="chapter" id="experiment" aria-labelledby="experiment-title">
+          <div class="chapter-heading">
+            <p class="eyebrow">02 / The experiment</p>
+            <h2 id="experiment-title">Was it my change?</h2>
+          </div>
+          <div class="chapter-body">
+            <p class="lead">Shift one chat by a moment and the rest of the day unfolds with different encounters. Even a small variation in frame rate is enough to produce another outcome from an identical start. That makes any single before-and-after comparison worthless.</p>
+            <p>My answer is repetition. The tool simulates a batch of mornings with the edit and a batch without, varying the pace and the initial needs slightly each time. It reports an effect when the batches have no overlap, or when their means are over three standard errors apart. Anything short of that is put down to chance.</p>
+            <p>These are the results of the six experiments that ship with it:</p>
+            <table class="measurements">
+              <caption>Averages from 12 simulated mornings per row, measured after three days. Bold marks an effect the tool reported.</caption>
+              <thead><tr><th scope="col">Edit</th><th scope="col">Chats</th><th scope="col">Pairs acquainted</th><th scope="col">Mean trust</th><th scope="col">Disputes</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Unedited</th><td>126</td><td>88</td><td>57.3%</td><td>11.9</td></tr>
+                <tr><th scope="row">All residents very open</th><td><strong>176</strong></td><td><strong>112</strong></td><td><strong>59.6%</strong></td><td><strong>0</strong></td></tr>
+                <tr><th scope="row">Outsider penalty removed</th><td><strong>137</strong></td><td><strong>98</strong></td><td><strong>56.0%</strong></td><td>11.8</td></tr>
+                <tr><th scope="row">All shifts start early</th><td><strong>120</strong></td><td>86</td><td>57.1%</td><td><strong>9.4</strong></td></tr>
+                <tr><th scope="row">Grudges never fade</th><td>126</td><td>87</td><td><strong>56.3%</strong></td><td>12.0</td></tr>
+                <tr><th scope="row">One storey closed off</th><td><strong>82</strong></td><td><strong>81</strong></td><td><strong>52.9%</strong></td><td><strong>32.8</strong></td></tr>
+                <tr><th scope="row">One resident closed off</th><td>125</td><td>89</td><td>57.1%</td><td>12.0</td></tr>
+              </tbody>
+            </table>
+            <p>Three of these outcomes surprised me, and I would not have noticed any of them by eye:</p>
+            <ol class="history">
+              <li><h3>Wider circles, thinner trust</h3><p>With no penalty for outsiders, residents get to know more people, including on other storeys, while mean trust slips by around one point. I suspect the newer relationships are simply too young to be strong.</p></li>
+              <li><h3>A bystander took some of the blame</h3><p>I made all eight people on the middle storey wary. Someone who lives on another storey but works on that one, and whom I had not edited, finished 16 points lower in trust. The effect reached a person outside the experiment.</p></li>
+              <li><h3>Rushing people reduced disputes</h3><p>Stressed customers are more suspicious, so hurrying the whole neighbourhood should have raised the number of disputes. It dropped from roughly 12 to 9 instead. A fall in trading would have explained it, but I looked and that was not the cause. This one is still open.</p></li>
+            </ol>
+          </div>
+          <figure class="comparison" aria-labelledby="comparison-caption">
+            <div class="comparison-images">
+              <div class="capture before">
+                <img src="media/network-a.webp" width="1425" height="990" loading="lazy" alt="Network diagram of 24 people in three rows, joined by many light lines.">
+                <span aria-hidden="true">Unedited</span>
+              </div>
+              <div class="capture after">
+                <img src="media/network-b.webp" width="1425" height="990" loading="lazy" alt="The same network with the middle row closed off: fewer light lines, and purple dashes gathering around that row.">
+                <span aria-hidden="true">One storey closed off</span>
+              </div>
+            </div>
+            <div class="compare-controls" hidden>
+              <label for="split">Slide to compare with the unedited run</label>
+              <input type="range" id="split" min="0" max="100" value="50" aria-describedby="comparison-caption">
+              <output for="split">50%</output>
+            </div>
+            <figcaption id="comparison-caption"><span class="eyebrow">Fig. 02 / The same start, two outcomes</span> Relationships after three days. Light lines show trust and purple dashes show distrust.</figcaption>
+          </figure>
+        </section>
+
+        <section class="chapter" id="false-alarms" aria-labelledby="false-alarms-title">
+          <div class="chapter-heading">
+            <p class="eyebrow">03 / The false alarms</p>
+            <h2 id="false-alarms-title">Checking the checker</h2>
+          </div>
+          <div class="chapter-body">
+            <p class="lead">Any detector needs a false-alarm rate, so I measured this one by feeding it data that contained no effect.</p>
+            <p>I simulated 40 unedited mornings and split them at random 20,000 times. Using the default of five per side, one or more of the ten metrics was wrongly reported in roughly 10% of splits. Using 12 per side, the rate fell to around 4.5%, which is why I used 12 for the results above. Testing ten metrics together gives chance ten tries, and a proper correction for that is near the top of my to-do list.</p>
+            <div class="atlas-note">
+              <h3>The limits of these findings</h3>
+              <p>This is a study of rules I invented, with no comparison to real behaviour. A few outcomes are also baked in: customers under 17% openness assume every sale is short, so closing off a storey had to increase disputes. What I find informative is how far the effect travels.</p>
+            </div>
+            <div class="atlas-note">
+              <h3>Detectable is not the same as large</h3>
+              <p>With one storey closed off, the tool reported mean stress going from 7% to 6%, which hardly matters. The single-resident experiment is weaker than it sounds, too, because the person I picked was under 5% openness before I touched them.</p>
+            </div>
+          </div>
+          <figure class="plate">
+            <img src="media/dots.webp" width="2000" height="858" loading="lazy" alt="Dot plot with ten rows, one per metric. Grey and amber dots form separate groups for trust, distrust, chats and disputes, and overlap for mood.">
+            <figcaption><span class="eyebrow">Fig. 03 / One dot per morning</span> Results with one storey closed off. Grey dots are unedited runs and amber dots are edited ones. A clean gap between the colours means an effect. Scales differ from row to row.</figcaption>
+          </figure>
+        </section>
+
+        <section class="chapter" id="next" aria-labelledby="next-title">
+          <div class="chapter-heading">
+            <p class="eyebrow">04 / Next steps</p>
+            <h2 id="next-title">Where this goes</h2>
+          </div>
+          <div class="chapter-body">
+            <p class="lead">It is an early tool for a tiny made-up population. The part worth keeping is the method: notice something strange, question one individual, edit a single variable, and test whether the result repeats.</p>
+            <ol class="checklist">
+              <li><strong>For Amphidrome:</strong> explain the early-shift result, add the multiple-metric correction, and run experiments outside this one group of 24.</li>
+              <li><strong>For game teams:</strong> help designers trace a feud between characters, and tell a working fix from a fortunate run.</li>
+              <li><strong>For multi-agent AI systems:</strong> track which agent holds which belief, where it came from, and whether an intervention made a difference.</li>
+              <li><strong>For real communities:</strong> swap my hand-picked weights for measured ones and see what still holds. That would take field data and domain experts.</li>
+            </ol>
+            <p>I enjoy building instruments for systems with too many moving parts to reason about directly. If you are working on one, get in touch.</p>
+            <p class="small">Every figure and screenshot was produced by the tool’s sandbox city, using the live game rules. The Markdown file covers the method and lists all the results.</p>
+          </div>
+        </section>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer wrap">
+    <div><p>A Markdown copy is available to download.</p></div>
+    <div class="actions">
+      <a class="button primary" href="amphidrome-experiments.md" download><span aria-hidden="true">↓</span> Download Markdown</a>
+      <button class="button secondary" type="button" data-print hidden>Print / Save PDF</button>
+      <a class="button secondary" href="../journal/">Building Amphidrome</a>
+    </div>
+  </footer>
+  <script type="module">
+for (const button of document.querySelectorAll('[data-print]')) {
+  button.addEventListener('click', () => window.print())
+  button.hidden = false
+}
+
+const comparison = document.querySelector('.comparison')
+const split = document.querySelector('#split')
+const percentage = document.querySelector('output[for="split"]')
+
+function updateComparison() {
+  comparison.style.setProperty('--split', `${split.value}%`)
+  percentage.value = `${split.value}%`
+}
+
+split.addEventListener('input', updateComparison)
+updateComparison()
+comparison.classList.add('interactive')
+comparison.querySelector('.compare-controls').hidden = false
+  </script>
+</body>
+</html>

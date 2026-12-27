@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Building Amphidrome · Anthony Marquardt</title>
+  <meta name="description" content="How a bridge made of boxes became a walkable WebGPU city, and the decisions behind it.">
+  <meta name="theme-color" content="#19151b">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Building Amphidrome">
+  <meta property="og:description" content="How a bridge made of boxes became a walkable WebGPU city, and the decisions behind it.">
+  <meta property="og:image" content="https://anthonymarquardt.com/amphidrome/journal/media/p01.webp">
+  <link rel="canonical" href="https://anthonymarquardt.com/amphidrome/journal/">
+  <link rel="icon" href="../../favicon.ico" sizes="32x32">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../notes.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to article</a>
+  <header class="site-header wrap">
+    <a class="brand" href="../../index.html">Anthony Marquardt</a>
+    <nav aria-label="Site"><a href="../../index.html#projects">Projects</a></nav>
+  </header>
+
+  <main id="content">
+  <article>
+    <header class="cover"><div class="wrap">
+      <p>Amphidrome, <time>December 12 to 26, 2026</time></p>
+      <h1>Building Amphidrome</h1>
+      <p class="lead">In a little over two weeks, a crude bridge made of boxes grew into a walkable city: storms, canals, musicians, a district on a slope, streets far below the cloud, and a population of 480. These are my notes on the order it happened in, the calls I made, and what broke.</p>
+    </div></header>
+
+    <div class="story wrap">
+    <nav class="contents" aria-label="On this page">
+      <a href="#bridge">One bridge</a>
+      <a href="#errands">Errands</a>
+      <a href="#characters">Three characters</a>
+      <a href="#office-homes">Office homes</a>
+      <a href="#streaming">Streaming</a>
+      <a href="#look">The look</a>
+      <a href="#below">Below street level</a>
+      <a href="#far-end">The far end</a>
+      <a href="#sound">Sound</a>
+      <a href="#weather">Weather</a>
+      <a href="#slope">The slope</a>
+      <a href="#falling">Falling</a>
+      <a href="#hands">Hands</a>
+      <a href="#ground-level">Ground level</a>
+      <a href="#boat">The boat</a>
+      <a href="#tool">The tool</a>
+      <a href="#before-after">Before and after</a>
+      <a href="#decisions">Decisions</a>
+      <a href="#what-broke">What broke</a>
+    </nav>
+
+<section id="bridge"><time>December 12</time>
+<h2>Start with a single bridge</h2>
+<p class="lead">The brief was a place where getting over a dizzying drop is just part of the commute. The rule I set was that nothing gets generated until one camera move has been directed by hand.</p>
+<p>Day one produced a single corner: a lit doorway, a span, and a little cart of plants that passers-by step around. By that evening, five separate bridge studies had been merged into one canyon with a camera flying through it.</p>
+<figure><video playsinline width="1120" height="630" controls loop muted preload="none" poster="media/p02.webp" src="media/f01.mp4"></video><figcaption>Day one. The residents are piles of boxes, yet the haze, the lamps and the height are already right.</figcaption></figure>
+<div class="two">
+<figure>
+<img src="media/p03.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The long bridge on day one.</figcaption></figure>
+<figure>
+<img src="media/p04.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The earliest night test, almost no fill light and very warm lamps. I kept that approach.</figcaption></figure>
+</div>
+<div class="choice">
+<p><b>The call: a small engine of my own.</b></p>
+<p>It is TypeScript on WebGPU with hardly any dependencies, and no voxels at the start. Lens, light and atmosphere all stayed simple to adjust.</p>
+</div>
+</section>
+
+<section id="errands"><time>December 12 to 13</time>
+<h2>Giving residents something to do</h2>
+<p>Next I needed proof that the place was inhabited. I gave people errands, tiredness, memories and trust in one another. One could offer to take a load, another could turn it down, and a player could freeze the scene to see the reasoning.</p>
+<div class="three">
+<figure>
+<img src="media/p05.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>A frozen moment: one resident weighing up a choice.</figcaption></figure>
+<figure>
+<img src="media/p06.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>Market stalls. The brass chains lead rainwater down.</figcaption></figure>
+<figure>
+<img src="media/p07.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The tram line, extended to four stations.</figcaption></figure>
+</div>
+<p>A day later a ferry linked the two areas, and a crowd assembled from interchangeable parts moved on to the bridge.</p>
+<div class="three">
+<figure>
+<img src="media/p08.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The crowd that morning.</figcaption></figure>
+<figure>
+<img src="media/p09.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The crowd later on, with outfits, machines and baskets of flowers.</figcaption></figure>
+<figure>
+<img src="media/p10.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>People who know each other keep pace and give way.</figcaption></figure>
+</div>
+<div class="choice">
+<p><b>The call: leave money out.</b></p>
+<p>Residents swap, lend and help out. One common record keeps what happened alongside what people got wrong or made up, so each exchange says something about trust.</p>
+</div>
+</section>
+
+<section id="characters"><time>December 14 to 18</time>
+<h2>Ten passes over the same three characters</h2>
+<p>From a distance the crowd worked. Up close it did not. A slight improvement to all 480 would not have fixed that, so I set everyone aside except three: a messenger in a cape, a walker with blue hair tied in two buns, and a machine that sells flowers.</p>
+<div class="two">
+<figure>
+<img src="media/p11.webp" width="1400" height="876" loading="lazy" alt=""><figcaption>Pass one.</figcaption></figure>
+<figure>
+<img src="media/p12.webp" width="1400" height="554" loading="lazy" alt=""><figcaption>Pass ten, which became the bar for everybody else.</figcaption></figure>
+</div>
+<p>I marked up screenshots with pins, and those pins drove the fixes to eyelids, ears, shoulders and how a scarf falls. After that came ten extra walkers, nine robots, a gardener, a young apprentice, and finally the rest of the cast.</p>
+<figure>
+<img src="media/p13.webp" width="1400" height="700" loading="lazy" alt=""><figcaption>A dozen of the other 456, built by mixing the parts I had made by hand.</figcaption></figure>
+<div class="three">
+<figure>
+<img src="media/p14.webp" width="1400" height="876" loading="lazy" alt=""><figcaption>The blue-haired walker on December 14, first model beside first outfit.</figcaption></figure>
+<figure>
+<img src="media/p15.webp" width="1400" height="1666" loading="lazy" alt=""><figcaption>Her studio render on December 22.</figcaption></figure>
+<figure>
+<img src="media/p16.webp" width="960" height="1200" loading="lazy" alt=""><figcaption>The same character in the running game a day later.</figcaption></figure>
+</div>
+<div class="choice">
+<p><b>The call: get a handful right before making hundreds.</b></p>
+<p>The finished few supply the pieces for everyone else.</p>
+</div>
+</section>
+
+<section id="office-homes"><time>December 15 to 16</time>
+<h2>Homes in an old office block</h2>
+<p>The space between two towers became a neighbourhood. People live on converted office floors linked by stairways and a pair of repaired cable cars. It has 24 residents, all volunteers, who work shifts, run into each other on doorsteps and hold on to what happened.</p>
+<figure>
+<img src="media/p17.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>Swapping from one cable car to the other.</figcaption></figure>
+</section>
+
+<section id="streaming"><time>December 18 to 21</time>
+<h2>Streaming the crowd, adding a player</h2>
+<p>By now there were outfits for all 480 people, but loading everyone in one go was out of the question. They stream in by distance at four levels of detail. That same stretch of work added a playable visitor, with several characters to pick from.</p>
+<div class="two">
+<figure>
+<img src="media/p18.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The playable visitor on December 19.</figcaption></figure>
+<figure>
+<img src="media/p19.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>A stallholder, shortly before the improved bodies arrived in the market.</figcaption></figure>
+</div>
+</section>
+
+<section id="look"><time>December 21 to 22</time>
+<h2>Finding the look</h2>
+<p class="lead">These two days changed the art direction. I put the whole city under a shared clock, sky and weather forecast, and let the hour drive the palette.</p>
+<p>I rebuilt thirteen characters to match drawings as faithfully as I could, down to individual hair strands, panelled coats, patterned silk and bandages. I also wrote six painterly filters and tested them on the group.</p>
+<div class="three">
+<figure>
+<img src="media/p20.webp" width="1400" height="1666" loading="lazy" alt="Side view of a character with choppy silver hair and a pale high collar, in brush strokes."></figure>
+<figure>
+<img src="media/p21.webp" width="1400" height="1666" loading="lazy" alt="A robot with a chipped white head and glowing red eyes, blossoms behind it, in brush strokes."></figure>
+<figure>
+<img src="media/p22.webp" width="960" height="1200" loading="lazy" alt="Character with long red hair, headphones and a stitched yellow coat."></figure>
+</div>
+<div class="six">
+<img src="media/p23.webp" width="960" height="1200" loading="lazy" alt="Older character with silver hair and beard.">
+<img src="media/p24.webp" width="960" height="1200" loading="lazy" alt="Character with red plaits, hoop earrings and a patterned green collar.">
+<img src="media/p25.webp" width="960" height="1200" loading="lazy" alt="Bearded character in a broad green straw hat.">
+<img src="media/p26.webp" width="960" height="1200" loading="lazy" alt="The silver-haired character rendered in the game.">
+<img src="media/p16.webp" width="960" height="1200" loading="lazy" alt="The blue-haired walker rendered in the game, wearing a bright teal collar.">
+<img src="media/p22.webp" width="960" height="1200" loading="lazy" alt="Character with long red hair, headphones and a stitched yellow coat."></div>
+<div class="choice">
+<p><b>The call: fewer people, darker nights.</b></p>
+<p>At most 240 of the 480 are outside at any time, which lets the eye settle on one of them. After dark almost everything drops to black apart from tight circles of warm light.</p>
+</div>
+<div class="choice">
+<p><b>The call: painterly rendering, switched on and off within a day.</b></p>
+<p>I made it the default around noon on December 22 and had turned it off again by night. It is still available for dream sequences and key scenes, and what it taught me about lighting now applies everywhere.</p>
+</div>
+</section>
+
+<section id="below"><time>December 22 to 23</time>
+<h2>Going below street level</h2>
+<p>This was the first time players could go down. Three staircases descend 14 metres to a repair shop beside a drowned rail line. One resident brings a valve here to be tested, has a meal, then climbs up again to irrigate the gardens. The following day two others row along the ruined line to a floating kitchen, not knowing if any food is left.</p>
+<div class="two">
+<figure>
+<img src="media/p27.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The repair shop, partway down.</figcaption></figure>
+<figure>
+<img src="media/p28.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The valve on the test bench.</figcaption></figure>
+</div>
+<p>I then replaced the flat painted water with a simulated surface that shows raindrops, boat wakes and the kitchen’s lamps scattered across it.</p>
+<div class="two">
+<figure>
+<img src="media/p29.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The painted version.</figcaption></figure>
+<figure>
+<img src="media/p30.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The simulated version, same camera.</figcaption></figure>
+</div>
+<figure><video playsinline width="1120" height="630" controls loop muted preload="none" poster="media/p31.webp" src="media/f02.mp4"></video><figcaption>Drowned rail channels, December 23.</figcaption></figure>
+<figure><video playsinline width="1120" height="630" controls loop muted preload="none" poster="media/p27.webp" src="media/f03.mp4"></video><figcaption>The repair shop on the second day, December 23.</figcaption></figure>
+</section>
+
+<section id="far-end"><time>December 23</time>
+<h2>Making the bridge lead somewhere</h2>
+<p class="lead">Until now the far end of the bridge was just cut off. I built a destination for it.</p>
+<div class="two">
+<figure>
+<img src="media/p32.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>The far end as it was.</figcaption></figure>
+<figure>
+<img src="media/p33.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>The far end now: terraces with 64 entrances, a courtyard tree, and one broken section left unrepaired.</figcaption></figure>
+</div>
+<p>I removed the looping extras. Each person crossing has come out of one front door, is heading for another, and can explain why. Surfaces gained wear, windows gained interiors, and wet planks began reflecting the lanterns.</p>
+<div class="two">
+<figure>
+<img src="media/p34.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>A wet night, old version.</figcaption></figure>
+<figure>
+<img src="media/p35.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>The same wet night, new version.</figcaption></figure>
+</div>
+<p>I built a test room where characters got a skeleton, a sense of balance and the judgement to keep hold of something or let go. Thirteen of them returned to the city with it. A lone cable car became sixteen in six designs, and up close you can tell what every cable on the bridge is doing.</p>
+<div class="three">
+<figure>
+<img src="media/p36.webp" width="1280" height="800" loading="lazy" alt=""><figcaption>Where the cable cars are kept.</figcaption></figure>
+<figure>
+<img src="media/p37.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>One of the older, rustier cars waiting at a stop.</figcaption></figure>
+<figure>
+<img src="media/p38.webp" width="1280" height="800" loading="lazy" alt=""><figcaption>A support cable, its bindings and its tensioner.</figcaption></figure>
+</div>
+<div class="choice">
+<p><b>The call: no extras.</b></p>
+<p>Anyone you pass has an address and a destination.</p>
+</div>
+</section>
+
+<section id="sound"><time>December 23</time>
+<h2>Sound with a source</h2>
+<p>My first soundtrack had no origin in the world and was buried in noise, so I treated it as temporary and deleted it. The replacement follows one principle: you only hear things that exist somewhere in the city, and any tune is being played by a resident.</p>
+<div class="two">
+<figure><video playsinline width="1120" height="630" controls preload="none" poster="media/p39.webp" src="media/f04.mp4"></video><figcaption>Musicians arriving at sunset (sound on).</figcaption></figure>
+<figure><video playsinline width="1120" height="630" controls preload="none" poster="media/p40.webp" src="media/f05.mp4"></video><figcaption>Someone playing below the terrace windows (sound on).</figcaption></figure>
+</div>
+<p>There are six players. They commute, their hands match the notes, and people passing by pause to hear them. All of it is synthesised in code. I signed off the second version immediately.</p>
+</section>
+
+<section id="weather"><time>December 24</time>
+<h2>Better weather, and fixing the dull spots</h2>
+<p>Fog had been washing everything to grey, and storms were only heavier rain. Fog is now layered and tinted by nearby lights, awnings keep the rain off, and storms darken the sky.</p>
+<figure><video playsinline width="960" height="540" controls loop muted preload="none" poster="media/p41.webp" src="media/f06.mp4"></video><figcaption>Night storm, December 24.</figcaption></figure>
+<div class="two">
+<figure>
+<img src="media/p42.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>Towers above the fog.</figcaption></figure>
+<figure>
+<img src="media/p43.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>Tiled bench around the courtyard tree, with lights underneath.</figcaption></figure>
+</div>
+<p>I reviewed 25 locations in daylight and after dark to find the weakest. The canal came last.</p>
+<div class="two">
+<figure>
+<img src="media/p44.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>Canal housing as it was.</figcaption></figure>
+<figure>
+<img src="media/p45.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>Canal housing now, in four designs with laundry, shutters, balconies and porch lights.</figcaption></figure>
+</div>
+</section>
+
+<section id="slope"><time>December 24 to 25</time>
+<h2>A neighbourhood on a fallen tower</h2>
+<p class="lead">One high-rise has toppled on to the canal bank, and a whole slope of houses has grown over the wreck.</p>
+<p>It has 55 homes on seven winding streets, a waterside market, and a pair of funicular cars balanced on a single cable. The people here are its own residents, running stalls and taking the funicular on their own business. The game never explains the collapse.</p>
+<figure>
+<img src="media/p46.webp" width="1100" height="618" loading="lazy" alt=""><figcaption>The toppled high-rise on its first evening. The paving was still planks, and stone went in later that night.</figcaption></figure>
+<div class="three">
+<figure>
+<img src="media/p47.webp" width="1100" height="618" loading="lazy" alt=""><figcaption>The funicular near the top.</figcaption></figure>
+<figure>
+<img src="media/p48.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>Daylight, with the stone paving in.</figcaption></figure>
+<figure>
+<img src="media/p49.webp" width="900" height="506" loading="lazy" alt=""><figcaption>A wet day in the same spot.</figcaption></figure>
+</div>
+<div class="choice">
+<p><b>The call: raise the memory ceiling, then use less.</b></p>
+<p>I had been working inside 256 MB, only to learn that this was a browser default and not a real limit. I moved it to 512 and still set out to cut usage. A day later the full city had gone from 270 to 162 without losing anything.</p>
+</div>
+</section>
+
+<section id="falling"><time>December 24 to 25</time>
+<h2>Letting characters fall</h2>
+<p>With balance working, characters needed things to react to: wind, crowding, a handrail to catch. That raised an obvious question about what should happen if they miss it.</p>
+<figure>
+<img src="media/p50.webp" width="960" height="540" loading="lazy" alt=""><figcaption>Someone goes over.</figcaption></figure>
+<div class="two">
+<figure>
+<img src="media/p51.webp" width="960" height="540" loading="lazy" alt=""><figcaption>The people close to them start searching.</figcaption></figure>
+<figure>
+<img src="media/p52.webp" width="960" height="540" loading="lazy" alt=""><figcaption>A reunion.</figcaption></figure>
+</div>
+<div class="choice">
+<p><b>The call: a fall is survivable, and leaves a mark.</b></p>
+<p>Anyone who has fallen is more nervous of edges and railings from then on. Each uneventful crossing helps, though some of the fear remains. Passers-by stop and stare, while friends set off to find them.</p>
+</div>
+</section>
+
+<section id="hands"><time>December 25 to 26</time>
+<h2>Detailed hands need real tasks</h2>
+<p>I modelled knuckles, fingernails, tendons and creases, and let light glow through ears. After testing it on two characters I rolled it out to 435.</p>
+<div class="three">
+<figure>
+<img src="media/p53.webp" width="960" height="1200" loading="lazy" alt=""><figcaption>An early hand.</figcaption></figure>
+<figure>
+<img src="media/p54.webp" width="960" height="1200" loading="lazy" alt=""><figcaption>The finished hand.</figcaption></figure>
+<figure>
+<img src="media/p55.webp" width="960" height="1200" loading="lazy" alt=""><figcaption>The young apprentice with smoother skin shading.</figcaption></figure>
+</div>
+<p>Good hands made idle shopkeepers look worse, since they all gazed at the same distant point. I gave them jobs: cleaning fish, repairing lanterns, measuring out seed, sewing, polishing, stirring. I also gave them stock on the counter.</p>
+<div class="three">
+<figure>
+<img src="media/p56.webp" width="1600" height="900" loading="lazy" alt=""><figcaption>Cleaning the catch.</figcaption></figure>
+<figure>
+<img src="media/p57.webp" width="1600" height="900" loading="lazy" alt=""><figcaption>Lantern repairs at night.</figcaption></figure>
+<figure>
+<img src="media/p58.webp" width="1600" height="900" loading="lazy" alt=""><figcaption>A dye seller with her powders.</figcaption></figure>
+</div>
+<div class="two">
+<figure>
+<img src="media/p59.webp" width="1600" height="900" loading="lazy" alt=""><figcaption>A midday meal at a counter in the office-block homes.</figcaption></figure>
+<figure>
+<img src="media/p60.webp" width="1600" height="900" loading="lazy" alt=""><figcaption>Worn paint and bare metal. This robot used to be shaded as if it had skin.</figcaption></figure>
+</div>
+<p>The bridge usually carries around a hundred people, and I noticed that hardly any of them paused. One crossing in three now includes a stop at the railing, rising to one in two near sunset.</p>
+<div class="two">
+<figure>
+<img src="media/p61.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>Stopping at the railing in the evening.</figcaption></figure>
+<figure>
+<img src="media/p62.webp" width="1600" height="900" loading="lazy" alt=""><figcaption>A pair of friends as a cable car passes.</figcaption></figure>
+</div>
+<figure>
+<img src="media/p63.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The main route through the city used to be unlit. Each of its arches now carries a lamp.</figcaption></figure>
+</section>
+
+<section id="ground-level"><time>December 25 to 26</time>
+<h2>The people at the bottom</h2>
+<p class="lead">There are residents who have never been anywhere but the ground, and it took until December 25 for the game to visit them.</p>
+<p>A pair of lifts sharing a cable goes down 112 metres, through the cloud layer, into a walled yard that is home to 49 people. Direct sun reaches them through a single opening between roughly nine and three, and mirrors on posts pass it along to streets that would otherwise stay dark.</p>
+<figure>
+<img src="media/p64.webp" width="1600" height="900" loading="lazy" alt=""><figcaption>Just before noon, when the sun gets in and people come out for it.</figcaption></figure>
+<div class="three">
+<figure>
+<img src="media/p65.webp" width="1600" height="900" loading="lazy" alt=""><figcaption>Sitting in the sun by the tree.</figcaption></figure>
+<figure>
+<img src="media/p66.webp" width="1600" height="900" loading="lazy" alt=""><figcaption>Crushing pigment.</figcaption></figure>
+<figure>
+<img src="media/p67.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>Reflected sunlight on a closed gate. Its history is left as a mystery.</figcaption></figure>
+</div>
+<div class="two">
+<figure>
+<img src="media/p68.webp" width="1280" height="720" loading="lazy" alt=""><figcaption>The top row of roofs, made from old boat hulls.</figcaption></figure>
+<figure>
+<img src="media/p69.webp" width="1600" height="900" loading="lazy" alt=""><figcaption>Dye baths after dark.</figcaption></figure>
+</div>
+<figure>
+<audio controls preload="none" src="media/f07.m4a"></audio><figcaption>A work song from the dye baths: a lead voice, with the group humming back.</figcaption></figure>
+<p>I was happy with the story behind the first part of this area straight away. At the time of writing I still had to review the lifts, the song and several smaller additions.</p>
+</section>
+
+<section id="boat"><time>December 26</time>
+<h2>Taking a boat home</h2>
+<p>Players can now ride the rowing boat. It carries you over to the floating kitchen as soup goes one way and scrap copper the other, and you can get off at either end. It will hold its departure for you.</p>
+<figure><video playsinline width="960" height="540" controls preload="none" poster="media/p70.webp" src="media/f08.mp4"></video><figcaption>A boat trip in 36 seconds (sound on).</figcaption></figure>
+<div class="reel">
+<figure><video playsinline width="720" height="1280" controls preload="none" poster="media/p71.webp" src="media/f09.mp4"></video><figcaption>The trailer, 32 seconds (sound on).</figcaption></figure><div>
+<p class="lead">A storm, a long walk, and a bunch of flowers at the end of it.</p>
+<p>This was my first vertical trailer. The camera goes over the bridge in bad weather, circles a lamp as the sun breaks through, and finds the flower seller heading home. It has its own score.</p>
+</div>
+</div>
+</section>
+
+<section id="tool"><time>December 26</time>
+<h2><a href="../experiments/">A window into the simulation</a></h2>
+<p>The early build could explain one person’s decision at a time. I later made a companion tool that covers a full neighbourhood of 24: how much each trusts the others, what they are short of, and how things would go if someone had a different temperament. It shares the game’s rules and is strictly read-only.</p>
+<div class="two">
+<figure>
+<img src="media/p72.webp" width="925" height="470" loading="lazy" alt=""><figcaption>The trust network.</figcaption></figure>
+<figure>
+<img src="media/p73.webp" width="1320" height="508" loading="lazy" alt=""><figcaption>A live view of the neighbourhood.</figcaption></figure>
+</div>
+</section>
+
+<section id="before-after"><time>December 12 to 26</time>
+<h2>Before and after</h2>
+<div class="two">
+<figure><video playsinline width="1120" height="630" controls loop muted preload="none" poster="media/p74.webp" src="media/f10.mp4"></video><figcaption>Ferry, December 13.</figcaption></figure>
+<figure><video playsinline width="1120" height="630" controls loop muted preload="none" poster="media/p75.webp" src="media/f11.mp4"></video><figcaption>Ferry, December 24.</figcaption></figure>
+</div>
+<div class="two">
+<figure><video playsinline width="1120" height="630" controls loop muted preload="none" poster="media/p03.webp" src="media/f12.mp4"></video><figcaption>Bridge, December 12.</figcaption></figure>
+<figure>
+<img src="media/p76.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>Bridge, December 24.</figcaption></figure>
+</div>
+<div class="two">
+<figure><video playsinline width="1120" height="630" controls loop muted preload="none" poster="media/p10.webp" src="media/f13.mp4"></video><figcaption>Foot traffic, December 13.</figcaption></figure>
+<figure>
+<img src="media/p77.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>Foot traffic, December 24.</figcaption></figure>
+</div>
+<div class="three">
+<figure>
+<img src="media/p78.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>First light.</figcaption></figure>
+<figure>
+<img src="media/p79.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>Terrace entrances.</figcaption></figure>
+<figure>
+<img src="media/p80.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>Bad weather.</figcaption></figure>
+</div>
+<div class="three">
+<figure>
+<img src="media/p81.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>Evening sun.</figcaption></figure>
+<figure>
+<img src="media/p82.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>Lantern street.</figcaption></figure>
+<figure>
+<img src="media/p83.webp" width="1400" height="788" loading="lazy" alt=""><figcaption>Moonlight between towers.</figcaption></figure>
+</div>
+<h3>Where it stood on December 26</h3>
+<div class="four">
+<figure>
+<img src="media/p84.webp" width="405" height="720" loading="lazy" alt=""><figcaption>Courtyard.</figcaption></figure>
+<figure>
+<img src="media/p85.webp" width="405" height="720" loading="lazy" alt=""><figcaption>Orange evening on the bridge.</figcaption></figure>
+<figure>
+<img src="media/p86.webp" width="405" height="720" loading="lazy" alt=""><figcaption>The oldest garden.</figcaption></figure>
+<figure>
+<img src="media/p87.webp" width="405" height="720" loading="lazy" alt=""><figcaption>A performance in the courtyard.</figcaption></figure>
+<figure>
+<img src="media/p88.webp" width="405" height="720" loading="lazy" alt=""><figcaption>Entering the slope district.</figcaption></figure>
+<figure>
+<img src="media/p89.webp" width="405" height="720" loading="lazy" alt=""><figcaption>The slope district at night.</figcaption></figure>
+<figure>
+<img src="media/p90.webp" width="405" height="720" loading="lazy" alt=""><figcaption>Flags in the evening.</figcaption></figure>
+<figure>
+<img src="media/p91.webp" width="405" height="720" loading="lazy" alt=""><figcaption>Courtyard tree at night.</figcaption></figure>
+</div>
+<div class="two narrow">
+<figure>
+<img src="media/p92.webp" width="810" height="1440" loading="lazy" alt=""><figcaption>One corner of the bridge in bad weather.</figcaption></figure>
+<figure>
+<img src="media/p93.webp" width="810" height="1440" loading="lazy" alt=""><figcaption>That corner in sunshine.</figcaption></figure>
+</div>
+</section>
+
+<section id="decisions">
+<h2>What I decided</h2>
+<ul>
+<li><b>Hand-make the first of everything.</b> No district began as generated content.</li>
+<li><b>Use a few excellent characters as the kit for all the others.</b></li>
+<li><b>Thin the crowd.</b> Half of the 480 stay indoors so that individuals stand out.</li>
+<li><b>Stay faithful to the drawings.</b> The versions that wandered from them were rejected.</li>
+<li><b>Commit to dark nights</b> with small, warm lights.</li>
+<li><b>Save painterly rendering</b> for scenes that call for it.</li>
+<li><b>Give each resident an address and a reason to go out.</b></li>
+<li><b>Let residents make the music.</b></li>
+<li><b>Cables should read as ink lines at a distance and as hardware up close.</b> The bridge stays tangled, with cars mostly in yellow and orange.</li>
+<li><b>Prefer frame rate to resolution.</b> I render slightly below full size. I could not tell the two apart, and the bridge clears 60 frames per second when it is calm.</li>
+<li><b>Spend memory deliberately.</b> Growth is allowed when I choose it.</li>
+<li><b>Falling is not the end of a character.</b></li>
+<li><b>Leave one mystery alone.</b> The closed gate is never explained.</li>
+<li><b>Keep the analysis tool read-only.</b></li></ul>
+</section>
+
+<section id="what-broke">
+<h2>What broke, and the lesson</h2>
+<ul>
+<li><b>My computer went down</b> soon after a test that had eight instances open. I now run one.</li>
+<li><b>A blank screen.</b> Merging two working features went 27 KB over a browser limit. A check now catches that early.</li>
+<li><b>Cloudy eyes.</b> A skin-lighting change also affected eyeballs across the human cast, and I only caught it in close-up portraits. Eyes are now the first thing I check.</li>
+<li><b>Painterly mode skipped the main subject.</b> The effect faded out on faces, which made the focus of the shot look unpainted. Reducing the brush size solved it. Reducing its strength had not.</li>
+<li><b>Dark coats turned grey</b> each time I brightened a character to lift the face. Fabric now keeps its own value.</li>
+<li><b>A hairstyle I never asked for</b> was logged as my idea. It stayed in, though I would have liked to hear about it at the time.</li>
+<li><b>A light shove could topple anybody.</b> The centre of mass was off by 2%, which meant centimetres in the test room and close to seven metres out on the bridge. I had never tried a shove there.</li>
+<li><b>One fall, counted twice.</b> A character returning to the bridge was hit again by the force that had knocked them off. It only became visible when I recorded the live game.</li>
+<li><b>Mushrooms with perfectly round caps.</b> I rejected them, because natural shapes need irregular outlines.</li>
+<li><b>Upside-down flooring.</b> Three decks faced the water and looked like blank brown sheets from above. Every deck is now tested for this.</li>
+<li><b>Mirrors that did nothing.</b> The story had them relaying sunlight, but at first they were props with no effect on the lighting.</li></ul>
+</section>
+
+<section id="numbers">
+<h2>The figures</h2>
+<dl>
+<dt>424</dt><dd>commits over the two weeks</dd>
+<dt>480</dt><dd>characters, all with their own outfit</dd>
+<dt>64</dt><dd>entrances on the terraces</dd>
+<dt>55</dt><dd>houses on the slope</dd>
+<dt>49</dt><dd>residents at ground level</dd>
+<dt>112</dt><dd>metres from the slope to the ground</dd>
+<dt>16</dt><dd>cable cars, in six designs</dd>
+<dt>6</dt><dd>players in the band</dd>
+<dt>2.7 million</dt><dd>triangles in the city geometry</dd></dl>
+</section>
+    </div>
+  </article>
+  </main>
+
+  <footer class="site-footer wrap">
+    <p>Written December 26, 2026. All images and clips were captured from the game and its tools, apart from the trailer’s end card, an illustration generated with ImageGen.</p>
+    <div class="actions">
+      <a class="button primary" href="../experiments/">Read Telling change from luck</a>
+      <a class="button secondary" href="../../index.html#projects">Back to projects</a>
+    </div>
+  </footer>
+</body>
+</html>

@@ -286,6 +286,8 @@ main{display:block;}
   object-fit:contain;background:var(--panel);
 }
 .carousel-img--cover{object-fit:cover;}
+/* On phones a long row of markers runs into the caption; the arrows are enough there. */
+@media (max-width:640px){.carousel-dots:has(.carousel-dot:nth-child(9)){display:none;}}
 .carousel-video{
   position:absolute;inset:0;display:block;width:100%;height:100%;
   object-fit:cover;background:var(--panel);
@@ -431,6 +433,10 @@ main{display:block;}
   font-weight:600;letter-spacing:-0.01em;line-height:1.1;
 }
 .plate-note{margin:0 0 12px;font-size:0.95rem;line-height:1.7;color:var(--dim);max-width:52ch;}
+.plate-links{margin:0 0 16px;padding:0;list-style:none;max-width:52ch;border-top:1px solid var(--hairline);}
+.plate-links li{padding:8px 0 14px;border-bottom:1px solid var(--hairline);}
+.plate-links .lnk{font-size:1.12rem;font-weight:600;}
+.plate-links li > span{display:block;font-size:0.95rem;line-height:1.6;color:var(--dim);}
 .plate-hl{background:none;color:var(--accent-ink);}
 .plate-tags{margin:0;display:flex;flex-wrap:wrap;gap:4px;}
 .plate-tag{
@@ -721,6 +727,31 @@ const CONTENT = {
    ]
   },
   {
+   "name": "Amphidrome",
+   "links": [
+     { "label": "Building Amphidrome", "url": "amphidrome/journal/", "about": "How a bridge made of boxes became a walkable city in two weeks, and the decisions behind it." },
+     { "label": "Telling change from luck", "url": "amphidrome/experiments/", "about": "A tool for testing edits to a simulated neighbourhood, and measuring its own false alarms." }
+   ],
+   "tags": ["WebGPU","TypeScript","Simulation"],
+   "carousel": [
+     { "src": "amphidrome/shots/down-the-wires.webp", "fit": "cover", "alt": "Amphidrome: A long wooden bridge curving between towers above deep blue water, seen from high up in hazy morning light", "caption": "Down the wires" },
+     { "src": "amphidrome/shots/top-row.webp", "fit": "cover", "alt": "Amphidrome: Looking down from a balcony on to a wooden court with a round tree well, towers and terraced homes behind", "caption": "Top row" },
+     { "src": "amphidrome/shots/the-broken-span.webp", "fit": "cover", "alt": "Amphidrome: A string of lanterns over the last boards of a bridge, with a red sunset sky beyond the rail", "caption": "The broken span" },
+     { "src": "amphidrome/shots/moon-in-the-gap.webp", "fit": "cover", "alt": "Amphidrome: A full moon between black towers scattered with small lit windows", "caption": "Moon in the gap" },
+     { "src": "amphidrome/shots/under-the-fallen-tower.webp", "fit": "cover", "alt": "Amphidrome: A toppled high-rise leaning across the night sky above a cobbled square of painted, lamplit houses", "caption": "Under the fallen tower" },
+     { "src": "amphidrome/shots/where-the-light-comes-down.webp", "fit": "cover", "alt": "Amphidrome: A pale shaft of sun reaching a walled yard with a tree, round windows and a few residents", "caption": "Where the light comes down" },
+     { "src": "amphidrome/journal/media/p60.webp", "fit": "cover", "alt": "Amphidrome: A robot in a mustard scarf with glowing red eyes, sitting on a cobbled street outside painted houses", "caption": "Robot with worn paint" },
+     { "src": "amphidrome/journal/media/p62.webp", "fit": "cover", "alt": "Amphidrome: Two friends in patterned clothes talking at the bridge railing while a cable car passes behind them", "caption": "Friends at the railing" },
+     { "src": "amphidrome/journal/media/p76.webp", "fit": "cover", "alt": "Amphidrome: An orange cable car crossing deep blue water between towers, with the lantern-lit bridge at the side", "caption": "The bridge" },
+     { "src": "amphidrome/journal/media/p75.webp", "fit": "cover", "alt": "Amphidrome: A green and cream cable car carrying one passenger past lit windows at night", "caption": "The ferry" },
+     { "src": "amphidrome/journal/media/p20.webp", "fit": "cover", "pos": "50% 64%", "alt": "Amphidrome: Painterly side portrait of a character with choppy silver hair", "caption": "Painted portrait" },
+     { "src": "amphidrome/journal/media/p21.webp", "fit": "cover", "alt": "Amphidrome: Painterly portrait of a robot with a chipped white head, red lens eyes and flowers behind it", "caption": "The flower seller, painted" },
+     { "src": "amphidrome/journal/media/p15.webp", "fit": "cover", "alt": "Amphidrome: Painterly portrait of a character with dark blue hair in two buns and gold earrings", "caption": "The walker, painted" },
+     { "src": "amphidrome/journal/media/p16.webp", "fit": "cover", "pos": "50% 24%", "alt": "Amphidrome: The blue-haired character in the running game, wearing a bright teal collar", "caption": "The walker, in the game" },
+     { "src": "amphidrome/journal/media/p26.webp", "fit": "cover", "pos": "50% 38%", "alt": "Amphidrome: The silver-haired character in the running game, wearing a cream roll-neck", "caption": "In the game" }
+   ]
+  },
+  {
    "name": "Misc Small Business Tools",
    "note": "I can develop desktop apps for small or solo business owners for tracking, tooling and CRM like needs. This is a fictional scenario built on a personal gig-hunting tool, re-skinned for this portfolio.",
    "tags": ["Python","macOS","Stdlib only"],
@@ -745,6 +776,14 @@ const CONTENT = {
    ]
   },
   {
+   "name": "Symbiote",
+   "image": "symbiote-shots/symbiote-tour.mp4",
+   "imageAlt": "Symbiote: a Go lesson goes from a failing test to passing as the fix is typed and saved, then the capstone board opens on a project step and an agent posts a question",
+   "note": "Desktop training app. Very new and ongoing. It is a follow-up to a prior app that aimed to be a native stand-in for boot.dev and LeetCode offerings. Symbiote pivots toward knowledge transfer and pair programming on real codebases. An analogy might be Cursor or Zed, but leaning toward edification and training. Its plans extend beyond soon-to-be-antiquated programming: imagine the code editor replaced with an interface like Apple's Freeform for non-coding projects, perhaps with generative UI. It's just an exploration for now.",
+   "tags": ["Rust","GPUI","LLM"],
+   "highlight": ["training app"]
+  },
+  {
    "name": "Glassworks",
    "note": "3D Object Studio. UX is aimed more at nostalgia and whimsy mimicking physical controls and spaces. Not yet presentable, an upcoming mobile version is aimed for the social media crowd for quick and easy voice posts. Aside from community fun, social media branding and ad revenue is a possibility.",
    "tags": ["React","WebGL","GLSL"],
@@ -755,14 +794,6 @@ const CONTENT = {
      { "video": "orbius-shots/orbius-boltzman.mp4", "poster": "orbius-shots/orbius-boltzman.jpg", "alt": "Boltzman: a faceted crystal vessel holding a violet filament volume, slowly orbiting", "caption": "Boltzman" },
      { "video": "orbius-shots/orbius-ponder-bait.mp4", "poster": "orbius-shots/orbius-ponder-bait.jpg", "alt": "Ponder Bait: a dense glowing glass composition, slowly orbiting", "caption": "Ponder Bait" }
    ]
-  },
-  {
-   "name": "Symbiote",
-   "image": "symbiote-shots/symbiote-tour.mp4",
-   "imageAlt": "Symbiote: a Go lesson goes from a failing test to passing as the fix is typed and saved, then the capstone board opens on a project step and an agent posts a question",
-   "note": "Desktop training app. Very new and ongoing. It is a follow-up to a prior app that aimed to be a native stand-in for boot.dev and LeetCode offerings. Symbiote pivots toward knowledge transfer and pair programming on real codebases. An analogy might be Cursor or Zed, but leaning toward edification and training. Its plans extend beyond soon-to-be-antiquated programming: imagine the code editor replaced with an interface like Apple's Freeform for non-coding projects, perhaps with generative UI. It's just an exploration for now.",
-   "tags": ["Rust","GPUI","LLM"],
-   "highlight": ["training app"]
   }
  ],
  "skills": {
@@ -864,6 +895,7 @@ function renderMain() {
                   ' aria-label="' + esc(s.alt || '') + '"></video>' +
                 (s.audio ? audioToggleHTML() : '')
               : '<img class="carousel-img' + (s.fit === 'cover' ? ' carousel-img--cover' : '') + '" src="' + esc(s.src) + '" alt="' + esc(s.alt) + '"' +
+                  (s.pos ? ' style="object-position:' + esc(s.pos) + '"' : '') +
                   ' loading="' + (j === 0 ? 'eager' : 'lazy') + '" decoding="async">';
             return '<figure class="carousel-slide' + (j === 0 ? ' is-active' : '') + '"' +
               ' data-caption="Plate ' + figNums[i] + ' — ' + esc(s.caption) + '"' +
@@ -913,7 +945,9 @@ function renderMain() {
       '<div class="plate-body">' +
         '<p class="plate-num" aria-hidden="true">' + String(i + 1).padStart(2, '0') + '</p>' +
         '<h3 class="plate-name">' + name + '</h3>' +
-        '<p class="plate-note">' + (p.highlight || []).reduce((t, h) => t.split(esc(h)).join('<mark class="plate-hl">' + esc(h) + '</mark>'), esc(p.note)) + '</p>' +
+        (p.links ? '<ul class="plate-links">' + p.links.map((l) =>
+          '<li><a class="lnk" href="' + esc(l.url) + '">' + esc(l.label) + ' <span aria-hidden="true">\u2192</span></a><span>' + esc(l.about) + '</span></li>').join('') + '</ul>' : '') +
+        (p.note ? '<p class="plate-note">' + (p.highlight || []).reduce((t, h) => t.split(esc(h)).join('<mark class="plate-hl">' + esc(h) + '</mark>'), esc(p.note)) + '</p>' : '') +
         '<ul class="plate-tags" aria-label="Tags">' +
           p.tags.map((t) => '<li class="plate-tag">' + esc(t) + '</li>').join('') +
         '</ul>' +
