@@ -13,6 +13,8 @@ export function createLoadingScreen() {
   const begin=document.getElementById('loading-begin');
   const title=document.getElementById('loading-title'),journalTitle=title.textContent;
   const RESET_FOOTNOTE='Take a breath. We’re getting the whole place ready.';
+  // The hand (loading-sketch.js) has the valley drawn and coloured by this share of the loading.
+  const SKETCHED=.94;
   let handler=null;
   begin.addEventListener('click',()=>{
     if(!handler||begin.disabled)return;
@@ -24,6 +26,7 @@ export function createLoadingScreen() {
   function showBar(value){
     const v=Math.max(0,Math.min(1,Number.isFinite(value)?value:0));
     progress.max=1;progress.value=v;percent.textContent=`${Math.round(v*100)}%`;
+    globalThis.journalSketch?.to(v/SKETCHED,v>=1);
   }
   function reset(){
     handler=null;begin.hidden=true;begin.disabled=false;begin.textContent='Step into the meadow';
@@ -31,9 +34,8 @@ export function createLoadingScreen() {
   }
   reset();
   return {
-    // The line sketch stays up while the world's asset files arrive (step 1→2);
-    // the coloured journal fades over it once the last one lands.
-    phase(text,step){if(message.textContent!==text)message.textContent=text;showBar(Math.min(4,step)/5);if(step>=2)screen.dataset.art='journal';},
+    // The hand finishes the picture itself; without it, the finished picture comes in once the world's files have arrived.
+    phase(text,step){if(message.textContent!==text)message.textContent=text;showBar(Math.min(4,step)/5);if(step>=2&&!globalThis.journalSketch)screen.dataset.art='journal';},
     /** Warm-up progress in [0,1]. The bar only ever moves forward: a step that
      * resets and re-settles must not look like the world un-preparing itself. */
     meter(value,text){

@@ -107,6 +107,24 @@ export function cloudForm(seed,extent){
  // The lean tilts the shape a little, steepening it by under 1%; 2% covers it.
  return {billows:packed,form:[aspect,frequency,gain,width],rate:gradient*Math.max(1,aspect)*1.02,support:1.09+.41*gain};
 }
+/** cloudDensity below, for one point on the CPU: how thick the cloud is there, 0..1. `cell`: {centre, extent, seed, billows, form};
+ * `wind` [x, z] and `time` as the shader has them. Slow (microseconds): for placing a thing in a cloud, not for drawing one. */
+export function cloudDensityAt([wx,wy,wz],{centre,extent,seed,billows,form},wind,time){
+ const px=(wx-centre[0])/extent[0],py=(wy-centre[1])/extent[1],pz=(wz-centre[2])/extent[2],edge=.5-Math.max(Math.abs(px),Math.abs(py),Math.abs(pz));
+ if(edge<=0)return 0;
+ const step=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);},rise=Math.max(0,Math.min(1,py+.5));
+ const speed=Math.max(Math.hypot(...wind),1e-4),w0=wind[0]/speed,w1=wind[1]/speed;let x=px-w0*CLOUD_LEAN*rise*rise,z=pz-w1*CLOUD_LEAN*rise*rise;const y=py*form[0];
+ const trail=Math.max(0,x*w0+z*w1-CLOUD_TRAIL_START);x-=w0*trail*CLOUD_TRAIL;z-=w1*trail*CLOUD_TRAIL;
+ let shape=1.2-Math.hypot(x*2.25,(y-billows[1])*billows[3],z*2.3);
+ for(let j=4;j<billows.length;j+=4)shape=Math.max(shape,1-Math.hypot(x-billows[j],y-billows[j+1],z-billows[j+2])*billows[j+3]);
+ if(shape<-.501)return 0;
+ const drift=time*.6/form[3],qx=(x-wind[0]*drift)*form[1]+seed*.137,qy=y*form[1]+seed*.071,qz=(z-wind[1]*drift)*form[1],gain=form[2];
+ const n=cloudNoiseAt(qx,qy,qz),smear=step(0,.25,trail);
+ shape+=((n[0]-.5)*.82-(1-n[1])*.3)*gain-(1-cloudNoiseAt(qx*.43+.31,qy*.43+.17,qz*.43+.53)[1])*.18*gain-(1-cloudNoiseAt(qx*1.6+.71,qy*1.6+.29,qz*1.6+.13)[1])*.12*gain
+  -(1-cloudNoiseAt(qx*2.7,qy*2.7,qz*2.7)[2])*.1*gain*(1.4-.9*rise+1.6*smear);
+ shape*=1.5*form[1]/1.15;
+ return step(-.09,.14-.11*rise,shape)*(1-.45*smear)*step(0,.05,y+.5*form[0]-(n[0]-.5)*.05)*step(0,.06,edge);
+}
 export const CLOUD_DENSITY_GLSL=`
 uniform vec4 uBillow[${CLOUD_BILLOWS}];uniform vec4 uForm;
 #ifdef CLOUD_EMPTY_SKIP

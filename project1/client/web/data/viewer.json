@@ -2,8 +2,12 @@
   "version": 1,
   "fetched": [
     {
-      "path": "client/web/art/loading/journal-neko-valley-v1.png",
-      "sha256": "cce7accc96d8bc81c6dd141c6547f71cd15501526b25defac98d77259af3f479"
+      "path": "client/web/art/loading/journal-valley-strokes-v1.bin",
+      "sha256": "1c98fda8b864481aa7fbe6ffd8a15c2e313e3cd059ad13d092dd471348ee68b5"
+    },
+    {
+      "path": "client/web/art/loading/journal-valley-v1.jpg",
+      "sha256": "152092e5fe80e5285d43cbd2676ed4460b68faf710beb642090bb316cca4fb5f"
     },
     {
       "path": "client/web/assets/audio/character/charge.wav",
@@ -47,7 +51,7 @@
     },
     {
       "path": "client/web/scene.html",
-      "sha256": "e58553c1d2e8866543402242c372ab37a24c33f058d24ba5c27e5161a98f532b"
+      "sha256": "ef2efe09c4adc1c5d354acc71fe9cdd4ef29006274966e1a4c33bd87e88f1b53"
     },
     {
       "path": "client/web/src3d/acting.js",
@@ -123,11 +127,15 @@
     },
     {
       "path": "client/web/src3d/cloud-field.js",
-      "sha256": "bd8c9fc11aa8ed77e8ea3a17d4e908d9ed9bcbf22d8df1398269fa10759977fb"
+      "sha256": "17e1d815cc75ce7d91fd7b35084fcf352512fe8185521ddb01864c1a89a064f3"
     },
     {
       "path": "client/web/src3d/cloud-lighting.js",
       "sha256": "396e1e5d34f5f3bfa5abc9b677721668b8344b9dd3a59d5ea3fb847470f37110"
+    },
+    {
+      "path": "client/web/src3d/cloud-orb.js",
+      "sha256": "32387e3e52aed100439c2527c56d5ab8a6b46f17838cd4b718594c346335fbf2"
     },
     {
       "path": "client/web/src3d/cloud-reprojection.js",
@@ -151,7 +159,7 @@
     },
     {
       "path": "client/web/src3d/controls-view.js",
-      "sha256": "02355f5adc445d4fad216a3a3bccfb52c43cf98f8bbefdc617aab573c139f218"
+      "sha256": "574a939a4d61f590471b64f268d565264e409024cc6b639e3978427948d9d107"
     },
     {
       "path": "client/web/src3d/controls.js",
@@ -370,12 +378,16 @@
       "sha256": "b05fda31ed07ef8a1c6498e7a86354cc61c07d8fb600e1744c9a49129ae2e757"
     },
     {
+      "path": "client/web/src3d/loading-sketch.js",
+      "sha256": "ddfbf9fe820012cbcc3790d8836c24f5ed52e590b32a6751a7aca94e1d5eec81"
+    },
+    {
       "path": "client/web/src3d/loading.js",
-      "sha256": "f6a0a7f3486fdda1a22c01f5c59a6a5a9825e711f650a0caff1c8a24136ecac6"
+      "sha256": "d0a2151357b28b0992e11ccadf687252d9ec2edc65b5beaf6c295c8e72c2278c"
     },
     {
       "path": "client/web/src3d/main.js",
-      "sha256": "98205b3d0a79a4ea2d4409c8c07f1156caca6f647fa464e135d6473ca60231e5"
+      "sha256": "53fd9360ab3e5abc9e802519810910caa52c3212f93df2ed1f8a0e59d850500e"
     },
     {
       "path": "client/web/src3d/meadow-shading.js",
@@ -635,7 +647,7 @@
     },
     {
       "path": "client/web/src3d/version.js",
-      "sha256": "8db50bfe326ba855ea0dee2be3e79b499042e3cdc929e8f0cbd00f31ddbc7544"
+      "sha256": "d67a1f0055454c86badc77be60f1cfc67b97b597bbe999004fbb6729cc2c1157"
     },
     {
       "path": "client/web/src3d/visibility-feather.js",
@@ -668,6 +680,10 @@
     {
       "path": "client/web/src3d/wet-meadow.js",
       "sha256": "ffc8a16a03e17e5936fdbed2d4cb8cb68a7884c4eeb201a2f4dbc4c3306e400e"
+    },
+    {
+      "path": "client/web/src3d/wind-vision.js",
+      "sha256": "6da672f0d52306b27665e3fb0607621009783fbf3b7a7c36429c3a518181857f"
     },
     {
       "path": "client/web/src3d/winter.js",

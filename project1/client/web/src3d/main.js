@@ -13,6 +13,7 @@ import {stepScenicCourse} from '../../../shared/activities/scenic-course.js';
 import {createRiverGranite} from '../../../shared/activities/river-surface.js';
 import {buildRiverGranite} from './river-granite.js';
 import {createAirCues,createMeadowAir} from './air-cues.js';
+import {createWindVision} from './wind-vision.js';
 import {packMeadowStands,meadowDrynessAt,waterFieldSampler} from './meadow-shading.js';
 import {chooseStoneSites,stoneSite,stoneClearing,seepScore,seepSite,deadfallSite,screeScore,screeFan,outcropScore,outcropSite,logClearing,talusAt,talusApron} from './moraine.js';
 import {traceRill,rillClearing,rillBanks,rillWaterAt,buildRills} from './rills.js';
@@ -49,6 +50,7 @@ import {buildRopeSwings,gorgeCrossing,createRopeCues} from './rope-swings.js';
 import { parseGLB, applyImageBytes, mergePrimitives } from './glb.js';
 import { makeSky, style } from './style.js';
 import { createCloudPass } from './clouds.js';
+import { createCloudOrb } from './cloud-orb.js';
 import {createActorShadows,snappedShadowAnchor} from './actor-shadow.js';
 import { createResolutionGovernor, createQualityGate } from './flight-quality.js';
 import {createFramePacer,WEB_FPS,WEB_FRAME_MS} from './frame-pacing.js';
@@ -810,7 +812,7 @@ export async function main() {
   function stepLeave(dt){
     const pads=navigator.getGamepads?.()??[],down=[...pads].some(p=>p?.connected&&p.buttons[13]?.pressed),toy=[...pads].some(p=>p?.connected&&p.buttons[12]?.pressed);
     if(down&&!padLeave&&canLeave())leaveTag('quit');padLeave=down;
-    if(toy&&!padToy)neighbours?.useToy();padToy=toy;  // A7: D-pad up uses the toy in his hands (left is the unicycle)
+    if(toy&&!padToy){if(flightConfig.modes[navigation.mode])seeWind();else neighbours?.useToy();}padToy=toy;  // A7: D-pad up uses the toy in his hands (left is the unicycle)
     if(!leaveGesture)return;
     const g=leaveGesture,span=g.kind==='up'?1.2:1.7;g.t+=dt;
     if(g.t>=span){leaveGesture=null;character.gesture.shoo=0;character.gesture.wave=0;return;}
@@ -912,8 +914,14 @@ export async function main() {
   siteSelect.addEventListener('change',()=>{if(siteSelect.value==='here')return;siteSelect.querySelector('option[value="here"]')?.remove();if(rideModes.includes(navigation.mode)||navigation.mode==='unicycle'||flightConfig.modes[navigation.mode])setActivity(navigation.mode);});
   document.getElementById('launch').addEventListener('click',()=>{if(flightConfig.modes[navigation.mode]&&navigation.state.grounded){navigation.launchHere();return;}setActivity(['orbit','fly','walk'].includes(modeSelect.value)?'paraglider':modeSelect.value);if(flightConfig.modes[navigation.mode]&&navigation.state.grounded)navigation.launchHere();});
   // The bearing is where the wind comes from; it blows toward the opposite one, and north is scene -z.
+  // Wind vision: G in flight. Once a visit it comes by itself, a few seconds after the first launch.
+  const windVision=createWindVision(renderer,camera,{air:(x,y,z)=>navigation.sampleEnvironment(x,y,z),floor:(x,y)=>ground.height(x,y)??0});
+  let windShown=false,windAloft=0;
+  const seeWind=()=>{const s=navigation.state;if(flightConfig.modes[navigation.mode]&&s&&windVision.look(new T.Vector3(s.x,s.z,-s.y)))windShown=true;};
+  window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!document.body.dataset.menu&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))seeWind();});
   const airCues=createAirCues((x,y,z)=>navigation.sampleEnvironment(x,y,z),ground,{renderer});
   const meadowWind=navigation.fixedEnvironmentSampler({horizontalOnly:true});
+  const cloudOrb=createCloudOrb({atmosphere:worldmap.atmosphere,style,floor:(x,y)=>ground.height(x,y)??0});scene.add(cloudOrb.mesh);
   const meadowAir=createMeadowAir(meadowWind.sample,ground,{
     x:cover.offsetX,z:-(cover.offsetY+cover.quad*cover.resolution),span:cover.quad*cover.resolution,
   });
@@ -1565,12 +1573,12 @@ export async function main() {
   // Read-only inspection hook used for repeatable visual/performance checks.
   const visibilityToggle=document.getElementById('visibility-spotlight'),adaptiveToggle=document.getElementById('adaptive');
   const playerVisibility=createPlayerVisibility(camera,renderer,[placements.group,forest.group,geology?.group,riverGranite.group,gorgeGranite.group,gondola.group].filter(Boolean),[placements.group,gondola.group]);
-  window.tumbler = { waterWaves, underwater, get arena(){return arena;},get ending(){return ending;},kuriPages, catFur, setFur, ghostRace, raceCourse, ropeSwings, rockBake, neighbours, talkScene, folkLayer:folk, buddy, winter, festival, fogFlow, fogWake, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
+  window.tumbler = { cloudOrb, windVision, waterWaves, underwater, get arena(){return arena;},get ending(){return ending;},kuriPages, catFur, setFur, ghostRace, raceCourse, ropeSwings, rockBake, neighbours, talkScene, folkLayer:folk, buddy, winter, festival, fogFlow, fogWake, ropeLights, hitTest, sunSeen, lightPresets, underwater, waterContacts, waterRipples, mirror:{get enabled(){return reflectionSelect.value!=='off';},set enabled(on){reflectionSelect.value=on?'layered':'off';},
     get mode(){return reflectionSelect.value;},set mode(v){if(['off','mirror','layered'].includes(v))reflectionSelect.value=v;},layered,movers,probes:probeData,keep:mirrorKeep,get stats(){return reflectionSelect.value==='layered'?layered?.stats:mirror?.stats;},get target(){return mirror?.target;},get scale(){return mirror?.scale;},set scale(v){if(mirror)mirror.scale=v;},get reach(){return mirror?.reach;},set reach(v){if(mirror)mirror.reach=v;}},falls,organoid,tutor,boltzman,guided,parakiteTour,playerUI,setUiMode,arriveAt,places,startParakite,startParamotor,passTime,mountainMapStats,play,toTumbleHill,setTumbleMode, folk:folk.api,gondola,airCues,riverGranite,gorgeGranite,walkHeight,meadowAir,meadowWind,generators,startup,begin:beginGame,flightRig, distantTreeShadows, scene, camera, renderer, controls, navigation, character, firstPerson, paraSignals, paraPass, paraStreaks, soundscape, salvage, ride: { config: rideConfig, snowAt, surfaceAt, height: rideHeight, hitTest, worldmap, setActivity }, freeride: { config: freerideConfig, rig: freerideRig, grind, traction: freeTraction }, forest, treeShadows, cloudPass, actorShadows, ground, terrain, geology, speedflying, transition, forestFloor, forestSoil, ecology, closeMeadow, cornLilies, meadow, metrics, views, setView, setLight, provenance: {files:verifiedFiles}, stats: { terrain:terrain.stats,forest: forest.stats, meadow: meadow.stats, placements: placements.stats } };
   async function prepareFirstView(){
     presenting=false;startup.ready=false;startup.rendered=false;startup.playing=false;
     loading.show();status.textContent='Letting the light settle…';
-    paraPass.warm();
+    paraPass.warm();windVision.warm();
     await mountainMap;
     loading.meter(.63,'Waking the light…');
     await firstPerson.prewarm();
@@ -1807,7 +1815,7 @@ export async function main() {
     organoid.update(Math.min(delta,150)/1000,onFoot);
     playerVisibility.update(character.object.position.clone().add(new T.Vector3(0,1.1*characterConfig.scale,0)),spotlight&&!organoid.active&&navigation.mode!=='orbit'&&navigation.mode!=='fly'&&navigation.view==='chase',characterConfig.scale,treePlay,tagSight);
     underwater.update(Math.min(delta,50)/1000,{...lightPresets[lightName],name:lightName},canvas.height,airUniforms.uSunSeen.value);soundscape.setUnderwater(underwater.depth);airCues.update(camera,Math.min(delta,50)/1000);meadowAir.update(Math.min(delta,50)/1000);
-    generators.update(Math.min(delta,50)/1000);
+    generators.update(Math.min(delta,50)/1000);cloudOrb.update(Math.min(delta,50)/1000,camera,lightPresets[lightName].sky??lightName);
     terrain.update(camera,canvas.height);water.userData.update?.(camera);riverGranite.update(camera,canvas.height);gorgeGranite.update(camera,canvas.height);forest.update(camera,shadowCentre);forestFloor.update(camera);mountainPlants.update(camera);ropeSwings.update(Math.min(delta,50)/1000,navigation.mode==='walk'?navigation.state:null,camera.position);updateShadow(false,true);meadowViewFocus(camera,ground,meadowFocus,player());pressMeadow(player(),Math.min(delta,50)/1000);updateMeadows(meadowFocus);visitors.update(Math.min(delta,50)/1000);stepLeave(Math.min(delta,50)/1000);play.update(Math.min(delta,50)/1000,camera,[...(onFoot?[onFoot]:[]),...folk.api.world.cats.filter(c=>c.body.mode==='walk').map(c=>({...c.body.state,radius:.25}))]);waterContacts.begin(Math.min(delta,50)/1000);ecology.setDiver(navigation.mode==='walk'?navigation.state:null,character);ecology.update(camera,elapsed,waterContacts);festival.update(Math.min(delta,50)/1000,camera,canvas.height);
     if(navigation.mode!=='orbit'&&navigation.mode!=='fly'&&character.object.visible)pawContacts.report(waterContacts,characterConfig.scale);
     for(const wing of wingContacts)wing.report(waterContacts);
@@ -1829,6 +1837,10 @@ export async function main() {
     const rider=rideModes.includes(navigation.mode)?flight:null,riderSpeed=rider?Math.hypot(rider.vx,rider.vy,rider.vz):0;
     const airborne=!!flightConfig.modes[navigation.mode];
     parakitePractice.render();
+    if(!airborne||navigation.state?.grounded)windVision.end();
+    windAloft=airborne&&!navigation.state?.launching&&!navigation.state?.grounded?windAloft+delta/1000:0;
+    if(!windShown&&windAloft>4&&parakiteTour.phase==='idle')seeWind();
+    windVision.update(Math.min(delta,50)/1000);
     const air=airborne?navigation.air:null;
     if(time-lastReadout>125){
       lastReadout=time;
@@ -1901,6 +1913,7 @@ export async function main() {
       renderMirror();
       renderWorld({strength:Number(motionSelect.value),submerged:underwater.active,sun,target:para?paraPass.target:null});
       if(para)paraPass.render(cloudPass.opaque.depthTexture,presentation);
+      if(!document.body.dataset.menu)windVision.render(cloudPass.opaque.depthTexture);
     }
     catch (error) { stopped = true;presenting=false;loading.fail(error);status.textContent = `Render error: ${error.message}`; console.error(error); return; }
     metrics.cpuMs = performance.now() - start; metrics.frame++;

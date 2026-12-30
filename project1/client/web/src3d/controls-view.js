@@ -8,7 +8,7 @@
 export const GROUPS=[
   {id:'move',title:'Move',rows:[
     ['Run',['WASD'],['L stick'],'Walk; push the stick fully to run'],['Look around',['Drag','Arrows'],['R stick']],['Jump',['Space'],['A']],
-    ['See through his eyes, and back',['V'],['L3']],['Map and controls',['Esc','M'],['Menu']]]},
+    ['See through his eyes, and back',['V'],['L3']],['Speed wing out, or away',['P'],['D-pad right']],['Map and controls',['Esc','M'],['Menu']]]},
   {id:'acrobatics',title:'Acrobatics',rows:[
     ['Tuck: hold',['Shift'],['LB']],['Roll: press while moving',['Shift'],['LB']],['Roll out of a landing: jump forward and keep it held',['Shift'],['LB']],
     ['Slide, at a run',['Left Ctrl'],['R3']],['Dodge: when still, or out of a tuck or roll',['Left Ctrl'],['R3']],['Bound out of a slide',['Space'],['A']],
@@ -32,7 +32,7 @@ export const GROUPS=[
   {id:'flying',title:'Flying',rows:[
     ['Steer',['A','D'],['L stick']],['Dive or speed up; brake or flare',['W','S'],['L stick']],['Left and right brake handles',['J','K'],['LT','RT']],
     ['Paramotor: more power, less',['R','F'],['RB','LB']],['Take off from the ground',['Space'],['A']],['Let go: dive, high over deep water; unhook, after landing',['E'],['X']],
-    ['Pilot’s view, and back',['V'],['Y']],['On foot: speed wing out, or away',['P'],['D-pad right']]]},
+    ['See the wind',['G'],['D-pad up']],['Pilot’s view, and back',['V'],['Y']]]},
 ];
 
 const FLYING=new Set(['paraglider','parakite','paramotor']),RIDING=new Set(['gondola','unicycle','skiblades','ski','wagon']);
