@@ -95,7 +95,7 @@
     },
     {
       "path": "client/web/src3d/canopy-light.js",
-      "sha256": "90d423b7714ee459efbed9003824f134b0cc76f210f30be19ee30fb8f21e987e"
+      "sha256": "bc6c34169320a9aceb93301f752849fe02afad6b725171e70535b44e56fadcf7"
     },
     {
       "path": "client/web/src3d/cat-fur-frame.js",
@@ -647,7 +647,7 @@
     },
     {
       "path": "client/web/src3d/version.js",
-      "sha256": "d67a1f0055454c86badc77be60f1cfc67b97b597bbe999004fbb6729cc2c1157"
+      "sha256": "82abcb6a3d62b6b66d8d79adeeace988f181dead3763858ced05e0948eef5b06"
     },
     {
       "path": "client/web/src3d/visibility-feather.js",
