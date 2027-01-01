@@ -387,7 +387,7 @@
     },
     {
       "path": "client/web/src3d/main.js",
-      "sha256": "623c4b7629cabd2289d3acac4375583d4d51517e10999c416af7ce443dca5595"
+      "sha256": "0be8e25c721c82752cee7f6c67a90a6857302154480de69ef7d2be7b712c3f68"
     },
     {
       "path": "client/web/src3d/meadow-shading.js",
@@ -411,7 +411,7 @@
     },
     {
       "path": "client/web/src3d/near-tree.js",
-      "sha256": "9b01dd45c344f8aa295b499bdcdb5dd846880471a25f9d65a2070d5aac4c3daa"
+      "sha256": "a569f64761a3c10df7a67925a2cf4f293626436030d0769729dbdd995b4f23d2"
     },
     {
       "path": "client/web/src3d/neighbours.js",
@@ -515,7 +515,7 @@
     },
     {
       "path": "client/web/src3d/redwood-rendering.js",
-      "sha256": "0f6ec268c848f52c17fa36694a6cdde550428660945faa4e4a80e2ec660a0fc8"
+      "sha256": "3a73ee3a09e1da60f744b5923966d804c19683fa1cd6de07c998810af8df8216"
     },
     {
       "path": "client/web/src3d/reflections.js",
@@ -667,7 +667,7 @@
     },
     {
       "path": "client/web/src3d/version.js",
-      "sha256": "522d8902b2efa660ea9081ced5d7fd965236a4b351f3c664801beb707f48d4a1"
+      "sha256": "691143cc62bcec7282ea53eaacd86490ad258e02b96105852294efc42c30ec2c"
     },
     {
       "path": "client/web/src3d/visibility-feather.js",
@@ -1634,7 +1634,7 @@
     "shared/geometry/waterside/split_rock.glb": "shared/geometry/waterside/split_rock.meshopt.glb"
   },
   "generator": "client/web/tools/make_viewer_data.py",
-  "commit": "42be1066",
+  "commit": "38f8672e",
   "notice": "The browser draws exported core geography and runs the engine-neutral shared flight, ski and freeride rules. Fetched source/data/asset hashes identify this local build; commit is only a generation label.",
   "sources": [
     {

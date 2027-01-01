@@ -1,13 +1,17 @@
 /** The near tree (LOD 0) remodelled to draw the same needles with less (redwood-rendering.js `nearModel: 'trimmed'`).
- * Approved by eye 2027-01-01 for the four wild species; compare the two in tree-review/object-viewer.html.
+ * Approved by eye 2027-01-01, the four wild species and then the village crowns; compare the two in tree-review/object-viewer.html.
  *
  * - Leaf cards are cut to the outline of their needles. Only 15-23% of a card is needle; the rest was shaded and thrown
  *   away. One bend is kept instead of two, its height fitted to the old curve. Needles, shading and places stay.
- * - Branches take as many sides as their thickness shows, and keep a bend only where it moves them BEND_M.
+ * - Branches take as many sides as their thickness shows, and keep a bend only where it moves them (`may`).
  * - The bole keeps every facet to a tenth of its height above the lowest leaf, and half its sides and courses within it.
  * The needles modelled round a climber (climb-needles.js) come from the source cards, so they are the same ones. */
 import * as T from '../vendor/three.module.min.js';
-const BEND_M=.05,THICK_M=.2,THIN_M=.1,CLEAR=.1;  // mean radius of a limb
+const CLEAR=.1;
+/** What may move, in metres, and the mean radius at which a limb takes five sides, or three. `cardM`: a bough whose one bend would
+ * leave it farther than this from its old curve keeps both. The village crown is drawn half as large again and its boughs are
+ * bent down over the houses, some sharply; it is never nearer than the top walkway. */
+export const WILD={bendM:.05,thickM:.2,thinM:.1,cardM:Infinity},VILLAGE={bendM:.1,thickM:.34,thinM:.18,cardM:.16};
 /** Per bough picture (redwood-sprays.js, tiles 8-15): reach left of the middle at the foot, middle and tip, the same to the
  * right, then where the needles begin and end. The smallest three-row outline that holds all alpha over 3%, with a 1.5% margin. */
 export const SPRAY_HULLS={
@@ -30,7 +34,7 @@ function pieces(position,faces){
 
 /** `geometry`: a fitted near tree with its `needleCard` ids (prepareClimbNeedles); its first `boleIndices` are the bole's.
  * Returns a new, compact geometry with the same attributes, and `userData.parts`, the triangles by part. */
-export function remodelNearTree(geometry,boleIndices,{profile='redwood',boleSides=48}={}){
+export function remodelNearTree(geometry,boleIndices,{profile='redwood',boleSides=48,may=WILD}={}){
   const source=geometry.attributes,index=geometry.index.array,names=Object.keys(source).filter(n=>n!=='forestInterval');
   const data=Object.fromEntries(names.map(n=>[n,[]])),out=[];let count=0;const moved=new Map(),parts={};
   const value=(n,i)=>Array.from({length:source[n].itemSize},(_,k)=>source[n].getComponent(i,k));
@@ -65,15 +69,16 @@ export function remodelNearTree(geometry,boleIndices,{profile='redwood',boleSide
   const wood=[],cards=[];
   for(let i=boleIndices;i<index.length;){if(source.leafKind.getX(index[i])===2){cards.push(Array.from(index.subarray(i,i+18)));i+=18;}else{wood.push(index[i],index[i+1],index[i+2]);i+=3;}}
   for(const piece of pieces(source.position,wood)){
-    const tube=piece.ids.length===25&&readTube(source.position,piece.ids);
+    const tube=piece.ids.length===25&&readTube(source.position,source.normal,piece.ids);
     if(!tube){for(const i of piece.faces)out.push(keep(i));continue;}
-    const r=tube.reduce((s,q)=>s+q.radius,0)/5,sides=r>THICK_M?5:r>THIN_M?4:3,rows=[0];
-    for(let k=1;k<4;k++){const a=tube[rows.at(-1)],c=tube[k+1],b=tube[k].centre,t=b.distanceTo(a.centre)/(b.distanceTo(a.centre)+c.centre.distanceTo(b));if(b.distanceTo(a.centre.clone().lerp(c.centre,t))>BEND_M)rows.push(k);}
+    const r=tube.reduce((s,q)=>s+q.radius,0)/5,sides=r>may.thickM?5:r>may.thinM?4:3,rows=[0];
+    for(let k=1;k<4;k++){const a=tube[rows.at(-1)],c=tube[k+1],b=tube[k].centre,t=b.distanceTo(a.centre)/(b.distanceTo(a.centre)+c.centre.distanceTo(b));if(b.distanceTo(a.centre.clone().lerp(c.centre,t))>may.bendM)rows.push(k);}
     rows.push(4);
     // As thick to the eye as the five-sided one it stands for.
     const swell=Math.sqrt(5*Math.sin(2*Math.PI/5)/(sides*Math.sin(2*Math.PI/sides)));
-    const made=rows.map(k=>{const {centre,u,v,radius,like}=tube[k];return Array.from({length:sides},(_,s)=>{const a=s*2*Math.PI/sides,n=u.clone().multiplyScalar(Math.cos(a)).addScaledVector(v,Math.sin(a));
-      return make(like,{position:centre.clone().addScaledVector(n,radius*swell).toArray(),normal:n.toArray()});});});
+    const made=rows.map(k=>{const {centre,a,b,light,like}=tube[k];return Array.from({length:sides},(_,s)=>{const t=s*2*Math.PI/sides,c=Math.cos(t),d=Math.sin(t);
+      const normal=light[0].clone().addScaledVector(light[1],c).addScaledVector(light[2],d).normalize();
+      return make(like,{position:centre.clone().addScaledVector(a,c*swell).addScaledVector(b,d*swell).toArray(),normal:normal.toArray()});});});
     for(let k=0;k+1<made.length;k++)for(let s=0;s<sides;s++){const t=(s+1)%sides,[a,b,c,d]=[made[k][s],made[k][t],made[k+1][s],made[k+1][t]];face(a,d,c);face(a,b,d);}
   }
   mark('branches');
@@ -86,15 +91,21 @@ export function remodelNearTree(geometry,boleIndices,{profile='redwood',boleSide
     if(!hull||at.some(r=>r.length!==2||r[0]===undefined||r[1]===undefined)){for(const i of faces)out.push(keep(i));continue;}
     const [l0,lm,l1,r0,rm,r1,v0,v1]=hull,mid=(v0+v1)/2;
     const edge=(name,side,v)=>{const j=Math.min(2,Math.floor(v*3)),t=v*3-j;return point(source[name],at[j][side]).lerp(point(source[name],at[j+1][side]),t);};
+    const off=[];
     // Along each edge: both ends stay, and the one bend goes where two straight runs lie closest to the old three.
     const rows=[0,1].map(side=>{
       const a=edge('position',side,v0),b=edge('position',side,v1),sum=new T.Vector3();let weight=0;
       for(const v of [1/3,mid,2/3]){const t=v<=mid?(v-v0)/(mid-v0):(v1-v)/(v1-mid),p=edge('position',side,v).addScaledVector(v<=mid?a:b,t-1);sum.addScaledVector(p,t);weight+=t*t;}
-      return [a,sum.divideScalar(weight),b];
+      const bend=sum.divideScalar(weight);
+      for(const v of [1/3,2/3])off.push(a.clone().lerp(bend,Math.min(1,(v-v0)/(mid-v0))).lerp(b,Math.max(0,(v-mid)/(v1-mid))).distanceTo(edge('position',side,v)));
+      return [a,bend,b];
     });
-    const made=[[v0,l0,r0],[mid,lm,rm],[v1,l1,r1]].map(([v,l,r],k)=>[.5-l,.5+r].map(u=>make(at[Math.min(3,Math.round(v*3))][0],{
+    const both=Math.max(...off)>may.cardM;
+    // With both bends kept the card follows its old curve exactly, and the outline's widest reach serves at each.
+    if(both)for(const side of [0,1])rows[side]=[rows[side][0],edge('position',side,1/3),edge('position',side,2/3),rows[side][2]];
+    const made=(both?[[v0,l0,r0],[1/3,lm,rm],[2/3,lm,rm],[v1,l1,r1]]:[[v0,l0,r0],[mid,lm,rm],[v1,l1,r1]]).map(([v,l,r],k)=>[.5-l,.5+r].map(u=>make(at[Math.min(3,Math.round(v*3))][0],{
       position:rows[0][k].clone().lerp(rows[1][k],u).toArray(),normal:edge('normal',0,v).lerp(edge('normal',1,v),u).normalize().toArray(),uv:[(tx+u)/4,(ty+v)/4]})));
-    for(let k=0;k<2;k++){const [[a,b],[c,d]]=[made[k],made[k+1]];face(a,c,b);face(b,c,d);}
+    for(let k=0;k+1<made.length;k++){const [[a,b],[c,d]]=[made[k],made[k+1]];face(a,c,b);face(b,c,d);}
   }
   mark('leaves');
 
@@ -108,15 +119,21 @@ export function remodelNearTree(geometry,boleIndices,{profile='redwood',boleSide
 }
 
 /** Five rings of five points along a limb, root first, or null if the piece is no such tube. */
-function readTube(position,ids){
+function readTube(position,normal,ids){
   const p=ids.map(i=>({i,at:point(position,i)}));let best=0,pair=null;
   for(const a of p)for(const b of p){const d=a.at.distanceToSquared(b.at);if(d>best){best=d;pair=[a.at,b.at];}}
   const along=pair[1].clone().sub(pair[0]).normalize();for(const q of p)q.t=q.at.dot(along);p.sort((a,b)=>a.t-b.t);
   const rings=[0,1,2,3,4].map(k=>p.slice(k*5,k*5+5));
   for(let k=0;k<4;k++)if(rings[k][4].t>=rings[k+1][0].t)return null;
-  const out=rings.map(r=>{const centre=r.reduce((c,q)=>c.add(q.at),new T.Vector3()).divideScalar(5);return {centre,radius:r.reduce((s,q)=>s+q.at.distanceTo(centre),0)/5,like:r[0].i,first:r[0].at};});
+  const out=rings.map(r=>{const centre=r.reduce((c,q)=>c.add(q.at),new T.Vector3()).divideScalar(5);return {centre,radius:r.reduce((s,q)=>s+q.at.distanceTo(centre),0)/5,like:r[0].i,first:r[0].at,r};});
   if(out[0].radius<out[4].radius)out.reverse();
   const guide=out[0].first.clone().sub(out[0].centre);
-  for(const [k,r] of out.entries()){const way=out[Math.min(4,k+1)].centre.clone().sub(out[Math.max(0,k-1)].centre).normalize();r.u=guide.clone().addScaledVector(way,-guide.dot(way)).normalize();r.v=way.clone().cross(r.u);}
+  for(const [k,r] of out.entries()){const way=out[Math.min(4,k+1)].centre.clone().sub(out[Math.max(0,k-1)].centre).normalize();
+    // The ring is a regular pentagon stretched with the crown, an oval: these two arrows are its shape, exactly.
+    const u=guide.clone().addScaledVector(way,-guide.dot(way)).normalize(),v=way.clone().cross(u),turn=q=>Math.atan2(q.dot(v),q.dot(u));
+    const five=r.r.map(p=>({q:p.at.clone().sub(r.centre),n:point(normal,p.i)})).sort((p,q)=>turn(p.q)-turn(q.q)),first=five.reduce((b,p,i)=>Math.abs(turn(p.q))<Math.abs(turn(five[b].q))?i:b,0);
+    r.a=new T.Vector3();r.b=new T.Vector3();r.light=[new T.Vector3(),new T.Vector3(),new T.Vector3()];  // and its light the same way, from the source's own normals
+    for(let i=0;i<5;i++){const {q,n}=five[(first+i)%5],t=i*2*Math.PI/5,c=.4*Math.cos(t),d=.4*Math.sin(t);r.a.addScaledVector(q,c);r.b.addScaledVector(q,d);r.light[0].addScaledVector(n,.2);r.light[1].addScaledVector(n,c);r.light[2].addScaledVector(n,d);}
+    guide.copy(r.a);}
   return out;
 }

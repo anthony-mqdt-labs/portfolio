@@ -15,7 +15,7 @@ import {paletteOverride} from '../../../shared/geometry/tree-design/forest-palet
 import {fitCrown} from '../../../shared/geometry/tree-design/fit-crown.js';
 import {fitForestCrown} from '../../../shared/geometry/tree-design/forest-sprays.js';
 import {prepareClimbNeedles,createClimbNeedleView} from './climb-needles.js';
-import {remodelNearTree} from './near-tree.js';
+import {remodelNearTree,WILD,VILLAGE} from './near-tree.js';
 import {retainWood} from '../../../shared/geometry/tree-design/card-clusters.js';
 import {TREE_BUDGETS,PROMOTED_TREE_BUDGETS,TREE_IMPOSTOR_PX,allocateTreeLods,treeTransitionDraws,treeBudgetsForQuality,treeTransitionBudgets} from './tree-budget.js';
 
@@ -316,8 +316,8 @@ export function buildAdoptedRedwoods(placement,assets,renderer,plan,options={}) 
           const material=treeMaterial(stage.recipe,{sprayMap,palette:g.userData.treePalette,needleSwap:needles?.carrier});
           // `nearCost: 'source'` counts it as the source tree, so a fair pair puts the same trees at each level.
           // `nearModel: 'trimmed'` is near-tree.js's remodel; far pictures and the climber's needles still come from the source tree.
-          // Village crowns wait for their own review (`nearVillage`).
-          const near=halfMesh&&options.nearModel==='trimmed'&&(!village||options.nearVillage)?remodelNearTree(g,boleIndices,{profile:stage.recipe.leafProfile}):g;if(near!==g)bases.push(near);
+          // Village crowns have their own rules (VILLAGE) and their own switch (`nearVillage`).
+          const near=halfMesh&&options.nearModel==='trimmed'&&(!village||options.nearVillage)?remodelNearTree(g,boleIndices,{profile:stage.recipe.leafProfile,may:village?VILLAGE:WILD}):g;if(near!==g)bases.push(near);
           bases.push(g);materials.push(material);const entry={geometry:near,material,triangles:triangles(options.nearCost==='source'?g:near),needles,sprayMap};stageCache.set(key,entry);return entry;
         }
         const bake=()=>{

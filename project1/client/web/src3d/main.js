@@ -353,7 +353,7 @@ export async function main() {
   const forestSoil=buildForestField(placement,assets,forestCover.habitat,{stamp:forestCover,span:farGrid.maxX*2,resolution:2048});
   const legacyForest=buildForest(placement,assets,renderer,{filter:i=>i.asset.startsWith('redwood/')&&!treePlan.targets[i.asset]});
   let walkingForest=()=>false,groundForest=()=>false,climbingTrunk=()=>null;
-  const adoptedForest=buildAdoptedRedwoods(placement,assets,renderer,treePlan,{climbOnly:true,detachEmpty:true,nearModel:'trimmed',nearCost:'source',ridge:{...createRidgeCull(farGrid,blockGrid),walking:()=>walkingForest(),aggressive:()=>groundForest()}});
+  const adoptedForest=buildAdoptedRedwoods(placement,assets,renderer,treePlan,{climbOnly:true,detachEmpty:true,nearModel:'trimmed',nearVillage:true,nearCost:'source',ridge:{...createRidgeCull(farGrid,blockGrid),walking:()=>walkingForest(),aggressive:()=>groundForest()}});
   adoptedForest.stats.releasedSourceBytes=releaseCrownSources(assets,treePlan);
   // The pan down after fast travel moves too fast to read a tree's detail (the user, 2026-12-14): away from the
   // destination trees count at PAN_TREE_SCALE of their size on screen, then grow back over the pan's last 30%.
