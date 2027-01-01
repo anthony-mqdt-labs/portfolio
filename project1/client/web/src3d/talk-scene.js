@@ -4,11 +4,13 @@
  * summary are shared/story/courier.js's; this only films them.
  * The placeholder screen is the seam a diegetic transition replaces later.
  */
+import {gamePad} from './pad.js';
+import {playNow} from './play-clock.js';
 import {block,creep,frame,pickShot} from './scene-shots.js';
 import {perform} from '../../../shared/npc/visemes.js';
 import {safeWalkGround} from '../../../shared/activities/walk.js';
 
-const SUMMARY_S=2,SKIP_S=.6,now=()=>performance.now()/1000;
+const SUMMARY_S=2,SKIP_S=.6,now=()=>playNow()/1000;
 
 /** `courier`: the courier (shared/story/courier.js). `press()`: neighbours.press. `meow(at)`: a cat noise there. `listener`: the player's character (character.js), who hears each line.
  * `figure(id)`: a cat's model. `sun()`: [x, y] toward the sun, or null. `cover(x, y, z)`: how deep in ferns a spot is, 0..1. `playerHeight`: his, metres. */
@@ -19,10 +21,10 @@ export function createTalkScene({camera,canvas,navigation,world,courier,press,me
   const card=Object.assign(document.createElement('div'),{className:'scene-summary',hidden:true});
   card.innerHTML='<strong></strong><p></p>';
   document.body.append(box,card);
-  // The card keeps the wall clock: frame time is clamped, and on a slow frame rate 2 s of it can be 10.
+  // The card keeps the wall clock (less any pause): frame time is clamped, and on a slow frame rate 2 s of it can be 10.
   let saved=null,cat=null,peak=null,showing=0,age=0,shownAt=0,pad=[false,false];
   /** A pad's X and B, held or not (navigation does not read the pad while suspended). */
-  const buttons=()=>{const p=[...(navigator.getGamepads?.()??[])].find(Boolean);return [!!p?.buttons[2]?.pressed,!!p?.buttons[1]?.pressed];};
+  const buttons=()=>{const p=gamePad();return [!!p?.buttons[2]?.pressed,!!p?.buttons[1]?.pressed];};
 
   /** Who stands where, for scene-shots.js. */
   const of=(s,h)=>({x:s.x,y:s.y,z:s.z,h}),pair=()=>[of(navigation.state,playerHeight),of(cat.body.state,cat.height_m??1.4)];

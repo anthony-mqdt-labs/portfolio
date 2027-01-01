@@ -32,6 +32,7 @@ function overlay(parent){
 @keyframes tag-tired{0%{opacity:0;transform:translate(-50%,-30%) scale(.9)}15%,82%{opacity:1;transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-48%) scale(1.01) rotate(-1deg)}100%{opacity:0;transform:translate(-50%,-40%) scale(.97)}}
 @keyframes tag-flash{0%{opacity:0}10%{opacity:1}100%{opacity:0}}
 @keyframes tag-pulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.08)}}
+@keyframes tag-still{0%,85%{opacity:1}100%{opacity:0}}
 @keyframes tag-toast{0%{opacity:0;transform:translateY(-6px)}12%,80%{opacity:1;transform:none}100%{opacity:0}}
 .tag-banner{position:absolute;left:50%;top:34%;pointer-events:none;text-align:center;white-space:nowrap;z-index:8;font:800 46px/1.05 system-ui,sans-serif;letter-spacing:.02em;text-shadow:0 2px 0 #0008,0 0 24px currentColor;animation:tag-banner 2.6s ease-out forwards}
 .tag-banner.tired{font-size:40px;animation:tag-tired 4s ease-in-out forwards}
@@ -39,12 +40,20 @@ function overlay(parent){
 .tag-flash{position:absolute;inset:0;pointer-events:none;z-index:7;animation:tag-flash .9s ease-out forwards}
 .tag-status{position:absolute;left:50%;top:38px;transform:translateX(-50%);pointer-events:none;z-index:8;padding:6px 16px;border-radius:999px;font:700 17px/1.2 system-ui,sans-serif;color:#10131a;white-space:nowrap;box-shadow:0 2px 10px #0006}
 .tag-status.hurry{animation:tag-pulse .5s ease-in-out infinite}
+.tag-aloud{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .tag-toasts{position:absolute;left:50%;top:78px;transform:translateX(-50%);pointer-events:none;z-index:8;display:flex;flex-direction:column;align-items:center;gap:4px}
-.tag-toast{padding:3px 12px;border-radius:999px;background:rgba(10,14,22,.72);color:#fff;font:600 14px/1.25 system-ui,sans-serif;white-space:nowrap;animation:tag-toast 2.8s ease-out forwards}`;
+.tag-toast{padding:3px 12px;border-radius:999px;background:rgba(10,14,22,.72);color:#fff;font:600 14px/1.25 system-ui,sans-serif;white-space:nowrap;animation:tag-toast 2.8s ease-out forwards}
+/* Reduced motion (settings.js): what is said stays, and nothing moves, beats or flashes. */
+:root[data-motion="reduced"] .tag-banner{transform:translate(-50%,-50%);animation-name:tag-still}
+:root[data-motion="reduced"] .tag-toast{animation-name:tag-still}
+:root[data-motion="reduced"] .tag-status.hurry{animation:none}
+:root[data-motion="reduced"] .tag-flash{display:none}`;
     doc.head.appendChild(style);
   }
   const status=doc.createElement('div');status.className='tag-status';status.hidden=true;parent.appendChild(status);
   const toasts=doc.createElement('div');toasts.className='tag-toasts';parent.appendChild(toasts);
+  // The banner comes and goes as a new element, so what it says is said again here, for a screen reader only.
+  const aloud=doc.createElement('div');aloud.className='tag-aloud';aloud.setAttribute('role','status');toasts.setAttribute('role','status');parent.appendChild(aloud);
   // Removed on a timer, not animationend: a paused animation (hidden, or a background tab) would never end.
   const expire=(el,seconds)=>setTimeout(()=>el.remove(),seconds*1000);
   return {
@@ -52,6 +61,7 @@ function overlay(parent){
     banner(text,sub,color,kind=''){
       const el=doc.createElement('div');el.className=`tag-banner ${kind}`;el.style.color=color;el.textContent=text;
       if(sub){const s=doc.createElement('small');s.textContent=sub;el.appendChild(s);}
+      aloud.textContent=[text,sub].filter(Boolean).join('. ');
       parent.querySelectorAll('.tag-banner').forEach(old=>old.remove());
       parent.appendChild(el);expire(el,kind==='tired'?4:2.6);
     },
@@ -64,7 +74,7 @@ function overlay(parent){
       const el=doc.createElement('div');el.className='tag-flash';el.style.boxShadow=`inset 0 0 140px 40px ${color}`;
       parent.appendChild(el);expire(el,.9);
     },
-    dispose(){status.remove();toasts.remove();parent.querySelectorAll('.tag-banner,.tag-flash').forEach(el=>el.remove());}
+    dispose(){status.remove();toasts.remove();aloud.remove();parent.querySelectorAll('.tag-banner,.tag-flash').forEach(el=>el.remove());}
   };
 }
 

@@ -1,4 +1,5 @@
 /** Keyboard, pointer and Gamepad input; flight, ski and freeride rules live in shared/. */
+import {gamePad} from './pad.js';
 import * as T from '../vendor/three.module.min.js';
 import {stepParakiteFollowFlight} from '../../../shared/activities/parakite-follow.js';
 import {launchFlight,launchTreeFlight,stepFlight,sampleAir,sampleHorizontalWind,flightFrame,pilotFrame,startFlightChallenge} from '../../../shared/activities/flight.js';
@@ -7,7 +8,7 @@ import {startFreeride,stepFreeride,strikeRider} from '../../../shared/activities
 import {createBalance} from '../../../shared/activities/balance.js';
 import {startWagon,stepWagon,riderPose} from '../../../shared/play/wagon.js';
 import {pushClear} from '../../../shared/play/contact.js';
-import {flightInput} from './flight-input.js';
+import {createHold,flightInput} from './flight-input.js';
 import {parakiteLessonLift,startParakiteLesson,stepParakiteLesson} from '../../../shared/activities/parakite-lesson.js';
 import {gaitFor,letGoOverWater,unharnessFlight,reharnessWalk,relaunchGround,relaunchRefusal,safeWalkGround,walkSpawn} from '../../../shared/activities/walk.js';
 import {stepMoves} from '../../../shared/activities/moves.js';
@@ -117,10 +118,10 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     flightForward.set(frame.forward[0],frame.forward[2],-frame.forward[1]);
     return out.makeBasis(flightLeft,flightUp,flightForward).setPosition(frame.origin[0],frame.origin[2],-frame.origin[1]);
   }
-  const clear=()=>{treeFraming=0;framedDistance=null;framedLift=0;framedLower=null;director.reset();boom.reset();range.reset();groundLead.set(0,0,0);manualLeadDelay=0;terrainLift=0;movementYaw=null;lastInput=[0,0];runToggled=false;runStick=0;queuedSlide=false;character.setCharge?.(false);queuedBranch=false;for(const code of ['Space','KeyE'])if(keys.has(code))blockedActions.add(code);keys.clear();drag=false;accumulator=0;previousFlight=null;pilotPosture.reset();presentedGrounded=config.modes[mode]?(state?.grounded??null):null;presentedDown=null;crashRest=0;landingClipLeft=0;actionArmed=false;harnessArmed=false;actionHeld=false;queuedPrimary=false;queuedHarness=false;hop=false;};
+  const clear=()=>{treeFraming=0;framedDistance=null;framedLift=0;framedLower=null;director.reset();boom.reset();range.reset();groundLead.set(0,0,0);manualLeadDelay=0;terrainLift=0;movementYaw=null;lastInput=[0,0];runToggled=false;runStick=0;queuedSlide=false;tuckPress.clear();crouchPress.clear();character.setCharge?.(false);queuedBranch=false;for(const code of ['Space','KeyE'])if(keys.has(code))blockedActions.add(code);keys.clear();drag=false;accumulator=0;previousFlight=null;pilotPosture.reset();presentedGrounded=config.modes[mode]?(state?.grounded??null):null;presentedDown=null;crashRest=0;landingClipLeft=0;actionArmed=false;harnessArmed=false;actionHeld=false;queuedPrimary=false;queuedHarness=false;hop=false;};
   // Player mode keeps to the controls a player is shown (no weather, wing or site cycling, no
   // Look-around launch); while a menu is open the world takes no input at all.
-  let playerMode=false,suspended=false;
+  let playerMode=false,suspended=false;const holders=new Set(),tuckPress=createHold(),crouchPress=createHold();let lookSpeed=1,lookUp=1;  // the player's settings
   const onGroundMoves=()=>mode==='walk'&&state&&(!state.mode||state.mode==='ground');
   const canFight=()=>onGroundMoves()&&!state.dodging&&!options.combatStun?.();
   const attack=()=>{if(canFight())character.attack?.();};
@@ -164,10 +165,10 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   let press=null;
   const down=e=>{if(mode==='orbit'||!takeControl())return;if(mode==='fly')canvas.requestPointerLock?.()?.catch?.(()=>{});drag=true;press={x:e.clientX,y:e.clientY,t:e.timeStamp};canvas.focus();canvas.setPointerCapture(e.pointerId);};
   const up=e=>{drag=false;if(press&&mode==='walk'&&e.button===0&&e.timeStamp-press.t<300&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<6)attack();press=null;};
-  const move=e=>{if(mode==='orbit'||held()||(!drag&&document.pointerLockElement!==canvas))return;if(e.movementX||e.movementY){manual();if(movementYaw!==null)movementYaw-=e.movementX*.003;}yaw-=e.movementX*.003;pitch=Math.max(-1.35,Math.min(1.35,pitch-e.movementY*.003));};
+  const move=e=>{if(mode==='orbit'||held()||(!drag&&document.pointerLockElement!==canvas))return;if(e.movementX||e.movementY){manual();if(movementYaw!==null)movementYaw-=e.movementX*.003*lookSpeed;}yaw-=e.movementX*.003*lookSpeed;pitch=Math.max(-1.35,Math.min(1.35,pitch-e.movementY*.003*lookSpeed*lookUp));};
   const cancel=()=>{drag=false;press=null;};
   canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',cancel);
-  const wheel=e=>{if(mode==='orbit'||e.ctrlKey||!takeControl())return;const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight||800:1;const dx=e.deltaX*unit*.003,dy=e.deltaY*unit*.003;if(dx||dy){manual();yaw-=dx;if(movementYaw!==null)movementYaw-=dx;pitch=Math.max(-1.35,Math.min(1.35,pitch-dy));}e.preventDefault();};
+  const wheel=e=>{if(mode==='orbit'||e.ctrlKey||!takeControl())return;const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight||800:1;const dx=e.deltaX*unit*.003*lookSpeed,dy=e.deltaY*unit*.003*lookSpeed*lookUp;if(dx||dy){manual();yaw-=dx;if(movementYaw!==null)movementYaw-=dx;pitch=Math.max(-1.35,Math.min(1.35,pitch-dy));}e.preventDefault();};
   canvas.addEventListener('wheel',wheel,{passive:false});
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointermove',move);
   const dead=v=>Math.abs(v??0)<.14?0:Math.sign(v)*(Math.abs(v)-.14)/.86;
@@ -331,7 +332,10 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   function alight(x,y,heading){state={x,y,heading};carried=null;mode='gondola';select('walk');}
   /** Called on display refreshes between render frames: a controller A tap
    * shorter than one render frame is latched like a keyboard tap. */
-  function readPad(){return [...(navigator.getGamepads?.()??[])].find(p=>p?.connected);}
+  const readPad=gamePad;
+  /** The right stick and the arrow keys, as the player likes them. */
+  const looking=pad=>[(dead(pad?.axes[2])+Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft')))*lookSpeed,
+    (dead(pad?.axes[3])+Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp')))*lookSpeed*lookUp];
   function openingPad(pad){
     if(shot?.intro&&pad&&(pad.buttons[0]?.pressed||pad.axes.slice(0,4).some(axis=>dead(axis))))takeControl();
     return held()?null:pad;
@@ -398,11 +402,11 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     }
     if(mode==='orbit'){time+=Math.min(dt,.05);orbit.update();return;}
     if(mode==='fly'){time+=Math.min(dt,.05);updateFly(dt);return;}
-    const lx=dead(pad?.axes[0]),ly=dead(pad?.axes[1]),rx=dead(pad?.axes[2]),ry=dead(pad?.axes[3]);
-    const manualX=rx+Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft')),manualY=ry+Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'));
+    const lx=dead(pad?.axes[0]),ly=dead(pad?.axes[1]);
+    const [manualX,manualY]=looking(pad);
     if(manualX||manualY){manual();if(movementYaw!==null)movementYaw-=manualX*dt*1.6;}
     yaw-=manualX*dt*1.6;
-    pitch=Math.max(-1.35,Math.min(1.35,pitch-(ry+Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp')))*dt*1.4));
+    pitch=Math.max(-1.35,Math.min(1.35,pitch-manualY*dt*1.4));
     const x=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))+lx;
     const y=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))-ly;
     if(mode!=='walk'&&view==='chase'){const auto=director.step(dt,yaw,pitch,0,true,policy(),drag);yaw=auto.yaw;pitch=auto.pitch;}
@@ -410,13 +414,15 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     if(mode==='unicycle'){time+=Math.min(dt,.05);updateFreeride(dt,pad,x,y);orbitAtCamera();return;}
     if(mode==='walk'){
       time+=Math.min(dt,.05);
-      tuckHeld=keys.has('ShiftLeft')||keys.has('ShiftRight')||(pad?.buttons[4]?.pressed??false);
+      // On the ground, in the air and on a stair it is a hold, or a press; on a trunk, a rock face or a rope, Shift lets go.
+      const low=keys.has('ShiftLeft')||keys.has('ShiftRight')||(pad?.buttons[4]?.pressed??false),stays=!state?.mode||['ground','stair'].includes(state.mode);
+      const pressed=tuckPress.read(low,actionHeld);tuckHeld=stays?pressed:low;if(!stays)tuckPress.clear();
       // LB toggles the dive while swimming, as Shift does on the keyboard.
       const padDive=pad?.buttons[4]?.pressed??false;if(padDive&&!padDiveHeld&&state?.mode==='swim')runToggled=!runToggled;padDiveHeld=padDive;
       // Keyboard movement runs by default; the stick ramps from a walk to a run.
       const keyed=['KeyW','KeyA','KeyS','KeyD'].some(code=>keys.has(code));
       runStick=keyed?1:Math.min(1,Math.hypot(lx,ly));
-      updateWalk(dt,x,y);
+      const dodging=queuedSlide;updateWalk(dt,x,y);if(dodging)tuckPress.clear();
     }else{
       const input=flightInput(pad,keys);
       const stoppedLesson=flightLesson?.ready||flightLesson?.guided&&flightLesson.progress.phase==='passed';
@@ -431,7 +437,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
       }
       updateFlightPresentation(dt,flightPose(),input.turn);
       feedbackTime+=dt;
-      if(options.haptics?.()!==false&&effects&&feedbackTime>.12&&pad?.vibrationActuator?.playEffect){
+      if(options.haptics?.()!==false&&feedbackTime>.12&&pad?.vibrationActuator?.playEffect){
         feedbackTime=0;const strength=state.grounded?0:Math.min(.45,Math.abs(state.turbulence)*.07+Math.max(0,state.load-1)*.15);
         if(strength>.025)Promise.resolve(pad.vibrationActuator.playEffect('dual-rumble',{duration:110,strongMagnitude:strength*.4,weakMagnitude:strength})).catch(()=>{});
       }
@@ -788,7 +794,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     const overhead=water?.(camera.position.x,-camera.position.z);underwater=!!overhead&&camera.position.y<overhead.surface_z;
   }
   function updateCarried(dt,pad){
-    const rx=dead(pad?.axes[2])+Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft')),ry=dead(pad?.axes[3])+Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'));
+    const [rx,ry]=looking(pad);
     if(rx||ry)director.manual();yaw-=rx*dt*1.6;pitch=Math.max(-1.35,Math.min(1.35,pitch-ry*dt*1.4));
     const p=carried??state;
     character.object.position.set(p.x,p.z,-p.y);character.object.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),p.heading+Math.PI/2);
@@ -920,7 +926,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
   function updateRide(dt,pad,x,y){
     const button=i=>pad?.buttons[i]?.pressed??false,edge=i=>{const was=pressed.has(i),now=button(i);now?pressed.add(i):pressed.delete(i);return now&&!was;};
     if(edge(0))hop=true;if(edge(3))toggleView();
-    const input={steer:x,push:Math.max(0,y)+(pad?.buttons[7]?.value??0),brake:Math.max(0,-y)+(pad?.buttons[6]?.value??0),tuck:Number(keys.has('ShiftLeft')||button(1))};
+    const input={steer:x,push:Math.max(0,y)+(pad?.buttons[7]?.value??0),brake:Math.max(0,-y)+(pad?.buttons[6]?.value??0),tuck:Number(crouchPress.read(keys.has('ShiftLeft')||button(1),hop))};
     const out=queuedHarness||edge(2);queuedHarness=false;  // E / X: out of the wagon
     const rideStep=(s,i,h)=>stepRide(s,i,h,ride.config,ride.height,ride.surfaceAt,hitTest);
     accumulator+=Math.min(dt,.05);let moving=[state.vx??0,state.vy??0];
@@ -1041,7 +1047,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     // The stick in the world, camera-relative, for steering a tumble.
     const a=state.heading+yaw,stick=[Math.cos(a)*y+Math.sin(a)*x,Math.sin(a)*y-Math.cos(a)*x];
     const input={steer:x,push:Math.max(0,y)+(pad?.buttons[7]?.value??0),brake:Math.max(0,-y)+(pad?.buttons[6]?.value??0),
-      dig:Math.max(Number(keys.has('KeyX')),button(4)?1:0),tuck:Number(keys.has('ShiftLeft')||keys.has('ShiftRight')||button(1)),stick};
+      dig:Math.max(Number(keys.has('KeyX')),button(4)?1:0),tuck:Number(crouchPress.read(keys.has('ShiftLeft')||keys.has('ShiftRight')||button(1),hop)),stick};
     accumulator+=Math.min(dt,.05);let event=null;
     if(pinned){accumulator=0;hop=false;}
     while(accumulator>=1/120){state=stepFreeride(state,{...input,jump:hop},1/120,fr.config,fr.world);hop=false;accumulator-=1/120;event=state.event??event;if(state.onFoot)break;}
@@ -1092,7 +1098,7 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     const practiceSite=config.launches.indexOf(config.parakite_practice_launch);
     if(!guided&&(!config.experimentalParakite||practiceSite<0||mode!=='parakite'))return false;
     const progress=startParakiteLesson(id);
-    const primaryHeld=keys.has('Space')||[...(navigator.getGamepads?.()??[])].some(pad=>pad?.connected&&pad.buttons[0]?.pressed);
+    const primaryHeld=keys.has('Space')||!!readPad()?.buttons[0]?.pressed;
     challengeId='';
     setWeather('calm');
     if(guided){
@@ -1184,12 +1190,14 @@ export function createNavigation(camera,canvas,orbit,ground,config,worldmap,rig,
     character.object.position.set(state.x,state.z,-state.y);character.object.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),state.heading+Math.PI/2);
     character.lookAt(target);character.update(dt,'idle',0,{groundZ:state.z,groundHeight:height});
   }
-  function suspend(on){
-    suspended=!!on;if(suspended){keys.clear();queuedPrimary=queuedHarness=hop=queuedSlide=false;return;}
+  /** Take or give back his input. A scene and the menu can both have it: each gives back only its own. */
+  function suspend(on,owner='scene'){
+    if(on)holders.add(owner);else holders.delete(owner);
+    suspended=holders.size>0;tuckPress.clear();crouchPress.clear();if(suspended){keys.clear();queuedPrimary=queuedHarness=hop=queuedSlide=false;return;}
     // The press that closed the menu or a scene was that press's work: held into play, it is no slash, jump or launch.
     readPad()?.buttons.forEach((b,i)=>{if(b.pressed){flightPressed.add(i);pressed.add(100+i);}});actionArmed=harnessArmed=false;
   }
-  return {get dive(){return dive;},placeOnUnicycle,strike,/** Held on the start line. */set pinned(on){pinned=!!on;},toggleUnicycle,toggleWing,get walkWing(){return walkWing;},get freeEvent(){return freeEvent;},set puppet(fn){puppet=typeof fn==='function'?fn:null;},get puppet(){return puppet;},faceToward,setPlayerMode,suspend,get suspended(){return suspended;},placeOnFoot,recordTape,stopTape,replayTape,constrainCamera(){clearCameraTerrain(camera.position,height,cameraTerrainRadius(camera));},cameraProfile:policy,select,warmArrival,introShot,glideFrom,update,poll,clear,changeHarness,get canLetGo(){return !shot&&!!letGo();},launchHere,resumeFlight,launchFromTree,get preferredFlightMode(){return preferredFlightMode;},set preferredFlightMode(next){if(config.modes[next])preferredFlightMode=next;},carry,alight,setWeather,setTimeOfDay,setChallenge,setPilotMotion,fixedEnvironmentSampler,sampleFloor:height,sampleEnvironment(x,y,z){return renderAir.sample(x,y,z);},setEffects(value){effects=value;},get message(){return message;},get underwater(){return mode==='walk'&&underwater;},get weather(){return weather;},get siteIndex(){return siteIndex;},get view(){return view;},get mode(){return mode;},get state(){return state;},get shot(){return shot;},cancelShot(){shot=null;},get shotActive(){return shot!==null;},get air(){return state&&config.modes[mode]?sampleAir(config,air,state,time,height):null;},get timeOfDay(){return timeOfDay;},
+  return {get dive(){return dive;},placeOnUnicycle,setLook({speed=lookSpeed,invert=lookUp<0}){lookSpeed=speed;lookUp=invert?-1:1;},setHold(once){tuckPress.once=crouchPress.once=once;},strike,/** Held on the start line. */set pinned(on){pinned=!!on;},toggleUnicycle,toggleWing,get walkWing(){return walkWing;},get freeEvent(){return freeEvent;},set puppet(fn){puppet=typeof fn==='function'?fn:null;},get puppet(){return puppet;},faceToward,setPlayerMode,suspend,get suspended(){return suspended;},placeOnFoot,recordTape,stopTape,replayTape,constrainCamera(){clearCameraTerrain(camera.position,height,cameraTerrainRadius(camera));},cameraProfile:policy,select,warmArrival,introShot,glideFrom,update,poll,clear,changeHarness,get canLetGo(){return !shot&&!!letGo();},launchHere,resumeFlight,launchFromTree,get preferredFlightMode(){return preferredFlightMode;},set preferredFlightMode(next){if(config.modes[next])preferredFlightMode=next;},carry,alight,setWeather,setTimeOfDay,setChallenge,setPilotMotion,fixedEnvironmentSampler,sampleFloor:height,sampleEnvironment(x,y,z){return renderAir.sample(x,y,z);},setEffects(value){effects=value;},get message(){return message;},get underwater(){return mode==='walk'&&underwater;},get weather(){return weather;},get siteIndex(){return siteIndex;},get view(){return view;},get mode(){return mode;},get state(){return state;},get shot(){return shot;},cancelShot(){shot=null;},get shotActive(){return shot!==null;},get air(){return state&&config.modes[mode]?sampleAir(config,air,state,time,height):null;},get timeOfDay(){return timeOfDay;},
     prepareFlightLesson,beginFlightLesson,placeGuidedFlight,endGuidedFlight,endFlightLesson(){flightLesson=null;},get flightLesson(){return flightLesson;},
     dispose(){renderAir.dispose();window.removeEventListener('keydown',kd);window.removeEventListener('keyup',ku);window.removeEventListener('blur',clear);window.removeEventListener('gamepaddisconnected',clear);document.removeEventListener('visibilitychange',clear);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointermove',move);}};
 }

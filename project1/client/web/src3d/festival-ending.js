@@ -4,6 +4,7 @@
  *
  * Until he rings the bell it only keeps Kuri at the gate and lets Hollis ask for it. Then he has the player until the end
  * or Esc, and `onOver()` is called behind black. Places are [out, left, up] metres from the fire (ending.json). */
+import {gamePad} from './pad.js';
 import * as T from '../vendor/three.module.min.js';
 import {createEnding} from '../../../shared/story/ending.js';
 import {perform} from '../../../shared/npc/visemes.js';
@@ -229,7 +230,7 @@ export function createFestivalEnding({script,rules,scene,camera,canvas,navigatio
     skip(){play?.skip();},
     /** Each frame, after the arena and the folk. */
     update(dt){
-      const s=navigation.state,now=!!(navigator.getGamepads?.()??[]).find(Boolean)?.buttons[2]?.pressed,tap=now&&!pad;pad=now;
+      const s=navigation.state,now=!!gamePad()?.buttons[2]?.pressed,tap=now&&!pad;pad=now;
       if(!arena.inside){if(!play){post=null;evening=told=0;called=-1e9;ask.hidden=true;}if(!play)return;}
       if(play){
         clock+=dt;beatAt+=dt;if(tap&&!closing)press();

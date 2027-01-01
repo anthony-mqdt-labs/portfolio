@@ -237,7 +237,7 @@ export function buildFestival(config,height,trees=[]){
   return {group,plan,snowy,
     /** Hook the fire's voice and the pyramid's music box into the soundscape (audio.js addVoice). */
     voice(soundscape){soundscape?.addVoice?.((context,out)=>{voice=createFireVoice(context,out,fire,F.sound_ref_m);voice.set(group.visible);});
-      soundscape?.addVoice?.((context,out)=>{music=createMusicBox(context,out,boxAt,config.music);music.set(group.visible);});},
+      soundscape?.addVoice?.((context,out,tunes=out)=>{music=createMusicBox(context,tunes,boxAt,config.music);music.set(group.visible);});},
     setVisible(on){group.visible=on;voice?.set(on);music?.set(on);for(const s of plan.solids)s.off=!on;},
     /** How much of the string light is on, 1 to 0: the trees and stalls go first, then the ring, post by post. */
     dim(k){lit.value=k;const n=Math.round(count*k);bulbs.count=n;haloGeometry.setDrawRange(0,n);},

@@ -9,6 +9,10 @@ import {createParaPass} from './para-pass.js';
 import {createParaStreaks} from './para-streaks.js';
 import {treePlayFocus} from './tree-surface.js';
 import {createPlayerVisibility} from './player-visibility.js';
+import {gamePad,menuPad,pausePad} from './pad.js';
+import {pausePlay,playNow} from './play-clock.js';
+import {createCaptions} from './captions.js';
+import {createSettings,motionOf,still} from './settings.js';
 import {stepScenicCourse} from '../../../shared/activities/scenic-course.js';
 import {createRiverGranite} from '../../../shared/activities/river-surface.js';
 import {buildRiverGranite} from './river-granite.js';
@@ -131,10 +135,14 @@ async function fetchData(path, json = true) {
 
 export async function main() {
   // The runtime log, kept in this browser (run-log.js): a week of structured events, exported from the save panel.
-  const runLog=createRunLog();watchPage(runLog);
+  const runLog=createRunLog();watchPage(runLog);const settings=createSettings({log:runLog});
+  // What the page's own style goes by (scene.html).
+  const page=document.documentElement,pageMotion=()=>{page.dataset.motion=motionOf(settings);};settings.drive({motion:pageMotion,reducedMotion:pageMotion,contrast:v=>{page.dataset.contrast=v;},textSize:v=>page.style.setProperty('--text',v/100)});
   // The journal and the title panel both say which release this is, from the first paint.
   for(const id of ['loading-version','version']){const label=document.getElementById(id);if(label)label.textContent=`v${VERSION}`;}
   const loading=createLoadingScreen();
+  // Ahead of every scene's own listener: while the menu is open the keys are the menu's.
+  let menuKey=null;window.addEventListener('keydown',e=>menuKey?.(e),true);
   // Let the journal paint before any synchronous geometry/renderer work.
   await nextPaint();await nextPaint();
   await document.getElementById('journal-art-image').decode();
@@ -609,7 +617,7 @@ export async function main() {
   let neighbours=null,talkScene=null,toyEffects=null,folkUp=null;
   let arena=null,ending=null,homePost=null,enterFestival=()=>{},leaveFestival=()=>{},festivalGate=-1;  // the festival's evening as a place (festival-arena.js)
   const ropeSwings=buildRopeSwings(groundAt,hitTest,gorge.ropes);scene.add(ropeSwings.group);
-  const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt:rideSurfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{huntPull:(p,dir)=>ecology.hunt.nearest(p,dir)?.pull,tagPartner:()=>tagPartner(),holds:findHolds,ropes:ropeSwings.near,tops:rockTops(stones.filter(r=>!r.scree&&!r.hold&&(r.deadfall?false:r.scale[0]>=1.1)),hitTest,groundAt),wagon:wagonRules,solids:s=>playerSolids(s),onRideCrash:e=>neighbours?.courier.spill(e.at,e.v),claimInteract:()=>!!(ghostRace?.near&&ghostRace.press()||navigation.mode==='walk'&&neighbours?.press()),freeride:{config:freerideConfig,rig:freerideRig,world:{height:rideHeight,traction:freeTraction,grind,hitTest,balance:balanceConfig,flight:flightConfig}},cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},skate:skateRules.skate,skateRig:createSkates(character),firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>document.getElementById('haptics').checked});
+  const navigation=createNavigation(camera,canvas,controls,ground,playerFlight,worldmap,rig,hitTest,{config:rideConfig,surfaceAt:rideSurfaceAt,snowAt,height:rideHeight,rig:rideRig,meshes:rideMeshes},character,characterConfig,{huntPull:(p,dir)=>ecology.hunt.nearest(p,dir)?.pull,tagPartner:()=>tagPartner(),holds:findHolds,ropes:ropeSwings.near,tops:rockTops(stones.filter(r=>!r.scree&&!r.hold&&(r.deadfall?false:r.scale[0]>=1.1)),hitTest,groundAt),wagon:wagonRules,solids:s=>playerSolids(s),onRideCrash:e=>neighbours?.courier.spill(e.at,e.v),claimInteract:()=>!!(festivalGate>=0&&(leaveFestival(),true)||ghostRace?.near&&ghostRace.press()||navigation.mode==='walk'&&neighbours?.press()),freeride:{config:freerideConfig,rig:freerideRig,world:{height:rideHeight,traction:freeTraction,grind,hitTest,balance:balanceConfig,flight:flightConfig}},cameraPolicy,combatStun:()=>salvage?.state.stun>0,interact:player=>salvage?.interact(player),forestSpacingM:cameraSpacing.meanNearestM,walkHeight,floorHeight:walkHeight.floorHeight,characterHeight,balance:{config:balanceConfig,surfaceAt:balanceSurface},skate:skateRules.skate,skateRig:createSkates(character),firstPersonEye:()=>firstPerson.eye,firstPersonCollar:()=>firstPerson.collarBounds,firstPersonBody:body=>firstPerson.update({...body,grips:[flightRig.getGripWorld(1,leftGrip),flightRig.getGripWorld(-1,rightGrip)],air:navigation.sampleEnvironment(body.state.x,body.state.y,body.state.z)}),onFlightChange:syncFlightUI,flightPresentation:(pose,view,dt,effects)=>{const sample=paraSignals.update(pose,navigation.sampleEnvironment(pose.x,pose.y,pose.z),dt,effects,view);paraStreaks.update(sample,camera,view,effects);return sample;},haptics:()=>settings.get('vibration')});
   const yardPlayer=()=>{
     const s=navigation.state;
     return navigation.mode==='walk'&&(!s?.mode||s.mode==='ground')?s:null;
@@ -739,7 +747,7 @@ export async function main() {
     clear:(x,y,z,r=3)=>!hitTest([x,y,z],[x,y,z],r)&&!hitTest.soft?.([x,y,z],r).length}});
   // A failed run on a course is over at once: no fall to sit through. One soft blink hides the cut.
   const respawnVeil=Object.assign(document.createElement('div'),{className:'respawn-veil'});document.body.append(respawnVeil);
-  function retryCourse(){navigation.resumeFlight(boltzman.respawn());respawnVeil.getAnimations().forEach(a=>a.cancel());respawnVeil.animate([{opacity:.85},{opacity:0}],{duration:420,easing:'ease-out'});}
+  function retryCourse(){navigation.resumeFlight(boltzman.respawn());respawnVeil.getAnimations().forEach(a=>a.cancel());if(!still())respawnVeil.animate([{opacity:.85},{opacity:0}],{duration:420,easing:'ease-out'});}
   const visitors=createVisitorWatch({ecology,character,navigation,camera,focusEl:document.getElementById('focus'),coverAt:forestFloor.coverAt,coverEl:document.getElementById('cover')});
   character.onCue=name=>{soundscape.cue(name);if(['swish','swish_heavy','spin','impact'].includes(name)&&navigation.mode==='walk'){
     const s=navigation.state,from=[s.x,s.y],heading=s.heading??0,hits=play.swing(from,heading);let plant=false;
@@ -747,7 +755,8 @@ export async function main() {
     if(name!=='impact'){const ahead=[s.x+Math.cos(heading),s.y+Math.sin(heading)];
       plant=play.clippings(from,heading,{grass:coverAmount(grassCover,...ahead),fern:forestFloor.coverAt(ahead[0],ahead[1],s.z)},name!=='swish')>0;}
     neighbours?.whacked({kinds:hits.map(id=>play.props.find(p=>p.live.id===id)?.live.kind),plant});}};
-  const ropeCues=createRopeCues();
+  const ropeCues=createRopeCues(),caption=createCaptions({camera,on:()=>settings.get('captions')});
+  {const play=soundscape.cue;soundscape.cue=(name,step)=>{if(name==='orb_call')caption('Boltzman calls');play(name,step);};}
   const foleyEvents=createFoleyEvents(name=>soundscape.cue(name));
   // Tag, voiced: the cat's own call (the accepted Meow Cat #2 recording, varied per moment), his breath, and a soft signal.
   // The spotlight's second opening, to the cat playing tag.
@@ -758,14 +767,14 @@ export async function main() {
   // Tag voices: every one is the accepted Meow Cat #2 recording, sliced, bent and warbled (audio.js meow), and Ronin's
   // own effort cues. The scuffles are played for comedy. Not yet reviewed by ear: docs/design/CHARACTER-AUDIO.md.
   // Etiquette (shared/npc/etiquette.js): run straight at a cat and it gives the startled call as it hops back.
-  folk.api.listen(e=>{if(e.event==='tag_left'&&e.how==='called')tagShow.called();if(e.event==='startled'){const c=folk.api.world.cats.find(c=>c.id===e.cat);if(c)soundscape.meow(c.body.state,e.hop?true:{rate:1.15,length:.25,gain:.5});}});
+  folk.api.listen(e=>{if(e.event==='tag_left'&&e.how==='called')tagShow.called();if(e.event==='startled'){const c=folk.api.world.cats.find(c=>c.id===e.cat);if(c)caption(`${c.name} yelps`,c.body.state);if(c)soundscape.meow(c.body.state,e.hop?true:{rate:1.15,length:.25,gain:.5});}});
   const tagShow=createTagPresentation({scene,camera,parent:canvas.parentElement,sound(kind,at,detail){
     const m=(o)=>soundscape.meow(at,o),chirp=(o={})=>m({offset:0,length:.18,rate:1.45,gain:.55,...o});
     if(kind==='coming')m({rate:1.04,gain:.6});
     else if(kind==='start')m({rate:1.08,gain:.7});
     else if(kind==='joining')chirp({gain:.4});
     else if(kind==='join'){chirp();chirp({delay:.16,rate:1.6,gain:.45});}
-    else if(kind==='taunt')m({rate:1.12,gain:.45});
+    else if(kind==='taunt'){m({rate:1.12,gain:.45});caption('A taunt',at);}
     else if(kind==='you_it'){soundscape.cue('tag_it');}
     else if(kind==='them_it'){soundscape.cue('tag_free');}
     else if(kind==='quit')m({rate:.78,gain:.5,bend:[.82,.74,.6]});  // a long, deflating sigh
@@ -810,7 +819,7 @@ export async function main() {
   const canLeave=()=>navigation.mode==='walk'&&!navigation.suspended&&!talkScene?.cinematic&&!ending?.cinematic;
   window.addEventListener('keydown',e=>{if(e.code==='KeyN'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&canLeave())leaveTag('quit');});
   function stepLeave(dt){
-    const pads=navigator.getGamepads?.()??[],down=[...pads].some(p=>p?.connected&&p.buttons[13]?.pressed),toy=[...pads].some(p=>p?.connected&&p.buttons[12]?.pressed);
+    const pad=gamePad(),down=!!pad?.buttons[13]?.pressed,toy=!!pad?.buttons[12]?.pressed;
     if(down&&!padLeave&&canLeave())leaveTag('quit');padLeave=down;
     if(toy&&!padToy){if(flightConfig.modes[navigation.mode])seeWind();else neighbours?.useToy();}padToy=toy;  // A7: D-pad up uses the toy in his hands (left is the unicycle)
     if(!leaveGesture)return;
@@ -883,7 +892,7 @@ export async function main() {
     const travel=mode==='parakite'?'forward: raise handles / dive · back: pull / flare':'forward: speedbar · back: brakes';
     const power=mode==='paramotor'?' · LB/RB: motor':'';
     const flightHelp=`Stick ${travel} · LT/RT: independent handles${flightConfig.modes[mode]?.solver==='rotational'?'':' · B + steer: wingovers'}${power} · Y: view · Land then X: unhook · A: launch / air retry · D-pad: wing / ridge · Menu: weather`;
-    const pad=[...(navigator.getGamepads?.()??[])].some(p=>p?.connected);
+    const pad=!!menuPad();
     const keyboardFlight=`A/D: ${mode==='parakite'?'weight shift + outside release':'weight shift + inside brake'} · W/S: ${mode==='parakite'?'raise handles / pull to flare':'speedbar / brakes'} · J/K: independent handles${flightConfig.modes[mode]?.solver==='rotational'?'':' · Shift + steer: wingovers'}${mode==='paramotor'?' · R/F: motor':''} · V: view · E: unhook on safe ground · Space: ground launch · Launch: restart`;
     const parakiteHelp=pad?'Left stick to fly · Y changes view · A retries in the air':'A/D steer · W dive · S pull · V changes view';
     document.getElementById('help').textContent=rotating?parakiteHelp:flightConfig.modes[mode]?(pad?flightHelp:keyboardFlight):pad&&mode==='orbit'?'A: take flight · D-pad: wing / ridge · Menu: weather':(helps[mode]??helps.orbit);
@@ -937,8 +946,18 @@ export async function main() {
   const parakitePractice=createParakitePractice({navigation,canvas,challenge:challengeSelect,
     panel:document.getElementById('para-practice'),open:document.querySelector('[data-practice-open]')});
   const motionSelect=document.getElementById('motion');
-  motionSelect.value=matchMedia('(prefers-reduced-motion: reduce)').matches?'0':'1';navigation.setEffects(Number(motionSelect.value));
-  motionSelect.addEventListener('change',()=>navigation.setEffects(Number(motionSelect.value)));
+  // The development panel shows and sets the player's own motion and vibration.
+  const hapticsToggle=document.getElementById('haptics'),MOTION={full:'1',subtle:'.35',reduced:'0'};
+  motionSelect.addEventListener('change',()=>{
+    const motion=Object.keys(MOTION).find(k=>MOTION[k]===motionSelect.value);settings.set('reducedMotion',motion==='reduced');if(motion!=='reduced')settings.set('motion',motion);});
+  const applyMotion=()=>{const v=MOTION[motionOf(settings)];motionSelect.value=v;navigation.setEffects(Number(v));};
+  hapticsToggle.addEventListener('change',()=>settings.set('vibration',hapticsToggle.checked));
+  settings.drive({
+    motion:applyMotion,reducedMotion:applyMotion,
+    vibration:v=>{hapticsToggle.checked=v;},
+    volume:v=>soundscape.setMix({volume:v/100}),music:v=>soundscape.setMix({music:v/100}),windWater:v=>soundscape.setMix({windWater:v/100}),bothEars:v=>soundscape.setMix({bothEars:v}),
+    lookSpeed:v=>navigation.setLook({speed:v/100}),invertLook:v=>navigation.setLook({invert:v}),hold:v=>navigation.setHold(v==='once'),
+  });
   const pilotPostureSelect=document.getElementById('pilot-posture');
   pilotPostureSelect.addEventListener('change',()=>navigation.setPilotMotion(pilotPostureSelect.value));
   // Clouds march a quarter of their pixels a frame and reproject the rest; `?cloudMarch=full` marches every pixel, as before.
@@ -1380,7 +1399,7 @@ export async function main() {
   /** What scene-shots.js needs of the world, for every scene. */
   const filming={sun:()=>[style.sun.value.x,-style.sun.value.z],cover:(x,y,z)=>winter.on?0:forestFloor.coverAt(x,y,z),playerHeight:1.25*characterConfig.scale};
   const parakiteTour=createParakiteTour({...filming,panel:document.getElementById('parakite-tour'),camera,canvas,navigation,practice:parakitePractice,onFinish:({complete})=>{lessonEnd=complete?'landed':'declined';},askForParcel:()=>!!neighbours&&!metGiver(neighbours.courier.story),
-    world:folk.api.world,soundscape,isAvailable:()=>document.body.dataset.uiMode==='player'&&!organoid.active,
+    world:folk.api.world,soundscape,onCall:at=>caption('Juno calls',at),isAvailable:()=>document.body.dataset.uiMode==='player'&&!organoid.active,
     onFootMode:pose=>{
       const spawn=walkSpawn(pose.x,pose.y,characterConfig.walk,walkHeight,hitTest);
       if(navigation.mode!=='walk')navigation.select('orbit');
@@ -1434,11 +1453,19 @@ export async function main() {
   if(!metGiver(neighbours.courier.story))stageAtOpening('pip',[[20,1.1],[20,-1.1],[24,.9],[24,-.9],[16,1.4],[16,-1.4]],stageOnFoot);
   // A saved game already in winter; `?winter=` still decides for a page that asks.
   if(neighbours.courier.winter&&!winter.on&&!new URLSearchParams(location.search).has('winter'))winter.set(true,{source:'story'});
-  const playerUI=createPlayerUI({armed:()=>['drawn','run','attack'].includes(character.katana),festivalExit:()=>arena?.inside&&!arena.busy?{label:'Exit festival',about:'The fire will still be burning when you come back.',go:()=>leaveFestival()}:null,savedGame:neighbours.panel,places:places.places,arriveAt,startParakite,navigation,ground,snowAt,
-    learnParakite:()=>parakiteTour.offer({force:true}),
+  // The menu is the pause: drawFrame steps nothing while it is open, and these stop with it.
+  let pausedAt=0;
+  function onPause(on,reason){
+    pausePad(on);pausePlay(on);soundscape.pause(on).catch(error=>runLog.warn({component:'pause',event:'sound_pause_failed',message:error.message}));
+    if(on)pausedAt=performance.now();
+    runLog.info({component:'pause',event:on?'paused':'resumed',...(on?{reason}:{seconds:+((performance.now()-pausedAt)/1000).toFixed(1)})});
+  }
+  const playerUI=createPlayerUI({onPause,covered:()=>!!arena?.busy||kuriPages.open,armed:()=>['drawn','run','attack'].includes(character.katana),festivalExit:()=>arena?.inside&&!arena.busy?{label:'Exit festival',about:'The fire will still be burning when you come back.',go:()=>leaveFestival()}:null,settings,savedGame:neighbours.panel,places:places.places,arriveAt,startParakite,navigation,ground,snowAt,
+    learnParakite:()=>parakiteTour.offer({force:true}),leaveLesson:()=>['idle','offering'].includes(parakiteTour.phase)?null:()=>parakiteTour.finish(),
     flightStatsDock:()=>parakitePractice.statsDock??parakiteTour.statsDock,
     trees:placement.instances.filter(i=>i.asset.startsWith('redwood/')).map(i=>i.position_m),worldmap,courses:guided.courses,
     timeOfDay:()=>timeOfDay,nextTimeOfDay:course=>(course?courseHour:nextHour)(timeOfDay),showLight:setLight,canvas,camera,fog:scene.fog,clouds:cloudPass});
+  menuKey=playerUI.key;
   // Two interfaces: the development panels, served locally, and the player's. Players always get theirs;
   // on a local server a switch (or the ` key) chooses, and remembers the choice.
   const storedMode=(()=>{try{return localStorage.getItem('tumbler.ui-mode');}catch{return null;}})();
@@ -1718,7 +1745,11 @@ export async function main() {
     status.textContent='Walk the meadow.';
     presenting=true;presentedOnce=true;
     startup.ready=true;startup.playing=true;if(auto)startup.autoStarted=true;
-    if(!auto&&audioPrepared)unlockSound();
+    if(!auto&&audioPrepared){
+      unlockSound();
+      // A browser may not take a controller's press as leave to make sound: then it waits for a key or a click.
+      setTimeout(()=>{if(!soundscape.running&&!playerUI.isOpen)playerUI.notice('Press any key, or click, for sound');},1500);
+    }
     // Let the prepared view reach the screen before the next render begins.
     requestAnimationFrame(()=>requestAnimationFrame(resume));
   }
@@ -1751,6 +1782,7 @@ export async function main() {
     frame=requestAnimationFrame(animate);
   }
   function drawFrame(time,delta){
+    if(playerUI.isOpen)delta=0;  // paused: drawn, not stepped
     elapsed += Math.min(delta, 50) / 1000;
     style.time.value = elapsed;
     // A landed katana blow shakes the view; the offset is taken back off before
@@ -1799,13 +1831,13 @@ export async function main() {
     talkScene?.update(Math.min(delta,50)/1000);
     ending?.update(Math.min(delta,50)/1000);
     if(homePost){const s=navigation.state;if(!s||Math.hypot(s.x-homePost.from[0],s.y-homePost.from[1])>2.5)homePost=null;}
-    toyEffects?.update(Math.min(delta,50)/1000,performance.now()/1000);
+    toyEffects?.update(Math.min(delta,50)/1000,playNow()/1000);
     const game=navigation.mode==='walk'?tagView():null,watch=game?.partner;
     tagSight=watch?tagSightAt.set(watch.x,watch.z+.8,-watch.y):null;
     tagShow.update(Math.min(delta,50)/1000,game,game&&{x:navigation.state.x,y:navigation.state.y,z:navigation.state.z,height:1.1*characterConfig.scale});
     // The chevron is drawn through everything: off while a neighbour's scene or the map is up, like the tag HUD (scene.html).
     if(talkScene?.cinematic||ending?.cinematic||document.body.dataset.menu)tagShow.marker.visible=false;
-    const quake=navigation.mode==='walk'?character.shake??0:0;
+    const quake=delta&&navigation.mode==='walk'?(character.shake??0)*Number(motionSelect.value):0;
     cameraShake.set((Math.random()-.5)*quake,(Math.random()-.5)*quake,(Math.random()-.5)*quake);camera.position.add(cameraShake);
     if(!organoid.active&&!parakiteTour.cinematic&&!talkScene?.cinematic&&!ending?.cinematic&&navigation.mode!=='orbit'&&navigation.view==='chase')navigation.constrainCamera();
     character.glint(camera.position,Math.min(delta,50)/1000,Number(motionSelect.value)>0);

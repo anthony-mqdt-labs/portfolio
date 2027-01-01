@@ -5,6 +5,7 @@
  * browser only, so a returning player is not told twice. */
 import {createOrganoidTutor} from '../../../shared/npc/organoid.js';
 import {steadyOnFoot} from './organoid-encounter.js';
+import {still} from './settings.js';
 
 const SEEN_KEY = 'tumbler.organoid-tips';
 const clamp01 = t => Math.min(1, Math.max(0, t));
@@ -25,7 +26,6 @@ export function stageOrganoidTutor({config, organoid, soundscape, clip, panel, a
   const call = panel.querySelector('[data-call]');
   const words = panel.querySelector('[data-tip]');
   const close = panel.querySelector('button');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const pose = {position: [0, 0, 0], scale: 0, notice: 0, pulse: 0, front: -2};
   const at = [0, 0, 0], from = [0, 0, 0], shoulder = [0, 0, 0];
   let clock = 0, shown = null, placed = false;
@@ -69,13 +69,13 @@ export function stageOrganoidTutor({config, organoid, soundscape, clip, panel, a
     }
     const age = rules.age, s = characterScale() * t.scale;
     if (phase === 'in') {
-      const k = reduced.matches ? 1 : smooth(age / t.warp_in_s);
+      const k = still() ? 1 : smooth(age / t.warp_in_s);
       // An arc: along the line, plus a sideways swing that dies away on arrival.
       const swing = Math.sin(k * Math.PI) * 1.4 * characterScale();
       const h = player.heading ?? 0;
       for (let i = 0; i < 3; i++) at[i] = from[i] + (shoulder[i] - from[i]) * k;
       at[0] += Math.sin(h) * swing; at[1] -= Math.cos(h) * swing;
-      pose.scale = s * (reduced.matches ? 1 : backOut(age / t.warp_in_s));
+      pose.scale = s * (still() ? 1 : backOut(age / t.warp_in_s));
       pose.notice = 1;
       pose.pulse = 1;
       pose.front = -1.1 + age * 4;
@@ -89,7 +89,7 @@ export function stageOrganoidTutor({config, organoid, soundscape, clip, panel, a
       pose.front = -1.1 + (age % 1.6) * 2.2;
     } else {
       // Up and out, shrinking to nothing.
-      const k = reduced.matches ? 1 : smooth(age / t.warp_out_s);
+      const k = still() ? 1 : smooth(age / t.warp_out_s);
       at[2] += dt * 9 * characterScale() * k;
       pose.scale = s * (1 - k);
       pose.notice = 1 - k;

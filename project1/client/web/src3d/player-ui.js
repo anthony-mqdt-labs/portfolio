@@ -9,7 +9,10 @@
  */
 import * as T from '../vendor/three.module.min.js';
 import { HOUR_LABELS as TIME_LABELS } from './journey-hours.js';
-import { createControlsView, createMenuHint, el, glyph, groupFor, nearestTowards } from './controls-view.js';
+import {menuPad} from './pad.js';
+import {createSettingsView} from './settings-view.js';
+import {ACCESS} from './settings.js';
+import { createControlsView, createMenuHint, el, enterRow, glyph, groupFor, nearestTowards, rowsOf, walkRows } from './controls-view.js';
 
 const TRAVEL_PLACES=['tumble-hill','tree-village','lake-shore'];
 // A paraglider seen from the front: the canopy's arc, its lines, the pilot hanging below.
@@ -17,7 +20,7 @@ const PARAGLIDER='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 10C5
 
 // The map's own controls: what it does, its keyboard keys, its controller buttons.
 const MAP_CONTROLS=[['Choose a place',['Arrows','WASD','Click'],['D-pad','L stick']],['Travel or fly from the chosen circle',['Enter'],['A']],
-  ['Fly the speed wing from Tumble Hill',['H'],['X']],['Controls',['Tab'],['RB']],['Back to the valley',['Esc'],['B','Menu']]];
+  ['Fly the speed wing from Tumble Hill',['H'],['X']],['Controls, settings',['[',']'],['LB','RB']],['To the buttons here, and back',['→','←'],['D-pad']],['Back to the valley',['Esc'],['B','Menu']]];
 
 const paraModes=new Set(['paraglider','parakite','paramotor']);
 // What a giant redwood's crown perch offers, in the order of its number keys.
@@ -30,7 +33,9 @@ function legend(rows,{caption}={}){
     el('div',{className:'control-head'},el('span',{textContent:''}),el('span',{textContent:'Keyboard'}),el('span',{textContent:'Controller'})),...rows.map(controlRow));
 }
 
-export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,courses,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,flightStatsDock,savedGame,armed=()=>false}){
+/** `onPause(on, reason)`: the menu has opened (the game stands still) or closed. `covered()`: a card or a page has the whole
+ * screen, and the menu waits for it. */
+export function createPlayerUI({onPause=()=>{},covered=()=>false,festivalExit=null,places:allPlaces,arriveAt,startParakite,navigation,ground,snowAt,trees,worldmap,courses,timeOfDay,nextTimeOfDay,showLight,canvas,camera,fog,clouds,learnParakite,leaveLesson=()=>null,flightStatsDock,settings,savedGame,armed=()=>false}){
   // The map offers three places to fast-travel to, the speed-wing launch on Tumble Hill and
   // the guided courses (spots). The rest of the valley is
   // still drawn, and the dev menu still reaches every place.
@@ -46,10 +51,10 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
     // The light is left as the map shows it: the hour he arrives at.
     run(){close(false);if(startParakite(this.id))arrived(this);syncLight();}}));
   for(const s of [...places,...flights])if(s.id==='tumble-hill'||s.id==='fly-tumble-hill')s.callout='above';
-  const root=el('div',{className:'player-ui'});
+  const root=el('div',{className:'player-ui'}),world=canvas.closest('#world');  // nothing behind the menu takes the focus, or is read out
   const hint=el('p',{className:'menu-hint',role:'status'});
   const toast=el('div',{className:'arrival',ariaLive:'polite'});
-  const menu=el('section',{className:'trail-map',hidden:true,ariaLabel:'Trail map'});
+  const menu=el('section',{className:'trail-map',hidden:true,ariaLabel:'Paused'});menu.setAttribute('role','dialog');menu.setAttribute('aria-modal','true');
   const statRows=new Map(['Airspeed','Groundspeed','Above ground','Vertical speed','Load','Wing pressure'].map(label=>{
     const value=el('dd');
     const className=['Airspeed','Above ground','Wing pressure'].includes(label)?'compact-reading':'';
@@ -114,13 +119,15 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   const side=el('div',{className:'map-side'});
   sheet.style.setProperty('--map-aspect',W/H);
   frame.append(markers,cartouche,scaleBar,north);sheet.append(frame,side);
-  // The menu's views, in the order the bar, Tab and the shoulder buttons go through them.
-  const controls=createControlsView({nav:()=>menuBar(),savedGame,device:()=>device});
-  const VIEWS={map:{label:'Map',element:sheet,render(){renderSide();hold();layout();}},controls:{label:'Controls',...controls}};
+  // The menu's views, in the order the bar, [ and ], and the shoulder buttons go through them.
+  const controls=createControlsView({nav:()=>menuBar(),device:()=>device}),choices=createSettingsView({nav:()=>menuBar(),settings,savedGame,device:()=>device}),access=createSettingsView({nav:()=>menuBar(),settings,groups:ACCESS,whole:false,device:()=>device});
+  const VIEWS={map:{label:'Map',element:sheet,render(){renderSide();hold();layout();focusPlace();},move:(dx,dy)=>roam(dx,-dy),press(){const b=document.activeElement;if(sheet.contains(b)&&b!==sheet)b.click();else go();}},controls:{label:'Controls',...controls},settings:{label:'Settings',...choices},accessibility:{label:'Accessibility',...access}};
   menu.append(...Object.values(VIEWS).map(v=>v.element));
-  const menuBar=()=>el('div',{className:'menu-bar',role:'navigation',ariaLabel:'Menu'},...Object.entries(VIEWS).map(([name,{label}])=>{
+  // Over a scene there is no map: it would take the camera, and Travel would leave the scene behind.
+  const views=()=>Object.entries(VIEWS).filter(([name])=>name!=='map'||!overScene);
+  const menuBar=()=>el('div',{className:'menu-bar',role:'navigation',ariaLabel:'Menu'},...views().map(([name,{label}])=>{
     const b=el('button',{type:'button',textContent:label,onclick:()=>{if(name!==sheetName)show(name);}});if(name===sheetName)b.setAttribute('aria-current','page');return b;}),
-    el('button',{type:'button',className:'menu-close',textContent:'Close',onclick:()=>leave()}));
+    el('span',{className:'menu-paused',textContent:'Paused'}),el('button',{type:'button',className:'menu-close',textContent:'Close',onclick:()=>leave()}));
   const here=el('div',{className:'you-are-here',ariaHidden:'true'},el('span',{className:'here-ring'}),el('span',{className:'here-label',textContent:'You are here'}));
   const placeMarkers=spots.map(p=>{
     const dot=el('span',{className:'place-dot'});if(p.kind==='flight')dot.innerHTML=PARAGLIDER;
@@ -154,7 +161,7 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   }
 
   // ---- state
-  let open=false,sheetName='map',device='keys',panning=false,travelled=false,arriving=null,closedAt=-Infinity,fadeTimer=0,baseFog=null,selected=places.find(p=>p.id==='tree-village')??places[0];
+  let open=false,overScene=false,returnTo=null,sheetName='map',device='keys',panning=false,travelled=false,arriving=null,closedAt=-Infinity,fadeTimer=0,baseFog=null,selected=places.find(p=>p.id==='tree-village')??places[0];
   const sceneShown=()=>open&&sheetName==='map';
   // The scene view shows the valley at the time a journey arrives at; anywhere else, the time it is.
   let shownLight=null;
@@ -200,34 +207,47 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
     const actions=[];
     // At the festival's evening the way out is here too (festival-arena.js): it ends the evening and leaves him outside the gate.
     const exit=festivalExit?.();
-    if(exit)actions.push(el('button',{type:'button',className:'action',onclick:()=>{close();exit.go();}},exit.label),el('p',{className:'side-about',textContent:exit.about}));
-    if(learnParakite&&navigation.mode==='walk')actions.push(el('button',{type:'button',className:'action',onclick:()=>{
+    if(exit)actions.push(el('div',{className:'action-row'},el('button',{type:'button',className:'action',onclick:()=>{close();exit.go();}},exit.label)),el('p',{className:'side-about',textContent:exit.about}));
+    // In juno's lesson a button of its own would take one he flies with.
+    const leaveIt=leaveLesson();
+    if(leaveIt)actions.push(el('div',{className:'action-row'},el('button',{type:'button',className:'action',onclick:()=>{close();leaveIt();}},'Leave tutorial')));
+    else if(learnParakite&&navigation.mode==='walk')actions.push(el('div',{className:'action-row'},el('button',{type:'button',className:'action',onclick:()=>{
       close();if(!learnParakite())notice('Look for Juno on open ground.');
-    }},'Learn speedflying with Juno'));
+    }},'Learn speedflying with Juno')));
     side.replaceChildren(menuBar(),el('h3',{className:`side-name side-${selected.kind}`,textContent:selected.label}),el('p',{className:'side-about',textContent:selected.about}),
       ...(actions.length?[el('div',{className:'actions'},...actions)]:[]),legend(MAP_CONTROLS,{caption:'This map'}));
   }
   function notice(text){toast.replaceChildren(el('span',{className:'notice',textContent:text}));toast.classList.remove('shown');void toast.offsetWidth;toast.classList.add('shown');
   }
   function show(name){sheetName=name;for(const [k,v] of Object.entries(VIEWS))v.element.hidden=k!==name;menu.classList.toggle('scene',sceneShown());syncLight();VIEWS[name].render();}
-  function turn(step){const names=Object.keys(VIEWS);show(names[(names.indexOf(sheetName)+step+names.length)%names.length]);}
-  function openMenu(){
-    if(open||navigation.suspended)return;
+  function turn(step){const names=views().map(([name])=>name);if(names.length)show(names[(names.indexOf(sheetName)+step+names.length)%names.length]);}
+  function openMenu(reason='menu'){
+    if(open||covered())return;
+    overScene=navigation.suspended||!!navigation.shot?.intro;returnTo=overScene?document.activeElement:null;
     controls.begin(groupFor(navigation.mode,navigation.state,{armed:armed(),neighbour:!!document.querySelector('.interact-prompt:not([hidden]),.tag-status:not([hidden])')}));
-    open=true;arriving=null;travelled=false;navigation.suspend(true);shownLight=timeOfDay();
+    open=true;arriving=null;travelled=false;navigation.suspend(true,'menu');onPause(true,reason);shownLight=timeOfDay();
     if(!drawn)frame.prepend(draw());
-    menu.hidden=false;document.body.dataset.menu='open';
-    clearTimeout(fadeTimer);menu.classList.remove('leaving');select(nearestTo());show('map');requestAnimationFrame(()=>{hold();layout();});
+    menu.hidden=false;document.body.dataset.menu='open';if(world)world.inert=true;
+    clearTimeout(fadeTimer);menu.classList.remove('leaving');select(nearestTo());show(overScene?'settings':'map');requestAnimationFrame(()=>{hold();layout();});
   }
   // The menu fades out rather than vanishing, still laid over the scene, while the camera starts down.
   function close(restoreLight=true){if(!open)return;open=false;closedAt=performance.now();menu.classList.add('leaving');
     // Timed from the next frame: arriving somewhere blocks the thread longer than the fade itself.
-    clearTimeout(fadeTimer);requestAnimationFrame(()=>{closedAt=performance.now();if(!open)fadeTimer=setTimeout(()=>{if(!open){menu.hidden=true;menu.classList.remove('scene','leaving');}},MAP_FADE_MS);});delete document.body.dataset.menu;navigation.suspend(false);canvas.focus();if(restoreLight)syncLight();}
+    clearTimeout(fadeTimer);requestAnimationFrame(()=>{closedAt=performance.now();if(!open)fadeTimer=setTimeout(()=>{if(!open){menu.hidden=true;menu.classList.remove('scene','leaving');}},MAP_FADE_MS);});delete document.body.dataset.menu;if(world)world.inert=false;navigation.suspend(false,'menu');onPause(false);
+    (returnTo&&returnTo!==document.body&&returnTo.isConnected?returnTo:canvas).focus();if(restoreLight)syncLight();}
   function travel(){const p=selected,from=sceneShown()?camera.position.clone():null;travelled=true;close(false);arriveAt(p,{pan:!!from});shownLight=timeOfDay();if(from)panDown(from);if(panning)arriving=p;else arrived(p);}
   function arrived(p){toast.replaceChildren(el('strong',{textContent:p.label}),el('span',{textContent:TIME_LABELS[timeOfDay()]??''}));toast.classList.remove('shown');void toast.offsetWidth;toast.classList.add('shown');}
+  // On the map the chosen place has the focus. Right of the last place is the panel beside the map; left of the panel, the map again.
+  const focusPlace=()=>placeMarkers.find(([p])=>p===selected)?.[1].focus({preventScroll:true});
+  function roam(dx,dy){
+    if(!side.contains(document.activeElement)){if(!move(dx,dy)&&dx>Math.abs(dy))enterRow(sideRows().at(-1));return;}
+    if(!walkRows(sideRows(),dx,-dy)&&dx<-Math.abs(dy))focusPlace();
+  }
+  const sideRows=()=>rowsOf(side.querySelectorAll('.menu-bar,.action-row'));
   function move(dx,dy){
     const others=spots.filter(p=>p!==selected),best=others[nearestTowards(others.map(p=>p.arrive_xy_m),selected.arrive_xy_m,[dx,dy])];
-    if(best)select(best);
+    if(best){select(best);focusPlace();}
+    return !!best;
   }
   window.addEventListener('resize',()=>{if(open){hold();layout();}});
 
@@ -240,7 +260,7 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
     const playing=active()&&document.body.classList.contains('ready')&&!navigation.shot;
     const shown=menuHint.step(dt,{playing,busy:navigation.suspended||!!document.querySelector(SCENES),menu:open});
     const by=pad?'pad':'keys';
-    if(shown&&hintFor!==by){hintFor=by;hint.replaceChildren('Map and controls',...(pad?[glyph('Menu','pad')]:['Esc','M'].map(k=>glyph(k,'key'))));}
+    if(shown&&hintFor!==by){hintFor=by;hint.replaceChildren('Pause: map and settings',...(pad?[glyph('Menu','pad')]:['Esc','M'].map(k=>glyph(k,'key'))));}
     hint.classList.toggle('shown',shown);
   }
 
@@ -307,17 +327,32 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   window.addEventListener('keydown',e=>{
     if(!active()||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.metaKey||e.ctrlKey)return;
     if(!open&&/^Digit[123]$/.test(e.code)&&!e.repeat&&perchedNow()){e.preventDefault();navigation.launchFromTree(PERCH_MODES[e.code.at(-1)-1][0]);return;}
-    if(!open){if((e.key==='Escape'||e.code==='KeyM')&&!e.repeat){e.preventDefault();openMenu();}return;}
-    e.preventDefault();e.stopImmediatePropagation();
-    if(e.key==='Escape'){leave();return;}
-    if(e.code==='Tab'){turn(e.shiftKey?-1:1);return;}
-    const dir={ArrowUp:[0,1],KeyW:[0,1],ArrowDown:[0,-1],KeyS:[0,-1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]}[e.code];
-    if(sheetName==='controls'){if(dir)controls.move(dir[0],-dir[1]);else if((e.key==='Enter'||e.code==='Space')&&!e.repeat)controls.press();return;}
-    if(dir)move(...dir);else if(e.key==='Enter')go();else if(e.code==='KeyH'){close();startParakite('tumble-hill');}
+    if(!open&&(e.key==='Escape'||e.code==='KeyM')&&!e.repeat){e.preventDefault();openMenu();}
   },true);
+  /** The menu's keys, while it is open. main.js hands them over before any scene can hear them. */
+  function key(e){
+    if(!open)return;
+    e.stopImmediatePropagation();use('keys');
+    if(e.metaKey||e.ctrlKey||e.altKey)return;
+    const act=does(e);if(act){e.preventDefault();act();}
+  }
+  /** What a key does in the menu, or nothing: Tab and the browser's own keys are left to it. */
+  function does(e){
+    const once=run=>e.repeat?()=>{}:run,view=VIEWS[sheetName];
+    if(e.key==='Escape'||e.code==='KeyM')return once(leave);
+    if(e.code==='BracketLeft'||e.code==='BracketRight')return ()=>turn(e.code==='BracketLeft'?-1:1);
+    const dir={ArrowUp:[0,1],KeyW:[0,1],ArrowDown:[0,-1],KeyS:[0,-1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]}[e.code];
+    if(dir)return ()=>view.move(dir[0],-dir[1]);
+    if(e.key==='Enter'||e.code==='Space')return once(view.press);
+    if(e.code==='KeyH'&&sheetName==='map')return ()=>{close();startParakite('tumble-hill');};
+  }
+  // Nobody is watching, or the controller has gone: the game waits for them.
+  const away=reason=>{if(active()&&document.body.classList.contains('ready'))openMenu(reason);};
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)away('hidden');});
+  window.addEventListener('gamepaddisconnected',()=>{if(device==='pad')away('pad_lost');});
   // What he is using: the controller from its first touch or when it connects, the keyboard and mouse once they are used again.
   let padWas=false;
-  function use(next){if(device===next)return;device=next;if(open&&sheetName==='controls')controls.refresh();}
+  function use(next){if(device===next)return;device=next;if(open)VIEWS[sheetName].refresh?.();}
   function useDevice(pad){
     const touched=!!pad&&(pad.buttons.some(b=>b.pressed)||pad.axes.slice(0,4).some(a=>Math.abs(a)>.6));
     if(touched||pad&&!padWas)use('pad');else if(!pad&&padWas)use('keys');padWas=!!pad;
@@ -326,7 +361,7 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   const held=new Set();let stickReady=true;
   function poll(now){
     renderFlightStats(now);renderLetGo(now);
-    const pad=[...(navigator.getGamepads?.()??[])].find(p=>p?.connected);
+    const pad=menuPad();
     useDevice(pad);renderHint(now,!!pad);
     if(active()){
       const edge=i=>{const now=!!pad?.buttons[i]?.pressed,was=held.has(i);now?held.add(i):held.delete(i);return now&&!was;};
@@ -336,13 +371,12 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
         if(menuButton||edge(1))leave();
         else{
           const ax=pad?.axes[0]??0,ay=pad?.axes[1]??0,stick=Math.hypot(ax,ay)>.6;
-          const step=(dx,dy)=>sheetName==='controls'?controls.move(dx,-dy):move(dx,dy);
+          const view=VIEWS[sheetName],step=(dx,dy)=>view.move(dx,-dy);
           if(stick&&stickReady){step(ax,-ay);stickReady=false;}else if(!stick)stickReady=true;
           if(edge(12))step(0,1);if(edge(13))step(0,-1);if(edge(14))step(-1,0);if(edge(15))step(1,0);
           const press=edge(0),fly=edge(2),back=edge(4),on=edge(5);
           if(back||on)turn(on?1:-1);
-          else if(sheetName==='controls'){if(press)controls.press();}
-          else if(press)go();else if(fly){close();startParakite('tumble-hill');}
+          else if(press)view.press();else if(fly&&sheetName==='map'){close();startParakite('tumble-hill');}
         }
       }
     }
@@ -354,5 +388,5 @@ export function createPlayerUI({festivalExit=null,places:allPlaces,arriveAt,star
   const mapPose=camera=>{camera.fov=62;camera.updateProjectionMatrix();camera.position.set((x0+x1)/2,groundRef+(y1-y0)/2/Math.tan(31*Math.PI/180),-(y0+y1)/2);camera.quaternion.copy(DOWN);camera.updateMatrixWorld();};
   // The paper map is drawn once (about 250 ms): at load, rather than on the first open.
   const prepare=()=>{if(!drawn)frame.prepend(draw());};
-  return {open:openMenu,close,arrived,hold,notice,mapPose,prepare,get isOpen(){return open;},select:id=>select(spots.find(p=>p.id===id)??allPlaces.find(p=>p.id===id)??selected)};
+  return {open:openMenu,close,key,arrived,hold,notice,mapPose,prepare,get isOpen(){return open;},select:id=>select(spots.find(p=>p.id===id)??allPlaces.find(p=>p.id===id)??selected)};
 }

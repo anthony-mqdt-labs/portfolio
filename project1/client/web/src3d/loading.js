@@ -1,3 +1,5 @@
+import {menuPad,usedPress} from './pad.js';
+
 /** Startup is presentation work: keep the journal opaque until the actual
  * first view, its lazy resources and every GPU pass have finished.
  *
@@ -28,11 +30,23 @@ export function createLoadingScreen() {
     progress.max=1;progress.value=v;percent.textContent=`${Math.round(v*100)}%`;
     globalThis.journalSketch?.to(v/SKETCHED,v>=1);
   }
+  // A or Menu on a controller presses the button on the page, whichever it is; not one held since before the button came.
+  const retry=document.getElementById('loading-retry'),pressed=()=>!!menuPad()?.buttons.some((b,i)=>(i===0||i===9)&&b.pressed);
+  let watching=false,down=true;
+  function watchPad(){
+    if(watching)return;watching=true;
+    requestAnimationFrame(function poll(){
+      if(screen.hidden){watching=false;return;}
+      const now=pressed(),button=now&&!down&&[begin,retry].find(b=>!b.hidden&&!b.disabled);
+      if(button){usedPress();button.click();}  // or the same press would end the opening
+      down=now;requestAnimationFrame(poll);
+    });
+  }
   function reset(){
     handler=null;begin.hidden=true;begin.disabled=false;begin.textContent='Step into the meadow';
     footnote.textContent=RESET_FOOTNOTE;
   }
-  reset();
+  reset();watchPad();
   return {
     // The hand finishes the picture itself; without it, the finished picture comes in once the world's files have arrived.
     phase(text,step){if(message.textContent!==text)message.textContent=text;showBar(Math.min(4,step)/5);if(step>=2&&!globalThis.journalSketch)screen.dataset.art='journal';},
@@ -48,14 +62,14 @@ export function createLoadingScreen() {
     ready(text='The valley is ready.',run){
       showBar(1);message.textContent=text;
       document.body.dataset.loading='ready';
-      footnote.textContent='Sound begins when you step in.';
+      footnote.textContent='Sound begins when you step in. On a controller, press A.';
       handler=run;begin.hidden=false;begin.disabled=false;begin.textContent='Step into the meadow';
       begin.focus({preventScroll:true});
     },
     show(text='Letting the light settle…'){
       document.body.classList.remove('ready');document.body.dataset.loading='loading';
-      screen.hidden=false;world.inert=true;world.setAttribute('aria-busy','true');
-      title.textContent=journalTitle;document.getElementById('loading-retry').hidden=true;
+      screen.hidden=false;watchPad();world.inert=true;world.setAttribute('aria-busy','true');
+      title.textContent=journalTitle;retry.hidden=true;
       message.textContent=text;showBar(0);reset();
     },
     reveal(){
@@ -67,7 +81,7 @@ export function createLoadingScreen() {
       this.show();document.body.dataset.loading='error';
       title.textContent='A pause in the journey';
       message.textContent='The light was interrupted. Please try again.';
-      document.getElementById('loading-retry').hidden=false;reset();
+      retry.hidden=false;reset();
     },
   };
 }

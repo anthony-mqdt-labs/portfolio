@@ -11,7 +11,8 @@ import {createWaterVoices} from './water-audio.js';
 export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=null,dialogueBytes=null,water=null){
   // Voices other modules own (the festival fire): built on the audio context when it starts, heard through `muffle`.
   const voices=[];
-  let frozen=false,context=null,birds=null,beeVoices=[],waterNoise=null,waterVoices=null,muffle=null,submerged=0,lastUpdate=null,motor=null,wind=null,vario=null,cues=null,characterBus=null,paraVoice=null,windWaterBus=null,windWaterEnabled=true,enabled=true,ambienceStarted=false;
+  let master=null,tunes=null,mix={volume:1,music:1,windWater:1,bothEars:false};
+  let paused=false,frozen=false,context=null,birds=null,beeVoices=[],waterNoise=null,waterVoices=null,muffle=null,submerged=0,lastUpdate=null,motor=null,wind=null,vario=null,cues=null,characterBus=null,paraVoice=null,windWaterBus=null,windWaterEnabled=true,enabled=true,ambienceStarted=false;
   let dialogueBuffer=null, dialogueSource=null, dialogueActive=false, chargeBuffer=null, chargeReady=null;
   function stopDialogue(){
     if(!dialogueSource)return;
@@ -23,7 +24,7 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
     if(!enabled||context?.state!=='running'||!dialogueBuffer||duration<=0)return false;
     const source=context.createBufferSource(), level=context.createGain();
     source.buffer=dialogueBuffer;level.gain.value=.88;
-    source.connect(level).connect(context.destination);
+    source.connect(level).connect(master);
     source.onended=()=>{
       source.disconnect();level.disconnect();
       if(dialogueSource===source)dialogueSource=null;
@@ -40,12 +41,14 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
   function initialize(){
     if(context)return;
     context=new AudioContext();
+    // Everything heard goes through `master`, and what is music through `tunes`: the player's volumes.
+    master=context.createGain();master.connect(context.destination);tunes=context.createGain();setMix(mix);
     if(dialogueBytes)context.decodeAudioData(dialogueBytes.slice(0)).then(buffer=>{dialogueBuffer=buffer;}).catch(error=>console.warn('Tumbler dialogue audio',error));
     const length=context.sampleRate*3;
     const buffer=context.createBuffer(1,length,context.sampleRate),data=buffer.getChannelData(0);
     let last=0;for(let i=0;i<length;i++){last=(last+(Math.random()*2-1)*.02)/1.02;data[i]=last*3.5;}
     // Everything heard through the air passes `muffle`: under the water it closes to a dull low-pass (setUnderwater).
-    muffle=context.createBiquadFilter();muffle.type='lowpass';muffle.frequency.value=20000;muffle.connect(context.destination);
+    muffle=context.createBiquadFilter();muffle.type='lowpass';muffle.frequency.value=20000;muffle.connect(master);tunes.connect(muffle);
     characterBus=context.createPanner();characterBus.panningModel='HRTF';characterBus.distanceModel='inverse';characterBus.refDistance=5;characterBus.rolloffFactor=1;characterBus.maxDistance=100;characterBus.connect(muffle);
     function installCues(sample){
       if(context.state==='closed')return;
@@ -58,19 +61,19 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
         installCues(null);
       });
     }else installCues(null);
-    for(const make of voices)make(context,muffle);
-    birds=createBirds(context,createTreeIndex(trees),{out:muffle});beeVoices=Array.from({length:3},()=>createBeeVoice(context));
+    for(const make of voices)make(context,muffle,tunes);
+    birds=createBirds(context,createTreeIndex(trees),{out:muffle});beeVoices=Array.from({length:3},()=>createBeeVoice(context,master));
     windWaterBus=context.createGain();windWaterBus.gain.value=0;windWaterBus.connect(muffle);
     function noise(frequency,gain,spatial=false){const source=context.createBufferSource();source.buffer=buffer;source.loop=true;
       const filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=frequency;
       const level=context.createGain();level.gain.value=gain;source.connect(filter).connect(level);
       let panner=null;if(spatial){panner=context.createPanner();panner.panningModel='HRTF';panner.distanceModel='inverse';panner.refDistance=10;panner.maxDistance=260;level.connect(panner).connect(windWaterBus);}else level.connect(windWaterBus);
       source.start();return {source,filter,level,panner};}
-    const tone=context.createOscillator(),toneLevel=context.createGain();tone.type='sine';tone.frequency.value=700;toneLevel.gain.value=0;tone.connect(toneLevel).connect(context.destination);tone.start();vario={tone,level:toneLevel};
-    wind=noise(550,.055);waterNoise=noise(1400,.3,true);paraVoice=createParaVoice(context,context.destination,windWaterBus);
+    const tone=context.createOscillator(),toneLevel=context.createGain();tone.type='sine';tone.frequency.value=700;toneLevel.gain.value=0;tone.connect(toneLevel).connect(master);tone.start();vario={tone,level:toneLevel};
+    wind=noise(550,.055);waterNoise=noise(1400,.3,true);paraVoice=createParaVoice(context,master,windWaterBus);
     if(water)waterVoices=createWaterVoices(context,{bus:windWaterBus,foley:characterBus,river:waterNoise,buffer},{worldmap:water.worldmap,habitats:habitats.habitats,rafts:water.rafts??[],rills:water.rills??[],riverSurface:water.riverSurface,contacts:water.contacts});
     waterVoices?.setFrozen(frozen);
-    const oscillator=context.createOscillator();oscillator.type='sawtooth';oscillator.frequency.value=85;const level=context.createGain();level.gain.value=0;const filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=350;oscillator.connect(filter).connect(level).connect(context.destination);oscillator.start();motor={oscillator,level};
+    const oscillator=context.createOscillator();oscillator.type='sawtooth';oscillator.frequency.value=85;const level=context.createGain();level.gain.value=0;const filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=350;oscillator.connect(filter).connect(level).connect(master);oscillator.start();motor={oscillator,level};
   }
   // Open the audio device and build its graph while the journal is still loading.
   // Playback itself waits for the trusted entry gesture.
@@ -83,12 +86,26 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
     if(enabled){await unlock();await chargeReady;}else await context?.suspend();
     return enabled;
   }
+  /** The player's levels, 0 to 1 each, and whether both ears hear the same. Loudness is heard as roughly the square root of
+   * the gain, so half on the slider is a quarter of the gain. */
+  function setMix(next){
+    mix={...mix,...next};if(!master)return;
+    const t=context.currentTime;master.gain.setTargetAtTime(mix.volume**2,t,.03);tunes.gain.setTargetAtTime(mix.music**2,t,.03);
+    master.channelCountMode=mix.bothEars?'explicit':'max';master.channelCount=mix.bothEars?1:2;
+    setWindWaterEnabled(windWaterEnabled);
+  }
+  /** Stop every sound where it is, and take it up again there. While paused no click or key may start it (unlock). */
+  async function pause(on){
+    paused=!!on;if(!enabled||!context)return;
+    // Asked for even while it still says 'running': a pause just taken may not have reached the device yet.
+    await (paused?context.suspend():context.resume());
+  }
   function setWindWaterEnabled(value){
     windWaterEnabled=!!value;
-    if(windWaterBus){const t=context.currentTime;windWaterBus.gain.cancelScheduledValues(t);windWaterBus.gain.setTargetAtTime(windWaterEnabled&&ambienceStarted?(dialogueActive?.24:1):0,t,.03);}
+    if(windWaterBus){const t=context.currentTime;windWaterBus.gain.cancelScheduledValues(t);windWaterBus.gain.setTargetAtTime(windWaterEnabled&&ambienceStarted?(dialogueActive?.24:1)*mix.windWater**2:0,t,.03);}
   }
   async function unlock(){
-    if(!enabled)return false;
+    if(!enabled||paused)return false;
     initialize();
     if(context.state!=='running')await context.resume();
     return context.state==='running';
@@ -119,7 +136,7 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
     gain.gain.setValueAtTime(level,at);gain.gain.setValueAtTime(level,at+Math.max(0,heard-.04));gain.gain.linearRampToValueAtTime(0,at+heard);
     panner.panningModel='HRTF';panner.refDistance=9;
     panner.positionX.value=actor.x;panner.positionY.value=actor.z+.8;panner.positionZ.value=-actor.y;
-    source.connect(gain).connect(panner).connect(context.destination);
+    source.connect(gain).connect(panner).connect(master);
     source.onended=()=>{source.disconnect();gain.disconnect();panner.disconnect();wobble?.disconnect();};
     source.start(at,offset,length);
     return true;
@@ -131,7 +148,7 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
     if(!enabled||context?.state!=='running')return false;
     const t=context.currentTime,out=context.createGain(),panner=context.createPanner(),parts=[];
     panner.panningModel='HRTF';panner.refDistance=6;panner.positionX.value=at.x;panner.positionY.value=at.z+1;panner.positionZ.value=-at.y;
-    out.connect(panner).connect(context.destination);
+    out.connect(panner).connect(master);
     const tone=(type,hz,level,from,to,end)=>{const o=context.createOscillator(),g=context.createGain();o.type=type;o.frequency.setValueAtTime(hz,t);
       g.gain.setValueAtTime(0,t+from);g.gain.linearRampToValueAtTime(level,t+from+.005);g.gain.exponentialRampToValueAtTime(.0001,t+to);o.connect(g).connect(out);o.start(t+from);o.stop(t+end);parts.push(o,g);return o;};
     if(kind==='bell'){
@@ -150,7 +167,7 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
     return true;
   }
   function update(camera,navigation,nearby,presentation=null){
-    if(!enabled||!context||!birds||!camera||!navigation)return;
+    if(!enabled||paused||!context||!birds||!camera||!navigation)return;
     const listener=context.listener,t=context.currentTime,position=camera.position;
     // The river and the canyon wind are placed relative to the listener, so they
     // cannot be heard until this first update has put the listener at the camera
@@ -161,7 +178,7 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
     if(!ambienceStarted){
       ambienceStarted=true;
       windWaterBus.gain.cancelScheduledValues(t);
-      windWaterBus.gain.setTargetAtTime(windWaterEnabled?(dialogueActive?.24:1):0,t,.5);
+      windWaterBus.gain.setTargetAtTime(windWaterEnabled?(dialogueActive?.24:1)*mix.windWater**2:0,t,.5);
     }
     if(listener.positionX){listener.positionX.setValueAtTime(position.x,t);listener.positionY.setValueAtTime(position.y,t);listener.positionZ.setValueAtTime(position.z,t);
       const e=camera.matrixWorld.elements;listener.forwardX.setValueAtTime(-e[8],t);listener.forwardY.setValueAtTime(-e[9],t);listener.forwardZ.setValueAtTime(-e[10],t);listener.upX.setValueAtTime(e[4],t);listener.upY.setValueAtTime(e[5],t);listener.upZ.setValueAtTime(e[6],t);}
@@ -203,7 +220,7 @@ export function createSoundscape(habitats,trees=new Float32Array(0),chargeBytes=
   }
   /** The winter world: the falls and the lake's lapping are ice, so they make no sound. */
   function setFrozen(on){frozen=on;waterVoices?.setFrozen(on);}
-  return {setFrozen,addVoice(make){voices.push(make);if(context&&context.state!=='closed')make(context,muffle);},prepare,toggle,unlock,update,meow,toy,setWindWaterEnabled,setUnderwater,playDialogue,stopDialogue,setDialogueActive,get windWaterEnabled(){return windWaterEnabled;},cue:(name,step)=>{if(enabled&&context?.state==='running')cues?.(name,step);},get paraTargets(){return paraVoice?.targets;},dispose(){paraVoice?.dispose();context?.close();}};
+  return {setFrozen,addVoice(make){voices.push(make);if(context&&context.state!=='closed')make(context,muffle,tunes);},prepare,toggle,unlock,pause,setMix,update,meow,toy,setWindWaterEnabled,setUnderwater,playDialogue,stopDialogue,setDialogueActive,get windWaterEnabled(){return windWaterEnabled;},get running(){return context?.state==='running';},cue:(name,step)=>{if(enabled&&context?.state==='running')cues?.(name,step);},get paraTargets(){return paraVoice?.targets;},dispose(){paraVoice?.dispose();context?.close();}};
 }
 /** One bumblebee: a soft low buzz (saw plus an octave-down triangle, low-passed) that wanders in pitch and pulses
  * lazily, with a breath of wing air, placed in space by an HRTF panner. Silent until its gain is raised. */

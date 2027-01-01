@@ -51,7 +51,7 @@
     },
     {
       "path": "client/web/scene.html",
-      "sha256": "ef2efe09c4adc1c5d354acc71fe9cdd4ef29006274966e1a4c33bd87e88f1b53"
+      "sha256": "96369894ebd1f9596d8abaae43c95fac399f9f099ad39beed90318a1e95001a7"
     },
     {
       "path": "client/web/src3d/acting.js",
@@ -79,7 +79,7 @@
     },
     {
       "path": "client/web/src3d/audio.js",
-      "sha256": "1d0bd13d75b95e129199f033414f4eac988e526d388314f08bef2ae2f19d4971"
+      "sha256": "e25318b42cbaf10a1720babc642300f36b67c3692258d6aaa94dce9cfb5e5215"
     },
     {
       "path": "client/web/src3d/boltzman-fx.js",
@@ -96,6 +96,10 @@
     {
       "path": "client/web/src3d/canopy-light.js",
       "sha256": "bc6c34169320a9aceb93301f752849fe02afad6b725171e70535b44e56fadcf7"
+    },
+    {
+      "path": "client/web/src3d/captions.js",
+      "sha256": "97b1dacb87bd74080f07abe5d422c0f1eef77eecd15a1ffa6340038a252e369d"
     },
     {
       "path": "client/web/src3d/cat-fur-frame.js",
@@ -159,7 +163,7 @@
     },
     {
       "path": "client/web/src3d/controls-view.js",
-      "sha256": "574a939a4d61f590471b64f268d565264e409024cc6b639e3978427948d9d107"
+      "sha256": "55e0777b8ae0fda94f3462cc5a3a7066f1efeec1dc5c12a17ae426a506377568"
     },
     {
       "path": "client/web/src3d/controls.js",
@@ -167,7 +171,7 @@
     },
     {
       "path": "client/web/src3d/course-points.js",
-      "sha256": "71b3b745c9478a85e23a8be148c9d6aca185277a5a41abf2de8114c4966a0035"
+      "sha256": "793777eab7841b338406922c228cdc9c596df8bca98636aa3f958a01fe8b697b"
     },
     {
       "path": "client/web/src3d/details.js",
@@ -191,15 +195,15 @@
     },
     {
       "path": "client/web/src3d/festival-arena.js",
-      "sha256": "ec877261541dd48c031d14d3e11af5667a6b5ca8fa707518760d2526fb33046e"
+      "sha256": "26a8fad05f340d91cef57a108eaabd6870176e80079e167a6e436c1cf6ecdb56"
     },
     {
       "path": "client/web/src3d/festival-decor.js",
-      "sha256": "a3aee15c2f935a5bc7d20b3fd5f6dd7205ada4dac42be0295dd64de6bb705847"
+      "sha256": "b9d0c713d22aa0e5b09b3eb99ab33367757ca4db35f30fc460705e1195a3a066"
     },
     {
       "path": "client/web/src3d/festival-ending.js",
-      "sha256": "360beabe58a5b79c0fe27ca354499b4a9895c075fb43780193e418e48d120d1c"
+      "sha256": "93ac10b44ad6b3bd8e071344696706696f1b51dee9820b9278b9585ce53cf58a"
     },
     {
       "path": "client/web/src3d/festival-garland.js",
@@ -247,7 +251,7 @@
     },
     {
       "path": "client/web/src3d/flight-input.js",
-      "sha256": "6c8f2121b3bb3886c61bb5932c4838c2b8243a197f872511348f0503eeb538a0"
+      "sha256": "796ee676f957f4c68a2a4ddeb26d1802720d6de66ae9a32dc5fe1c62ec047ff9"
     },
     {
       "path": "client/web/src3d/flight-posture.js",
@@ -271,7 +275,7 @@
     },
     {
       "path": "client/web/src3d/folk.js",
-      "sha256": "3b86da4f75d4ea1e77080245f681712b114fe374b78b24913c092ffb7d817662"
+      "sha256": "6211067b34b36cf453f4d071710c92e7bb9b21a65b31d164baad328ad70d3a31"
     },
     {
       "path": "client/web/src3d/follow-camera.js",
@@ -323,7 +327,7 @@
     },
     {
       "path": "client/web/src3d/gondola.js",
-      "sha256": "58651cb246299b47671c576793e43e797d865d3d7f02c6f84969dc03b41b5866"
+      "sha256": "ae35aa580aec41b24fb729cae380415680b56dce87417abb9358833809cc2c28"
     },
     {
       "path": "client/web/src3d/granite-shading.js",
@@ -363,7 +367,7 @@
     },
     {
       "path": "client/web/src3d/journal.js",
-      "sha256": "b1a25fcff257e23df927a14539740cfd138b2ad0133b810c95388c6778a4754a"
+      "sha256": "66bce2f21fffefa7acade4f7bed7c81a255a05491443d1f4acc5168010de12f2"
     },
     {
       "path": "client/web/src3d/journey-hours.js",
@@ -383,11 +387,11 @@
     },
     {
       "path": "client/web/src3d/loading.js",
-      "sha256": "d0a2151357b28b0992e11ccadf687252d9ec2edc65b5beaf6c295c8e72c2278c"
+      "sha256": "71c4a6726aa5431e1df0b433df47399f4062163bb6542cb8f633913ff55d40d4"
     },
     {
       "path": "client/web/src3d/main.js",
-      "sha256": "53fd9360ab3e5abc9e802519810910caa52c3212f93df2ed1f8a0e59d850500e"
+      "sha256": "1d373962439947e58da156678ae4f19fb606590797a7ad00c7d9ac8aaf383fba"
     },
     {
       "path": "client/web/src3d/meadow-shading.js",
@@ -407,7 +411,7 @@
     },
     {
       "path": "client/web/src3d/navigation.js",
-      "sha256": "757fb049e80552a54d43c63d956f9762dc6376d04f530a07a8f1311329692e1a"
+      "sha256": "19486cbdf3b995ad39f52a84644ab3574ac22f3dea49d096dd121e79c71bd983"
     },
     {
       "path": "client/web/src3d/neighbours.js",
@@ -423,7 +427,7 @@
     },
     {
       "path": "client/web/src3d/organoid-encounter.js",
-      "sha256": "ad562cffc863b7733551fb7090f24c720cc0015996716121a5cf73b0a83772e1"
+      "sha256": "3eff4dcf6d83fdf253a26590b13892ac1b01b3cc9eecdc159609de5518b2d136"
     },
     {
       "path": "client/web/src3d/organoid-material.js",
@@ -431,11 +435,15 @@
     },
     {
       "path": "client/web/src3d/organoid-tutor.js",
-      "sha256": "fb4b98bdee033971312f37d57369ab6d590b1183fd38e3bea20bc29b28c7d227"
+      "sha256": "7bda05c104e270733f13b8b83a65fecda46ec7bcdea3e477c1ee4e6c01ae009b"
     },
     {
       "path": "client/web/src3d/organoid-wake.js",
       "sha256": "dd97c450aa4d8d5c5d7069702c001e33e775398d9d150c05589dfbccd65ff8b2"
+    },
+    {
+      "path": "client/web/src3d/pad.js",
+      "sha256": "5da817877e4588da6abfa053557f8a1033bd08e7b4b644892ae868b31c288a84"
     },
     {
       "path": "client/web/src3d/para-audio.js",
@@ -463,7 +471,7 @@
     },
     {
       "path": "client/web/src3d/parakite-tour.js",
-      "sha256": "56b682dce6456230968b91251d5be8836bc5239e1ffd1d397c45812a65de9ba1"
+      "sha256": "e1f5b738394cbdf71e10b668a197e187a30bee795ae13fcc7c4469b66de66624"
     },
     {
       "path": "client/web/src3d/paw-groom.js",
@@ -478,12 +486,16 @@
       "sha256": "88cb881359d228fbf94959bf4d298762f55411eb43656f2e4b81b3a5ba25df4a"
     },
     {
+      "path": "client/web/src3d/play-clock.js",
+      "sha256": "e09396e2bd99c1dbc73fce1c94f171f18c1c5d811700845c48ece1f9c8321fca"
+    },
+    {
       "path": "client/web/src3d/play-props.js",
       "sha256": "c95a75a3ca3470c60f2409e05334eec348c0e72705ce86f2a2370f2592ec999a"
     },
     {
       "path": "client/web/src3d/player-ui.js",
-      "sha256": "aa1f9a2feeab7e843760aea69163516b7ad589b47c4477d32e69b157bb52cd25"
+      "sha256": "2550fd98a48650f37a178c8f5738f7e1517165a7d606a6b01afec57d6d8110b0"
     },
     {
       "path": "client/web/src3d/player-visibility.js",
@@ -547,11 +559,19 @@
     },
     {
       "path": "client/web/src3d/save.js",
-      "sha256": "7d91d905121bc78ac5f5a84d7aeef0b3201c62fcdb3a35ef6694c28754a1148e"
+      "sha256": "cadd12efc7580937c815fd7d811b2145c2515d4a0b24ade91cb722ab790153fb"
     },
     {
       "path": "client/web/src3d/scene-shots.js",
       "sha256": "0fa0b9b929c0e0c9c9956757626ac516910738aee87915f5049d03a89647f452"
+    },
+    {
+      "path": "client/web/src3d/settings-view.js",
+      "sha256": "7aa5048f7e28b64c7c25cf405effeda92af61d8ea20df194524c6611b623e230"
+    },
+    {
+      "path": "client/web/src3d/settings.js",
+      "sha256": "1f707321fd05d00bbbee466a02cc80a14faccc098051c9dcd8bbe704d87e50da"
     },
     {
       "path": "client/web/src3d/skates.js",
@@ -575,11 +595,11 @@
     },
     {
       "path": "client/web/src3d/tag-presentation.js",
-      "sha256": "ff12b704b6bd7a11994661f52eecebc84b6267830338b700a307235ced41471e"
+      "sha256": "2bd491617e1d50bb33f836b883cc0a46937424f539a34808352b2a3f19b64250"
     },
     {
       "path": "client/web/src3d/talk-scene.js",
-      "sha256": "289dd1d533b5f6d327f5938cd6de16caf21c4d03b0353a239e07fd7888d68ee1"
+      "sha256": "ba99c71025cab4617a8540db7e62b9257bb8e2e41612f7e0204bdb2face0c44b"
     },
     {
       "path": "client/web/src3d/terrain-lod.js",
@@ -647,7 +667,7 @@
     },
     {
       "path": "client/web/src3d/version.js",
-      "sha256": "82abcb6a3d62b6b66d8d79adeeace988f181dead3763858ced05e0948eef5b06"
+      "sha256": "3875ad54f3e3c9445dda9206366505dacf0462962584e1c796721a7eeaf03cff"
     },
     {
       "path": "client/web/src3d/visibility-feather.js",

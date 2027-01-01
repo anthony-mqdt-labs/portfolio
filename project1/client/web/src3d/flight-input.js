@@ -1,4 +1,14 @@
 /** Device mapping only. Flight meaning and response remain in shared/. */
+/** A button that is held, or, for who would rather not hold, pressed once to begin and again to end. `read(down, ends)`:
+ * is it on? `ends` is a press that also ends it (a jump), on the frame it comes. */
+export function createHold(){
+  let once=false,on=false,was=false,ended=false;
+  return {set once(v){once=!!v;on=false;},clear(){on=false;},
+    read(down,ends=false){
+      if(down&&!was)on=!on;else if(ends&&!ended)on=false;
+      was=down;ended=ends;return once?on:down;
+    }};
+}
 export const flightDeadzone=v=>{
   const a=Math.abs(v??0);return a<=.12?0:Math.sign(v)*Math.pow(Math.min(1,(a-.12)/.88),1.35);
 };

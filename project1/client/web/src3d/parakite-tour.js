@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import {gamePad} from './pad.js';
 import {createParakiteFollow,followCue,parakiteTourLessons} from '../../../shared/activities/parakite-follow.js';
 import {command,setController,stageFlightGuide} from '../../../shared/npc/folk.js';
 import {safeWalkGround} from '../../../shared/activities/walk.js';
@@ -24,7 +25,7 @@ export function closingLines({rough=false,ask=false}={}){
 
 /** `onFinish({complete})`: the tour is over; complete when it ended with juno's closing words on the far shore.
  * `askForParcel()`: true while juno should end by asking the player to fetch her parcel from hollis. */
-export function createParakiteTour({panel,camera,canvas,navigation,practice,world,soundscape,onFootMode,isAvailable,onFinish,askForParcel=()=>false,sun=()=>null,cover=()=>0,playerHeight=1.25}){
+export function createParakiteTour({panel,camera,canvas,navigation,practice,world,soundscape,onCall=()=>{},onFootMode,isAvailable,onFinish,askForParcel=()=>false,sun=()=>null,cover=()=>0,playerHeight=1.25}){
   const cat=world.cats.find(c=>c.id==='juno'&&c.skills.includes('fly')&&c.flightPlan?.mode==='parakite');
   const talk=panel.querySelector('[data-tour-talk]');
   const scene=panel.querySelector('[data-tour-scene]');
@@ -209,7 +210,7 @@ export function createParakiteTour({panel,camera,canvas,navigation,practice,worl
   function update(dt,onFoot){
     if(phase==='idle'){if(retryAt!==null){age+=dt;if(age>=retryAt)offer();}return;}
     age+=dt;
-    const pad=[...(navigator.getGamepads?.()??[])].find(gamepad=>gamepad?.connected);
+    const pad=gamePad();
     const a=!!pad?.buttons[0]?.pressed,x=!!pad?.buttons[2]?.pressed,b=!!pad?.buttons[1]?.pressed;
     const pressA=a&&!heldA,pressX=x&&!heldX,pressB=b&&!heldB;
     heldA=a;heldX=x;heldB=b;
@@ -225,7 +226,7 @@ export function createParakiteTour({panel,camera,canvas,navigation,practice,worl
           command(world,cat,{verb:'look_at',at:'player',seconds:8});
           waveAt=age+7;
         }
-        if(age>=callAt)callAt=age+(soundscape.meow(s)?7:.65);
+        if(age>=callAt){const heard=soundscape.meow(s);if(heard)onCall(s);callAt=age+(heard?7:.65);}
       }
     }else if(savedCamera){
       // In conversation they face each other, bodies, heads and eyes: she turns to him, he to her face.

@@ -5,6 +5,7 @@
  * T or RB is fast travel and Y (V) changes the view. Within
  * APPROACH_M of a station the panel says how to board, so the deck is found before it is needed.
  */
+import {gamePad} from './pad.js';
 import * as T from '../vendor/three.module.min.js';
 import {cabinsAt,boardGondola,rideAt,stationNear} from '../../../shared/activities/gondola.js';
 
@@ -94,7 +95,7 @@ export function createGondolaLayer({line,scene,navigation,clock,panel}){
   function update(){
     const t=clock(),s=navigation.state,walking=navigation.mode==='walk';
     // RB is the gondola's button: board or cancel on the deck, fast travel while riding.
-    const pad=navigation.suspended?null:[...(navigator.getGamepads?.()??[])].find(p=>p?.connected);
+    const pad=navigation.suspended?null:gamePad();
     const rb=!!pad?.buttons[5]?.pressed;
     if(rb&&!padHeld){if(ride&&navigation.mode==='gondola')fastQueued=true;else queued=true;}
     padHeld=rb;

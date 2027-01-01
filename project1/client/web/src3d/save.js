@@ -18,7 +18,7 @@ export function createSaves({intro,storage=globalThis.localStorage,log=console})
   else if(read.reason!=='empty'){
     // If it cannot be set aside (storage full or blocked), leave it where it is and save nothing over it.
     for(let n=2;get(kept)!==null&&get(kept)!==text;n++)kept=`${KEPT}.${n}`;  // never over an earlier one
-    stopped=!set(kept,text);notice=`${read.message}${stopped?' It is still in this browser, so this visit will not be saved.':' It is kept in this browser, and you can write it to a file from the controls page.'}`;
+    stopped=!set(kept,text);notice=`${read.message}${stopped?' It is still in this browser, so this visit will not be saved.':' It is kept in this browser, and you can write it to a file from Settings.'}`;
     note('error','save_refused',{reason:read.reason,version:read.version,detail:read.detail,kept:!stopped});
   }
   return {loaded:read.ok?read.save:null,notice,version:SAVE_VERSION,get kept(){return get(kept);},
@@ -35,7 +35,7 @@ export function createSaves({intro,storage=globalThis.localStorage,log=console})
     clear(){try{storage.removeItem(KEY);storage.removeItem(WINTER);stopped=true;note('info','save_cleared');return true;}catch{return false;}}};
 }
 
-/** The saved-game part of the controls page. `current()` is the text of the game as it stands. */
+/** The saved-game part of the settings. `current()` is the text of the game as it stands. */
 /** `logs()`: the runtime log as JSONL (run-log.js), for the export button; absent, no button. */
 export function savePanel({saves,current,logs=null,reload=()=>location.reload()}){
   const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n;};

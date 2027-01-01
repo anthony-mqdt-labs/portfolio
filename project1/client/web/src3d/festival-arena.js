@@ -10,6 +10,8 @@
  * Leaving is by a gate (asked first) or the map; the evening stays open until its ending (ending.json). The card comes down again, the world comes back,
  * and he is outside the first gate. The decisions (the story, the light, where he stands) are main.js's; this module draws. */
 import * as T from '../vendor/three.module.min.js';
+import {playNow} from './play-clock.js';
+import {gamePad} from './pad.js';
 import {createCarols,createFestivalAir,createFestivalFoley,createClinks,planParty,PARTY} from './festival-sound.js';
 
 const FAR_M=1300,BAKE_PX=1024,BOX_M=4000,EYE_M=6;
@@ -97,7 +99,7 @@ export const spline=(a,b,c,d,t,out)=>{const t2=t*t,t3=t2*t;return out.set(0,0,0)
 export function createFestivalArena({rules,renderer,scene,camera,cloudPass,ground,hitTest,navigation,soundscape,hide=[],root=document.body,cats=()=>[],flourish=null,face=null,log=console}){
   const A=rules.arena,[sx,sy]=rules.spot_xy_m,card=createCard(root),backdrop=createBackdrop();scene.add(backdrop.mesh);
   let lean=false,inside=false,busy=false,intro=null,carols=null,air=null,foley=null,clink=null,nextSong=0,songs=0,nextParty=0,calm=1,hush=false,rearm=false;
-  soundscape?.addVoice?.((context,out)=>{carols=createCarols(context,out);air=createFestivalAir(context,out,{gain:.55});foley=createFestivalFoley(context,out,{gain:1.2});clink=createClinks(context,out);});
+  soundscape?.addVoice?.((context,out,tunes=out)=>{carols=createCarols(context,tunes);air=createFestivalAir(context,out,{gain:.55});foley=createFestivalFoley(context,out,{gain:1.2});clink=createClinks(context,out);});
   // The wall: a ring of tall boxes, off until he is inside (collision.js switches solids by `off`). `clear`: it stops bodies,
   // not the camera's sight (navigation.js), so the view never bumps into air.
   const wall=[],count=Math.ceil(2*Math.PI*A.radius_m/A.wall_cell_m),half=A.wall_cell_m*.6;
@@ -105,7 +107,7 @@ export function createFestivalArena({rules,renderer,scene,camera,cloudPass,groun
     const shape={id:`festival_wall_${i}`,kind:'arena_wall',min:[x-half,y-half,z-20],max:[x+half,y+half,z+A.wall_height_m],off:true,clear:true};wall.push(shape);hitTest?.add(shape);}
   const gates=rules.decor.gates.map(({offset_m:[dx,dy]})=>{const l=Math.hypot(dx,dy);return {x:sx+dx,y:sy+dy,ox:dx/l,oy:dy/l};});
   const prompt=document.createElement('div');prompt.className='festival-exit';prompt.hidden=true;
-  prompt.innerHTML='<kbd>E</kbd>Leave the festival<small>The fire will still be burning when you come back.</small>';root.appendChild(prompt);
+  prompt.innerHTML='<kbd>E</kbd><kbd>X</kbd>Leave the festival<small>The fire will still be burning when you come back.</small>';root.appendChild(prompt);
 
   /** Photograph everything past FAR_M−radius from the middle into the backdrop, with the light as it is now. Clouds and sun rays
    * are in the picture; the haze over the far ground (cloudPass.air) is left to the live frame, which puts it on the backdrop. */
@@ -135,7 +137,7 @@ export function createFestivalArena({rules,renderer,scene,camera,cloudPass,groun
     const back=new T.Vector3(stand.x+stand.ox*4.6,ground(stand.x+stand.ox*4.6,stand.y+stand.oy*4.6)+2.1,-(stand.y+stand.oy*4.6));
     shots.push({p:back,l:new T.Vector3(sx,ground(sx,sy)+1.6,-sy)});
     const times=[0];for(const s of A.intro.seconds)times.push(times.at(-1)+s);
-    navigation.suspend(true);document.body.classList.add('festival-intro');intro={shots,times,t:0,look:new T.Vector3()};
+    navigation.suspend(true);document.body.classList.add('festival-intro');intro={shots,times,t:0,look:new T.Vector3()};padDown=true;
   }
   function stepIntro(dt){
     const {shots,times}=intro,end=times.at(-1);intro.t=Math.min(end,intro.t+dt);
@@ -149,11 +151,14 @@ export function createFestivalArena({rules,renderer,scene,camera,cloudPass,groun
   function endIntro(){if(!intro)return;intro=null;document.body.classList.remove('festival-intro');navigation.suspend(false);music('evening');}
   const skip=e=>{if(intro&&['Space','Enter','Escape','KeyE'].includes(e.code)){e.preventDefault();e.stopPropagation();endIntro();}};
   addEventListener('keydown',skip,true);
+  /** A or B on a controller, on the press. */
+  let padDown=true;
+  function skipByPad(){const pad=gamePad(),now=!!(pad?.buttons[0]?.pressed||pad?.buttons[1]?.pressed);if(now&&!padDown)endIntro();padDown=now;}
   function music(phase){
     if(!carols)return;
     if(phase==='card')carols.play('jingle',{gain:.55,loop:true});
     else if(phase==='goodnight')carols.play('wish',{gain:.5,loop:false,sleigh:true});
-    else if(phase==='evening'){carols.stop(3);air?.set(true);foley?.set(true);nextSong=performance.now()+9000;nextParty=performance.now()+15000;}
+    else if(phase==='evening'){carols.stop(3);air?.set(true);foley?.set(true);nextSong=playNow()+9000;nextParty=playNow()+15000;}
     else{carols.stop(1.5);air?.set(false);foley?.set(false);nextSong=0;nextParty=0;}
   }
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -218,12 +223,13 @@ export function createFestivalArena({rules,renderer,scene,camera,cloudPass,groun
       carols?.update();air?.update();foley?.update();
       // Calm: the opening shots, or him standing or strolling. Running and flying hush the foley.
       calm+=((intro?1:s&&navigation.mode==='walk'?Math.max(0,Math.min(1,(4-(s.speed??0))/2.5)):0)-calm)*Math.min(1,dt*1.5);foley?.calm(calm);
-      if(inside&&!busy&&!intro&&s&&nextParty&&performance.now()>nextParty){party(s);nextParty=performance.now()+22000+Math.random()*33000;}
+      if(inside&&!busy&&!intro&&s&&nextParty&&playNow()>nextParty){party(s);nextParty=playNow()+22000+Math.random()*33000;}
+      if(intro)skipByPad();
       if(intro)stepIntro(dt);
       // Others put these back each frame (underwater.js shows the sky), so lean is held here, just before the frame.
       if(lean){if(camera.far!==FAR_M){camera.far=FAR_M;camera.updateProjectionMatrix();}for(const o of hide)if(o)o.visible=false;cloudPass.volumes.visible=false;}
       // Quiet carols between the voices, now and then.
-      if(inside&&!busy&&carols&&nextSong&&performance.now()>nextSong&&!carols.playing){carols.play(songs++%2?'deck':'wish',{gain:.16,loop:false,sleigh:false});nextSong=performance.now()+45000+Math.random()*25000;}
+      if(inside&&!busy&&carols&&nextSong&&playNow()>nextSong&&!carols.playing){carols.play(songs++%2?'deck':'wish',{gain:.16,loop:false,sleigh:false});nextSong=playNow()+45000+Math.random()*25000;}
       const at=inside&&!busy&&!intro&&s&&navigation.mode==='walk'&&!navigation.suspended?gateNear(s):-1;
       prompt.hidden=at<0;return at;
     },

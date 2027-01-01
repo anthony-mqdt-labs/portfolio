@@ -125,22 +125,23 @@ export async function createFolkLayer({fetchData,worldmap,placement,flightConfig
     const style=document.createElement('style');style.id='folk-label-style';
     style.textContent=`
 .folk-label{position:absolute;left:0;top:0;pointer-events:none;z-index:5;text-align:center;will-change:transform;
-  font:600 13px/1.25 system-ui,sans-serif;color:#fff;background:rgba(10,14,22,.66);padding:3px 9px;border-radius:11px;
-  box-shadow:0 1px 4px #0006;max-width:280px;white-space:nowrap}
+  font:600 calc(13px*var(--text,1))/1.25 system-ui,sans-serif;color:#fff;background:rgba(10,14,22,.66);padding:3px 9px;border-radius:11px;
+  box-shadow:0 1px 4px #0006;max-width:calc(280px*var(--text,1));white-space:nowrap}
 .folk-label .said{display:block;font-weight:500;font-style:italic;white-space:normal;margin-top:2px;color:#f3f0e6}
-.folk-label.game{font:800 18px/1.2 system-ui,sans-serif;color:#10131a;padding:5px 13px;border:2px solid #fff;border-radius:14px;
+.folk-label.game{font:800 calc(18px*var(--text,1))/1.2 system-ui,sans-serif;color:#10131a;padding:5px 13px;border:2px solid #fff;border-radius:14px;
   box-shadow:0 0 0 3px var(--tag-glow),0 0 18px var(--tag-glow),0 3px 10px #000a;animation:folk-tag-pulse 1.1s ease-in-out infinite}
 .folk-label.game .said{color:#10131a}
 .folk-label.game::after{content:'';position:absolute;left:50%;bottom:-9px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fff}
 .folk-label.game.pinned::after{display:none}
-.folk-label.game.tired{animation:none;font-size:16px;border-color:#efeaff}
+.folk-label.game.tired{animation:none;font-size:calc(16px*var(--text,1));border-color:#efeaff}
 /* Someone talking to the player: the words are the point, so they are large, upright and on paper. */
-.folk-label.talk{font:700 13px/1.3 "Avenir Next","Gill Sans",system-ui,sans-serif;color:#26291f;background:#f4f1e4;border:1.5px solid #26291f;
-  border-radius:14px;padding:9px 15px 11px;max-width:min(380px,80vw);width:max-content;text-align:left;box-shadow:0 5px 18px #0005;animation:none;z-index:8}
+.folk-label.talk{font:700 calc(13px*var(--text,1))/1.3 "Avenir Next","Gill Sans",system-ui,sans-serif;color:#26291f;background:#f4f1e4;border:1.5px solid #26291f;
+  border-radius:14px;padding:9px 15px 11px;max-width:min(calc(380px*var(--text,1)),80vw);width:max-content;text-align:left;box-shadow:0 5px 18px #0005;animation:none;z-index:8}
 .folk-label.talk .arrow:empty{display:none}
-.folk-label.talk .said{font:500 18px/1.35 "Avenir Next","Gill Sans",system-ui,sans-serif;color:#26291f;margin-top:1px}
+.folk-label.talk .said{font:500 calc(18px*var(--text,1))/1.35 "Avenir Next","Gill Sans",system-ui,sans-serif;color:#26291f;margin-top:1px}
 .folk-label.talk::after{content:'';position:absolute;left:50%;bottom:-9px;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:#f4f1e4}
 .folk-label.talk.pinned::after{display:none}
+:root[data-motion="reduced"] .folk-label.game{animation:none}
 @keyframes folk-tag-pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.18)}}
 .folk-label .arrow{font-size:18px;margin-right:6px;vertical-align:-2px}`;
     document.head.appendChild(style);

@@ -1,4 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
+import {gamePad} from './pad.js';
+import {still} from './settings.js';
 import {createOrganoidEncounter, organoidDeparture, sampleOrganoidExpression} from '../../../shared/npc/organoid.js';
 import {closeSampleBudget, detailAt, projectedDiameter} from './organoid-material.js';
 import {createOrganoidWake} from './organoid-wake.js';
@@ -84,7 +86,6 @@ export function stageOrganoid({config, clips, actor, scene, camera, canvas, navi
   const props = playProps.filter(p => ['hanging_bell','straw_target','scarecrow'].includes(p.live.kind));
   const intersections = [];
   const returningPose = new T.Vector3(), returningRotation = new T.Quaternion();
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let active = false, line = -1, lineTime = 0, introTime = 0, revealTime = 0, clock = 0;
   let hold = null, exit = null, route = null, wakeClip = null, walkDistance = 0, exitShoulder = 1;
   let shot = 'whisper', cameraAngle = 0, lastCue = '', voiceStarted = false;
@@ -131,7 +132,7 @@ export function stageOrganoid({config, clips, actor, scene, camera, canvas, navi
   }
 
   function gamepadBack() {
-    return [...(navigator.getGamepads?.()??[])].some(p => p?.connected && p.buttons[1]?.pressed);
+    return !!gamePad()?.buttons[1]?.pressed;
   }
 
   const beatAt = index => route === 'wake' && index === 0 ? config.wake.opening : config.dialogue[index];
@@ -227,7 +228,7 @@ export function stageOrganoid({config, clips, actor, scene, camera, canvas, navi
     camera.fov = savedFov;
     navigation.placeOnFoot(hold.x,hold.y,returnHeading);
     character.update(dt,'idle',0,{groundZ:hold.z,groundHeight:height,bodyClip:character.idleClip});
-    const t = reduced.matches ? 1 : ease(returnTime / .62);
+    const t = still() ? 1 : ease(returnTime / .62);
     camera.position.lerpVectors(returningPose,camera.position,t);
     camera.quaternion.slerpQuaternions(returningRotation,camera.quaternion,t);
     camera.fov = T.MathUtils.lerp(returnFov,savedFov,t);
@@ -242,22 +243,15 @@ export function stageOrganoid({config, clips, actor, scene, camera, canvas, navi
 
   function key(event) {
     if(!active)return;
-    if(event.key === 'Escape' || event.code === 'KeyM'){
+    if(event.key === 'Escape'){
       event.preventDefault();
       event.stopImmediatePropagation();
       if(!event.repeat)skipNow();
     }
   }
 
-  function visibility() {
-    if(!active)return;
-    if(document.hidden){soundscape.stopDialogue();voiceStarted=false;}
-    else sayCurrent();
-  }
-
   skip.addEventListener('click',skipNow);
   window.addEventListener('keydown',key,true);
-  document.addEventListener('visibilitychange',visibility);
 
   function propBlocksCamera(from, to, nearby) {
     direction.subVectors(to,from);
@@ -321,7 +315,7 @@ export function stageOrganoid({config, clips, actor, scene, camera, canvas, navi
     character.object.quaternion.slerp(lookTurn,turn);
     if(departing)character.object.quaternion.slerp(exitTurn,ease(exitAge/.59));
     character.object.visible = true;
-    if(head && line === 0 && shot === 'whisper' && !reduced.matches){
+    if(head && line === 0 && shot === 'whisper' && !still()){
       const turn = ease((lineTime - .16) / .65);
       head.parent.getWorldQuaternion(parentTurn).invert();
       headAxis.copy(up).applyQuaternion(parentTurn);
@@ -384,7 +378,7 @@ export function stageOrganoid({config, clips, actor, scene, camera, canvas, navi
         pose.y += .13;
         aim.copy(orb);aim.y -= .06;fov=43;
     }
-    const motion = reduced.matches ? 0 : Math.sin(Math.min(lineTime,5)*.53)*.042;
+    const motion = still() ? 0 : Math.sin(Math.min(lineTime,5)*.53)*.042;
     pose.addScaledVector(right,motion);
     placeCamera(fov);
     camera.position.copy(pose);
@@ -473,7 +467,6 @@ export function stageOrganoid({config, clips, actor, scene, camera, canvas, navi
       if(active)stop({abrupt:true});
       skip.removeEventListener('click',skipNow);
       window.removeEventListener('keydown',key,true);
-      document.removeEventListener('visibilitychange',visibility);
       scene.remove(shell);
       actor.dispose();
     },
