@@ -12,8 +12,22 @@
     body { margin: 0; overflow: hidden; background: #dcd7b8; }
     #stage, canvas { width: 100vw; height: 100dvh; display: block; }
     canvas { touch-action: none; outline: none; }
-    #fps-readout { position: fixed; z-index: 61; top: 3px; right: 8px; padding: 2px 6px; border-radius: 5px;
-      background: #26291fe8; color: #fffbed; font: 11px/1.25 ui-monospace, monospace; font-variant-numeric: tabular-nums; pointer-events: none; }
+    /* The frame rate, when asked for (frame-counter.js): a windsock on a slip of the same paper as the map and the flight figures. */
+    #fps-readout { position:fixed; z-index:61; top:16px; right:16px; display:grid; grid-template-columns:auto auto; align-items:center; gap:0 7px; padding:5px 11px 6px 7px;
+      background:#e9ecddeb; color:#26291f; border:1.5px solid #26291f; box-shadow:3px 3px 0 #26291f22; pointer-events:none; line-height:1;
+      font-family:"Avenir Next Condensed","Avenir Next","Gill Sans","Trebuchet MS",sans-serif; font-variant-numeric:tabular-nums; }
+    #fps-readout[hidden] { display:none; }
+    #fps-readout svg { grid-row:1/3; width:46px; height:38px; overflow:visible; }
+    #fps-readout b { align-self:end; min-width:2ch; font-size:21px; font-weight:600; text-align:right; }
+    #fps-readout small { align-self:start; font-size:12px; font-style:italic; color:#5b5f4e; text-align:right; }
+    #fps-readout .pole { fill:none; stroke:#26291f; stroke-width:1.6; stroke-linecap:round; }
+    #fps-readout .sock-stripe { transform:rotate(calc(var(--droop,0deg)/4)); transition:transform .45s ease-out; }
+    #fps-readout .sock-stripe path { stroke:#26291f; stroke-width:1; stroke-linejoin:round; }
+    #fps-readout .red { fill:#c2302a; } #fps-readout .pale { fill:#f6f7ee; }
+    :root[data-motion="reduced"] #fps-readout .sock-stripe { transition:none; }
+    /* The menu's sheet comes into this corner on the map, and in a narrow window: the sock steps aside for it. */
+    body[data-menu]:has(.trail-map .sheet:not([hidden])) #fps-readout { visibility:hidden; }
+    @media (max-width:960px) { body[data-menu] #fps-readout { visibility:hidden; } }
     .opening-frame { position:absolute; inset:0; pointer-events:none; }
     body[data-ui="hidden"] :is(.panel, .help) { display: none; }
     body[data-ui="hidden"] .tumble-label { display: none; }
@@ -389,7 +403,7 @@
 
     /* Text size (settings.js) enlarges a whole box, so its words keep their room. Labels that follow someone, and the map's
        names, take it in their font instead: the code that places them measures them. */
-    :is(.menu-hint,.interact-prompt,.race-hud,.para-guide,.gondola,.player-flight-stats,.perch-launch,.arrival,.course-points,.talk-scene .line,.scene-summary,.kuri-page .leaf,.organoid-tip,.organoid-caption,.tour-dialogue,#para-practice,[data-tour-hud],[data-tour-talk],.maintenance-yard,.festival-exit,.tag-banner,.tag-status,.tag-toasts,.sound-caption,.controls-sheet,.map-side) { zoom:var(--text,1); }
+    :is(#fps-readout,.menu-hint,.interact-prompt,.race-hud,.para-guide,.gondola,.player-flight-stats,.perch-launch,.arrival,.course-points,.talk-scene .line,.scene-summary,.kuri-page .leaf,.organoid-tip,.organoid-caption,.tour-dialogue,#para-practice,[data-tour-hud],[data-tour-talk],.maintenance-yard,.festival-exit,.tag-banner,.tag-status,.tag-toasts,.sound-caption,.controls-sheet,.map-side) { zoom:var(--text,1); }
     @media (min-width:901px) { .map-side { max-height:calc((100dvh - 90px)/var(--text,1)); } }
     .controls-sheet { max-width:calc((100vw - 20px)/var(--text,1)); max-height:calc((100dvh - 72px)/var(--text,1)); }
     /* A sound that means something, in words (captions.js). */
@@ -398,7 +412,7 @@
 
     /* More contrast (settings.js): nothing seen through, and nothing written on the scenery itself. */
     :root[data-contrast="high"] .player-ui { --ink-soft:#26291f; --ink:#000; --paper:#fff; --water:#0b3d5c; }
-    :root[data-contrast="high"] :is(.menu-hint,.player-flight-stats,.perch-launch,.interact-prompt,.race-hud,.para-guide,.gondola,.talk-scene .line,.festival-exit,.folk-label.talk) { background:#fff; color:#000; border:2.5px solid #000; }
+    :root[data-contrast="high"] :is(#fps-readout,#fps-readout small,.menu-hint,.player-flight-stats,.perch-launch,.interact-prompt,.race-hud,.para-guide,.gondola,.talk-scene .line,.festival-exit,.folk-label.talk) { background:#fff; color:#000; border:2.5px solid #000; }
     :root[data-contrast="high"] :is(.folk-label:not(.talk,.game),.tag-toast,.organoid-tip,.maintenance-yard) { background:#000; color:#fff; border-color:#fff; }
     :root[data-contrast="high"] :is(.arrival strong,.arrival span:not(.notice)) { width:max-content; margin-inline:auto; padding:2px 12px; background:#fff; color:#000; text-shadow:none; }
     :root[data-contrast="high"] :is(.tag-banner,.course-points:not([hidden])) { padding:8px 18px; background:#000; text-shadow:none; }
@@ -464,7 +478,7 @@
   <div id="focus" aria-hidden="true" hidden></div>
   <div id="cover" aria-hidden="true" hidden></div>
   <main id="stage"><canvas id="canvas" tabindex="0" aria-label="The valley. Escape or M pauses, with a map, every control and the settings."></canvas></main>
-  <output id="fps-readout" aria-live="off" hidden>— FPS</output>
+  <output id="fps-readout" aria-live="off" aria-label="Frames a second" hidden></output>
   <header class="panel"><span class="sunmark" aria-hidden="true">☼</span><div><h1>Tumbler <span id="version" class="version"></span></h1><div id="status" role="status">Opening the countryside…</div></div></header>
   <div class="panel lighting"><label for="light">The light</label><select id="light"><option value="golden">Late afternoon</option><option value="amber">Golden hour</option><option value="dusk">Twilight</option><option value="bluehour">Blue hour</option><option value="twilight">Dusk</option><option value="day">Clear morning</option><option value="moon">Full moon</option><option value="fog">Morning fog</option></select><label for="rope-palette">Rope lights</label><select id="rope-palette"><option value="christmas">Christmas colours</option><option value="warm">Warm incandescent</option></select></div>
   <div class="panel activities"><label for="activity">Explore</label><select id="activity"><option value="orbit">Look around - orbit</option><option value="fly">Look around - flying</option><option value="walk">Walk the meadow</option><option value="paraglider">Paragliding</option><option value="parakite">Speedflying</option><option value="paramotor">Paramotoring</option><option value="ski">Skiing</option><option value="unicycle">Unicycle freeride</option><option value="gondola">Gondola from the village</option></select><select id="launch-site" aria-label="Start from"><option value="0">North Wall</option></select><button id="launch">Launch ↗</button><button id="sound" aria-pressed="true">Sound on</button><button id="cat-size" aria-pressed="false" title="C">Cat: full size</button></div>

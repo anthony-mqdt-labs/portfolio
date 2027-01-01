@@ -69,7 +69,7 @@ export function insideRing(ring,x,y){
   if(x<box[0]||x>box[1]||y<box[2]||y>box[3])return false;
   let inside=false;
   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
-    const [xi,yi]=ring[i],[xj,yj]=ring[j];
+    const a=ring[i],b=ring[j],xi=a[0],yi=a[1],xj=b[0],yj=b[1];  // not destructured: asked thousands of times a frame, that made megabytes of iterators
     if((yi>y)!==(yj>y)&&x<xi+(xj-xi)*(y-yi)/(yj-yi))inside=!inside;
   }
   return inside;

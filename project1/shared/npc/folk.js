@@ -60,6 +60,12 @@ function mulberry(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5>>>0;let t=a;t=M
 const hashSeed=text=>[...text].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619),2166136261);
 
 /** Places every cat can name, derived from data the core already owns. */
+/** The same wings on the plain polar (flight.js without its coupled rig): for a pilot far off, see `farWing`. */
+function cruiseWing(flight){
+  const {coupled,...rest}=flight;
+  return {...rest,modes:Object.fromEntries(Object.entries(flight.modes).map(([id,{solver,...mode}])=>[id,mode]))};
+}
+
 export function createFolkWorld({config,worldmap,placement,flight,walk,height,ground=height,hitTest=null,gondola=null,balance=null,onEvent=null}){
   if(config.version!==1)throw new Error(`Unsupported folk version: ${config.version}`);
   const homes={};
@@ -73,7 +79,7 @@ export function createFolkWorld({config,worldmap,placement,flight,walk,height,gr
   // `balance` (balance.js: {config, surfaceAt}) lets a cat slip and tumble on the same ground he does.
   // The water query the walker already carries, else the same one built from the map.
   const waterAt=height.waterAt??createWater(worldmap,height).waterAt;
-  return {config,worldmap,flight,walk,height,waterAt,ground,hitTest,gondola,balance,onEvent,homes,green,river,trunks:trunksOf(placement,config),masts:placement.instances.filter(i=>i.kind==='mooring_mast').map(i=>i.position_m.slice(0,2)),influences:{},hide:null,time:0,focus:null,player:null,cats:[],things:Object.create(null),decider:null};
+  return {config,worldmap,flight,cruise:cruiseWing(flight),walk,height,waterAt,ground,hitTest,gondola,balance,onEvent,homes,green,river,trunks:trunksOf(placement,config),masts:placement.instances.filter(i=>i.kind==='mooring_mast').map(i=>i.position_m.slice(0,2)),influences:{},hide:null,time:0,focus:null,player:null,cats:[],things:Object.create(null),decider:null};
 }
 
 /** The nearest dry bank point of the river to p, standing back from the water's edge. */
@@ -784,16 +790,33 @@ export function pilotInput(world,cat,s,air){
   return {turn,brake,throttle,accelerator:0,maneuver};
 }
 
+// A pilot this far from the camera (m) cruises on the plain polar: its wing is under nine pixels across, and the player's own
+// rig, solved 480 times a second, was most of the garbage the game made. Like the far walk, nobody can see it. Launches,
+// landings and anything near the ground keep the full rig everywhere, and so does the lake crossing, which is fitted to it.
+const FAR_WING_M=1100,NEAR_WING_M=900,SURE_WING_M=600,FAR_WING_AGL_M=160,NEAR_WING_AGL_M=120;
+function farWing(world,step,a,s){
+  if(!world.focus||step.crossing||s.launching||s.grounded||s.collapsed||a.flare!==undefined)return false;
+  const d=dist([s.x,s.y],world.focus),agl=s.z-world.ground(s.x,s.y);
+  if(!a.far)return d>FAR_WING_M&&agl>FAR_WING_AGL_M;
+  // The full rig starts level, so it takes over in straight flight if there is time to wait for some.
+  return agl>NEAR_WING_AGL_M&&d>SURE_WING_M&&(d>NEAR_WING_M||Math.abs(s.bank??0)>.15);
+}
+
 function fly(world,cat,step,dt){
   if(!step.air)launch(world,cat,step);
   const a=step.air;a.t+=dt;a.acc+=Math.min(dt,.1);
   while(a.acc>=FLIGHT_STEP){
     a.acc-=FLIGHT_STEP;world.flightTime=(world.flightTime??0)+FLIGHT_STEP;
     // The pilot decides ten times a second, as a person would; the wing integrates at 120 Hz.
-    const s=cat.body.state;if(step.crossing)a.input={};  // a kite trims itself: the line is fitted to the terrain (intro.test.mjs flies it)
+    let s=cat.body.state;const far=farWing(world,step,a,s);
+    // The rig's own bodies do not fly on while it rests: left in place they would pull the pilot back to where it stopped.
+    if(far!==!!a.far){a.far=far;if(far){const {rotation,coupled,...plain}=s;s=plain;}}
+    if(step.crossing)a.input={};  // a kite trims itself: the line is fitted to the terrain (intro.test.mjs flies it)
     else if(!a.input||a.t-a.decided>=.1){a.input=pilotInput(world,cat,s,a);a.decided=a.t;}
     const input=a.input;
-    const next=stepFlight(s,input,FLIGHT_STEP,step.crossing?a.t:world.time,world.flight,world.worldmap.wind.direction_deg,world.ground,world.hitTest,world.ground,world.height);
+    const next=stepFlight(s,input,FLIGHT_STEP,step.crossing?a.t:world.time,far?world.cruise:world.flight,world.worldmap.wind.direction_deg,world.ground,world.hitTest,world.ground,world.height);
+    // The plain polar moves the pilot without keeping a velocity; the full rig starts from one.
+    if(far&&!next.grounded&&!next.collapsed){next.vx=(next.x-s.x)/FLIGHT_STEP;next.vy=(next.y-s.y)/FLIGHT_STEP;next.vz=next.vario;}
     if(s.launching&&next.launchAborted){
       a.aborts++;emit(world,cat,'launch_aborted',{why:next.figure});
       cat.body.state=launchFlight(world.flight,s.mode,{xy_m:[s.x,s.y],heading_deg:s.heading*180/Math.PI,clearance_m:45},world.ground,'soaring');

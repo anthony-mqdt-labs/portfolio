@@ -58,6 +58,7 @@ import { createCloudOrb } from './cloud-orb.js';
 import {createActorShadows,snappedShadowAnchor} from './actor-shadow.js';
 import { createResolutionGovernor, createQualityGate } from './flight-quality.js';
 import {createFramePacer,WEB_FPS,WEB_FRAME_MS} from './frame-pacing.js';
+import {createFrameCounter} from './frame-counter.js';
 import { createFlightRig } from './flight-rig.js';
 import { createNavigation } from './navigation.js';
 import {createSalvageLayer} from './salvage.js';
@@ -314,7 +315,7 @@ export async function main() {
   // The two other water looks, for the final comparison (phase 14): ?water_look=clear or ?water_look=deep.
   style.waterLook.value={clear:1,deep:2}[new URLSearchParams(location.search).get('water_look')]??0;
   const falls=worldmap.water.form?buildFalls(worldmap,ground,fallsWidth>0?{width:fallsWidth}:{}):null;if(falls)scene.add(falls.group);
-  const placements = buildPlacements(placement, assets, { ground,crownAssets:new Set(Object.keys(treePlan.targets)) }); scene.add(placements.group);
+  const placements = buildPlacements(placement, assets, { ground,tileM:1024,crownAssets:new Set(Object.keys(treePlan.targets)) }); scene.add(placements.group);
   // Set the initial sun before expensive atlas bakes; the first preset then
   // reuses them instead of immediately paying for a second bake.
   const lightPresets = {
@@ -352,7 +353,7 @@ export async function main() {
   const forestSoil=buildForestField(placement,assets,forestCover.habitat,{stamp:forestCover,span:farGrid.maxX*2,resolution:2048});
   const legacyForest=buildForest(placement,assets,renderer,{filter:i=>i.asset.startsWith('redwood/')&&!treePlan.targets[i.asset]});
   let walkingForest=()=>false,groundForest=()=>false,climbingTrunk=()=>null;
-  const adoptedForest=buildAdoptedRedwoods(placement,assets,renderer,treePlan,{climbOnly:true,detachEmpty:true,ridge:{...createRidgeCull(farGrid,blockGrid),walking:()=>walkingForest(),aggressive:()=>groundForest()}});
+  const adoptedForest=buildAdoptedRedwoods(placement,assets,renderer,treePlan,{climbOnly:true,detachEmpty:true,nearModel:'trimmed',nearCost:'source',ridge:{...createRidgeCull(farGrid,blockGrid),walking:()=>walkingForest(),aggressive:()=>groundForest()}});
   adoptedForest.stats.releasedSourceBytes=releaseCrownSources(assets,treePlan);
   // The pan down after fast travel moves too fast to read a tree's detail (the user, 2026-12-14): away from the
   // destination trees count at PAN_TREE_SCALE of their size on screen, then grow back over the pan's last 30%.
@@ -518,7 +519,7 @@ export async function main() {
   style.cover.value.userData.stoneSites={linked:linked.map(l=>({stones:l.stones.map(r=>[...r.position_m.map(v=>+v.toFixed(1)),+r.scale[0].toFixed(2)]),logs:l.logs.map(r=>[...r.position_m.map(v=>+v.toFixed(1)),+r.yaw_deg.toFixed(0)])})),sites:sites.map(s=>[s.x,s.y,+s.score.toFixed(2)]),seeps:seeps.map(s=>[s.x,s.y,+s.score.toFixed(2)]),screes:screes.map(s=>[s.x,s.y]),deadfalls:deadfalls.map(s=>[s.x,s.y]),solids:stones.filter(r=>!r.scree&&!r.hold).map(r=>({kind:r.deadfall?'log':'boulder',at:r.position_m.slice(0,2),yaw_deg:r.yaw_deg})),deadfallLogs:logs.filter(l=>l.asset.endsWith('fallen_redwood.glb')).map(l=>[...l.position_m.map(v=>+v.toFixed(2)),+l.yaw_deg.toFixed(1),+l.scale[0].toFixed(2)]),outcrops:outcrops.map(s=>[s.x,s.y]),taluses:taluses.map(s=>[s.x,s.y]),mountainPlants:mountainPlants.stats,runs:runs.map(r=>r.map(b=>[...b.position_m.map(v=>+v.toFixed(1)),+b.scale[0].toFixed(2)])),routes:routes.map(r=>({foot:r.path[0].map(v=>+v.toFixed(1)),top:r.path.at(-1).map(v=>+v.toFixed(1)),rise:+r.rise.toFixed(0),holds:r.holds.map(h=>[+h.x.toFixed(2),+h.y.toFixed(2),+h.z.toFixed(2)])})),rills:rills.map(l=>l.filter((_,i)=>i%6===0||i===l.length-1).map(p=>[+p.x.toFixed(1),+p.y.toFixed(1),+p.z.toFixed(2)])),stones:stones.length,plants:sitePlants.length,ms:performance.now()-siteStart};
   const meadow = buildGrassCanopy(grassCover,ground,{samples:Math.min(4,renderer.capabilities.maxSamples),batchTiles:6,dress:keepCode});
   scene.add(meadow.group);
-  const closeMeadow = buildCloseMeadow(grassCover,ground,{flowerMix:stampData.density.flower_colour_mix});scene.add(closeMeadow.mesh);
+  const closeMeadow = buildCloseMeadow(grassCover,ground,{flowerMix:stampData.density.flower_colour_mix});scene.add(closeMeadow.group);
   // Corn lilies stand over the grass in the wet ground by the water (wet-meadow.js).
   const cornLilies=buildCornLilies(grassCover,ground);scene.add(cornLilies.mesh);
   const ecology=buildEcology({...habitats,plantings:[...habitats.plantings,...aquatic.plantings,...stones,...sitePlants],deep_schools:aquatic.deep_schools,shoals:aquatic.shoals,rafts:aquatic.rafts},meadowData,assets,ground,closeMeadow,renderer,(x,y,z)=>navigation.sampleEnvironment(x,y,z));scene.add(ecology.group);
@@ -1200,7 +1201,7 @@ export async function main() {
   const iceSheet=buildIce(lakeMesh);if(iceSheet)water.add(iceSheet);
   const lakeWater=[lakeMesh,water.getObjectByName('lake_near')].filter(Boolean).map(m=>m.material);
   const frozenFalls=falls?buildFrozenFalls(falls):null;
-  const winter=createWinter({style,hidden:[meadow.group,closeMeadow.mesh,cornLilies.mesh,mountainPlants.group,...summerLife],initial:loadWinter(location.search).on,log:runLog,onChange:(on,source)=>{
+  const winter=createWinter({style,hidden:[meadow.group,closeMeadow.group,cornLilies.mesh,mountainPlants.group,...summerLife],initial:loadWinter(location.search).on,log:runLog,onChange:(on,source)=>{
     ice.on=on;if(iceSheet)iceSheet.visible=on;festival.setVisible(on);frozenFalls?.set(on);soundscape.setFrozen(on);for(const m of lakeWater)m.visible=!on;
     // A full rebake: the relit tree impostors keep their baked albedo across light changes otherwise.
     if(source!=='load'){setLight(lightName);forest.rebuildImpostors();}
@@ -1563,17 +1564,7 @@ export async function main() {
   let elapsed = 0,lastReadout=0;
   const samples = [];
   const metrics = { frame: 0, framesMs: samples, cpuMs: 0, render: {}, get view() { return document.body.dataset.view; } };
-  const fpsReadout=document.getElementById('fps-readout');
-  let fpsSince=null,fpsFrame=0;
-  function updateFps(time){
-    if(fpsReadout.hidden)return;
-    if(fpsSince===null){fpsSince=time;fpsFrame=metrics.frame;return;}
-    const interval=time-fpsSince;
-    if(interval<500)return;
-    const label=`${Math.round(1000*(metrics.frame-fpsFrame)/interval)} FPS`;
-    if(fpsReadout.textContent!==label)fpsReadout.textContent=label;
-    fpsSince=time;fpsFrame=metrics.frame;
-  }
+  const frameCounter=createFrameCounter(document.getElementById('fps-readout'));settings.drive({frameRate:on=>frameCounter.show(on)});
   if(navigator.platform.startsWith('Mac')){
     const heldCommands=new Set();
     let commandTap=false;
@@ -1587,9 +1578,7 @@ export async function main() {
     window.addEventListener('keyup',event=>{
       if(event.key!=='Meta'||!heldCommands.delete(event.code))return;
       if(commandTap&&presenting){
-        fpsReadout.hidden=!fpsReadout.hidden;
-        fpsReadout.textContent='— FPS';
-        fpsSince=null;
+        settings.set('frameRate',!settings.get('frameRate'));
       }
       commandTap=false;
     },true);
@@ -1777,7 +1766,7 @@ export async function main() {
     if (delta > 0 && delta < 500) { samples.push(delta); if (samples.length > 240) samples.shift(); }
     drawFrame(time,delta);
     if(stopped||contextLost)return;
-    updateFps(time);
+    frameCounter.tick(time,metrics.frame);
     clearOpeningFrame();
     frame=requestAnimationFrame(animate);
   }
@@ -1952,7 +1941,7 @@ export async function main() {
     Object.assign(metrics.render, renderer.info.render);
     if (time - lastStamp > 700) { updateStamp(); lastStamp = time; }
   }
-  function resume() { lastFrame = 0;fpsSince=null;framePacer.reset(); if (presenting && !frame && !contextLost && !stopped && !document.hidden) frame = requestAnimationFrame(animate); }
+  function resume() { lastFrame = 0;frameCounter.clear();framePacer.reset(); if (presenting && !frame && !contextLost && !stopped && !document.hidden) frame = requestAnimationFrame(animate); }
   document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(frame); frame = 0; } else resume(); });
   canvas.addEventListener('webglcontextlost', e => {
     e.preventDefault(); contextLost = true; cancelAnimationFrame(frame); frame = 0;

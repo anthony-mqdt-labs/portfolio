@@ -83,14 +83,14 @@ export function buildRockLod(records,assets){
   if(camera.position.distanceToSquared(last)<.25)return;last.copy(camera.position);stats.lodCounts.fill(0);stats.triangles=0;
   for(const {meshes,matrices,bounds,costs,tints,far,reach,whole,farthest}of batches){
    const counts=[0,0,0];
-   if(whole.distanceToPoint(camera.position)>farthest){for(const mesh of meshes)mesh.count=0;continue;}  // every stone in the tile is past its own cull
+   if(whole.distanceToPoint(camera.position)>farthest){for(const mesh of meshes){mesh.count=0;mesh.visible=false;}continue;}  // every stone in the tile is past its own cull
    for(let i=0;i<matrices.length;i++){
     const distance=bounds[i].distanceToPoint(camera.position);if(distance>far[i])continue;
     const size=bounds[i].getSize(new T.Vector3()).length(),scale=Math.min(reach,Math.max(.5,size));
     const weights=treeLodWeights(distance,{near:24*scale,nearEnd:36*scale,mid:65*scale,midFade:25*scale});let low=0;
     for(let lod=0;lod<3;lod++){const high=low+weights[lod];if(weights[lod]>.0001){const mesh=meshes[lod],index=counts[lod]++;mesh.setMatrixAt(index,matrices[i]);if(tints)mesh.setColorAt(index,tints[i]);mesh.geometry.attributes.forestInterval.setXY(index,low,high);}low=high;}
    }
-   for(let lod=0;lod<3;lod++){const mesh=meshes[lod];mesh.count=counts[lod];mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.geometry.attributes.forestInterval.needsUpdate=true;stats.lodCounts[lod]+=counts[lod];stats.triangles+=counts[lod]*costs[lod];}
+   for(let lod=0;lod<3;lod++){const mesh=meshes[lod];mesh.count=counts[lod];mesh.visible=mesh.count>0;if(!mesh.visible)continue;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.geometry.attributes.forestInterval.needsUpdate=true;stats.lodCounts[lod]+=counts[lod];stats.triangles+=counts[lod]*costs[lod];}
   }
  }
  return {group,stats,update,dispose(){for(const b of batches)for(const m of b.meshes)m.dispose();for(const r of resources)r.dispose();group.clear();}};

@@ -62,6 +62,8 @@ export function partsOf(asset) {
   return byPart;
 }
 
+const HEAVY_TRIANGLES = 50000;
+
 /** The matrices that place every instance of one part. */
 export function instanceMatrices(instances, local) {
   return instances.map((instance) => instanceMatrix(instance.position_m, instance.yaw_deg, instance.scale, local, isWorldSpace(instance)));
@@ -125,6 +127,12 @@ export function buildPlacements(placement, assets, options = {}) {
       for (const materialKind of ["opaque", "glass"]) {
         const merged = mergePrimitives(primitives, materialKind);
         if (!merged) continue;
+        // `options.tileM`: a heavy part that stands all over the valley (the blimps' hulls, 28k triangles each) is cut into
+        // squares the renderer can cull; whole, all of it was drawn in every view. Light parts are not worth the extra draws,
+        // and the rotors among them turn, so their bounds, which are taken once, must span them all.
+        const squares = options.tileM && materialKind === "opaque" && placed.length > 1 && merged.triangles * placed.length > HEAVY_TRIANGLES
+          ? Object.values(Object.groupBy(placed, (i) => i.position_m.slice(0, 2).map((v) => Math.floor(v / options.tileM)).join())) : [placed];
+        for (const placed of squares) {
         const mesh = new InstancedMesh(merged.geometry, merged.material, placed.length);
         mesh.name = `${assetPath}#${partName}:${materialKind}`;
         // The instances this mesh draws, in slot order, so a caller that
@@ -143,6 +151,7 @@ export function buildPlacements(placement, assets, options = {}) {
         group.add(mesh);
         stats.drawCalls += 1;
         stats.sourceTriangles += merged.triangles * placed.length;
+        }
       }
       stats.parts += 1;
       stats.instances += placed.length;

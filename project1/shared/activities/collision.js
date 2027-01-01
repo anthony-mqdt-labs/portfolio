@@ -11,43 +11,52 @@ const along=(a,d,s)=>[a[0]+d[0]*s,a[1]+d[1]*s,a[2]+d[2]*s];
 const apply=(m,[x,y,z])=>[0,1,2].map(r=>m[r]*x+m[4+r]*y+m[8+r]*z+m[12+r]);
 const turn=(m,[x,y,z])=>[0,1,2].map(r=>m[r]*x+m[4+r]*y+m[8+r]*z);
 
-/** Closest point on triangle abc to p (Ericson, Real-Time Collision Detection 5.1.5). */
-function closestOnTriangle(p,a,b,c){
-  const ab=sub(b,a),ac=sub(c,a),ap=sub(p,a),d1=dot(ab,ap),d2=dot(ac,ap);
-  if(d1<=0&&d2<=0)return a;
-  const bp=sub(p,b),d3=dot(ab,bp),d4=dot(ac,bp);
-  if(d3>=0&&d4<=d3)return b;
+/** Closest point on triangle abc to p (Ericson, Real-Time Collision Detection 5.1.5), left in `near`. Written out on plain
+ * numbers: cats walking in the village ask this thousands of times a frame, and arrays here were megabytes of garbage. */
+const near=new Float64Array(3);
+function put(x,y,z){near[0]=x;near[1]=y;near[2]=z;}
+function closestOnTriangle(px,py,pz,ax,ay,az,bx,by,bz,cx,cy,cz){
+  const abx=bx-ax,aby=by-ay,abz=bz-az,acx=cx-ax,acy=cy-ay,acz=cz-az,apx=px-ax,apy=py-ay,apz=pz-az;
+  const d1=abx*apx+aby*apy+abz*apz,d2=acx*apx+acy*apy+acz*apz;
+  if(d1<=0&&d2<=0)return put(ax,ay,az);
+  const bpx=px-bx,bpy=py-by,bpz=pz-bz,d3=abx*bpx+aby*bpy+abz*bpz,d4=acx*bpx+acy*bpy+acz*bpz;
+  if(d3>=0&&d4<=d3)return put(bx,by,bz);
   const vc=d1*d4-d3*d2;
-  if(vc<=0&&d1>=0&&d3<=0)return along(a,ab,d1/(d1-d3));
-  const cp=sub(p,c),d5=dot(ab,cp),d6=dot(ac,cp);
-  if(d6>=0&&d5<=d6)return c;
+  if(vc<=0&&d1>=0&&d3<=0){const t=d1/(d1-d3);return put(ax+abx*t,ay+aby*t,az+abz*t);}
+  const cpx=px-cx,cpy=py-cy,cpz=pz-cz,d5=abx*cpx+aby*cpy+abz*cpz,d6=acx*cpx+acy*cpy+acz*cpz;
+  if(d6>=0&&d5<=d6)return put(cx,cy,cz);
   const vb=d5*d2-d1*d6;
-  if(vb<=0&&d2>=0&&d6<=0)return along(a,ac,d2/(d2-d6));
+  if(vb<=0&&d2>=0&&d6<=0){const t=d2/(d2-d6);return put(ax+acx*t,ay+acy*t,az+acz*t);}
   const va=d3*d6-d5*d4;
-  if(va<=0&&d4-d3>=0&&d5-d6>=0)return along(b,sub(c,b),(d4-d3)/((d4-d3)+(d5-d6)));
-  const denom=1/(va+vb+vc);
-  return along(along(a,ab,vb*denom),ac,vc*denom);
+  if(va<=0&&d4-d3>=0&&d5-d6>=0){const t=(d4-d3)/((d4-d3)+(d5-d6));return put(bx+(cx-bx)*t,by+(cy-by)*t,bz+(cz-bz)*t);}
+  const denom=1/(va+vb+vc),v=vb*denom,w=vc*denom;
+  put(ax+abx*v+acx*w,ay+aby*v+acy*w,az+abz*v+acz*w);
 }
 
 /** The nearest surface point of a mesh within `radius` of `point`: world distance and outward normal. */
 function meshNearest(shape,point,radius){
   const {asset,inverse,matrix,scale}=shape.mesh,p=apply(inverse,point),r=radius/scale,cell=asset.cell_m,tri=asset.triangles,[px,py,pz]=p;
-  let best=Infinity,q=null,face=null;
-  const test=t=>{
-    // Its box farther off than the best so far (or than the search reaches): not read further. Dense models hold thousands of faces a cell.
-    const o=t*9,far=best<r?best:r,x0=tri[o],y0=tri[o+1],z0=tri[o+2],x1=tri[o+3],y1=tri[o+4],z1=tri[o+5],x2=tri[o+6],y2=tri[o+7],z2=tri[o+8],e=far+1e-9;
-    if(x0>px+e&&x1>px+e&&x2>px+e||x0<px-e&&x1<px-e&&x2<px-e||y0>py+e&&y1>py+e&&y2>py+e||y0<py-e&&y1<py-e&&y2<py-e||z0>pz+e&&z1>pz+e&&z2>pz+e||z0<pz-e&&z1<pz-e&&z2<pz-e)return;
-    const v=[0,1,2].map(k=>[tri[t*9+k*3],tri[t*9+k*3+1],tri[t*9+k*3+2]]),near=closestOnTriangle(p,...v),d=Math.hypot(...sub(p,near));
-    if(d<best){best=d;q=near;face=v;}
+  let best=Infinity,qx=0,qy=0,qz=0,face=0;
+  // One flat loop over lists of triangles: a helper sharing `best` with its caller made a new number object at every write.
+  const search=(list,n)=>{
+    let b=best,x=qx,y=qy,z=qz,f=face;
+    for(let i=0;i<n;i++){
+      // Its box farther off than the best so far (or than the search reaches): not read further. Dense models hold thousands of faces a cell.
+      const t=list?list[i]:i,o=t*9,far=b<r?b:r,x0=tri[o],y0=tri[o+1],z0=tri[o+2],x1=tri[o+3],y1=tri[o+4],z1=tri[o+5],x2=tri[o+6],y2=tri[o+7],z2=tri[o+8],e=far+1e-9;
+      if(x0>px+e&&x1>px+e&&x2>px+e||x0<px-e&&x1<px-e&&x2<px-e||y0>py+e&&y1>py+e&&y2>py+e||y0<py-e&&y1<py-e&&y2<py-e||z0>pz+e&&z1>pz+e&&z2>pz+e||z0<pz-e&&z1<pz-e&&z2<pz-e)continue;
+      closestOnTriangle(px,py,pz,x0,y0,z0,x1,y1,z1,x2,y2,z2);const d=Math.hypot(px-near[0],py-near[1],pz-near[2]);
+      if(d<b){b=d;x=near[0];y=near[1];z=near[2];f=o;}
+    }
+    if(b<best){best=b;qx=x;qy=y;qz=z;face=f;}
   };
   // An unbounded search (surfaceGap) reads every triangle; a bounded one only the cells it reaches.
-  if(!Number.isFinite(r))for(let t=0;t*9<tri.length;t++)test(t);
+  if(!Number.isFinite(r))search(null,Math.ceil(tri.length/9));
   else{
-    const [a0,b0,c0]=p.map(v=>Math.floor((v-r)/cell)),[a1,b1,c1]=p.map(v=>Math.floor((v+r)/cell));
-    for(let a=a0;a<=a1;a++)for(let b=b0;b<=b1;b++)for(let c=c0;c<=c1;c++)for(const t of asset.cells.get(cellKey(a,b,c))??[])test(t);
+    const a0=Math.floor((px-r)/cell),b0=Math.floor((py-r)/cell),c0=Math.floor((pz-r)/cell),a1=Math.floor((px+r)/cell),b1=Math.floor((py+r)/cell),c1=Math.floor((pz+r)/cell);
+    for(let a=a0;a<=a1;a++)for(let b=b0;b<=b1;b++)for(let c=c0;c<=c1;c++){const list=asset.cells.get(cellKey(a,b,c));if(list)search(list,list.length);}
   }
   if(best>r)return null;
-  let n=best>1e-9?sub(p,q).map(v=>v/best):(()=>{const ab=sub(face[1],face[0]),ac=sub(face[2],face[0]);
+  let n=best>1e-9?[(px-qx)/best,(py-qy)/best,(pz-qz)/best]:(()=>{const at=k=>[tri[face+k],tri[face+k+1],tri[face+k+2]],ab=sub(at(3),at(0)),ac=sub(at(6),at(0));
     const x=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]],l=Math.hypot(...x);return x.map(v=>v/l);})();
   n=turn(matrix,n).map(v=>v/scale);
   return {distance:best*scale,normal:n};

@@ -302,7 +302,29 @@ export function buildCloseMeadow(cover,ground,{flowerMix}={}){
   const mesh=new InstancedMesh(patch.geometry,patch.material,capacity);
   const tint=new Float32Array(capacity*3);mesh.geometry.setAttribute('flowerTint',new InstancedBufferAttribute(tint,3));
   const traits=new Float32Array(capacity*3);mesh.geometry.setAttribute('meadowTraits',new InstancedBufferAttribute(traits,3));
-  mesh.count=0;mesh.name='close_lush_meadow';mesh.receiveShadow=true;
+  mesh.count=0;mesh.name='close_lush_meadow';
+  // `mesh` is the record of every clump; what is drawn is the same clumps in TILES x TILES squares, each culled on its own.
+  // In one piece the sward surrounded the player, so the three quarters of it out of view were drawn too.
+  const TILES=4,TILE_M=27.675,group=new Group();group.name='close_lush_meadow_tiles';  // together as wide as the 55.35 m disc
+  const tiles=Array.from({length:TILES*TILES},()=>{
+    const geometry=new BufferGeometry(),room=484;  // a 1.35 m lattice, jittered .4 m, puts at most 22 x 22 in a tile
+    for(const [name,attribute] of Object.entries(patch.geometry.attributes))geometry.setAttribute(name,attribute);
+    for(const name of ['flowerTint','meadowTraits'])geometry.setAttribute(name,new InstancedBufferAttribute(new Float32Array(room*3),3));
+    geometry.boundingSphere=patch.geometry.boundingSphere;
+    const tile=new InstancedMesh(geometry,patch.material,room);tile.name='close_lush_meadow';tile.receiveShadow=true;tile.count=0;tile.visible=false;group.add(tile);return tile;
+  });
+  function deal(cx,cy){
+    for(const tile of tiles)tile.count=0;
+    const e=mesh.instanceMatrix.array,at=v=>Math.max(0,Math.min(TILES-1,Math.floor(v/TILE_M+TILES/2)));
+    for(let i=0;i<mesh.count;i++){
+      const tile=tiles[at(-e[i*16+14]-cy)*TILES+at(e[i*16+12]-cx)],k=tile.count++;
+      tile.instanceMatrix.array.set(e.subarray(i*16,i*16+16),k*16);
+      tile.geometry.attributes.flowerTint.array.set(tint.subarray(i*3,i*3+3),k*3);tile.geometry.attributes.meadowTraits.array.set(traits.subarray(i*3,i*3+3),k*3);
+    }
+    for(const tile of tiles){tile.visible=tile.count>0;if(!tile.count)continue;
+      tile.instanceMatrix.needsUpdate=tile.geometry.attributes.flowerTint.needsUpdate=tile.geometry.attributes.meadowTraits.needsUpdate=true;
+      tile.computeBoundingSphere();tile.boundingSphere.radius+=2;}  // the wind's lean
+  }
   let lastX=Infinity,lastY=Infinity;
   const matrix=new Matrix4(),q=new Quaternion(),up=new Vector3(0,1,0),position=new Vector3(),scale=new Vector3(.72,.85,.72);
   const tilt=new Quaternion(),normal=new Vector3();
@@ -314,7 +336,7 @@ export function buildCloseMeadow(cover,ground,{flowerMix}={}){
     style.meadowFocus.value.copy(focus);
     const cx=Math.round(focus.x/12)*12,cy=Math.round(-focus.z/12)*12;
     const agl=camera.position.y-(ground.height(camera.position.x,-camera.position.z)??0);
-    mesh.visible=agl<140;if(!mesh.visible||cx===lastX&&cy===lastY)return;
+    group.visible=agl<140;if(!group.visible||cx===lastX&&cy===lastY)return;
     lastX=cx;lastY=cy;let n=0;
     // The window may move; the lattice stays in world space. 12 m is not a
     // multiple of 1.35 m, so adding offsets to cx/cy moved every surviving root.
@@ -340,8 +362,7 @@ export function buildCloseMeadow(cover,ground,{flowerMix}={}){
       position.set(x,h,-y);q.setFromAxisAngle(up,angle);meadowUp(ground,x,y,normal);q.premultiply(tilt.setFromUnitVectors(up,normal));matrix.compose(position,q,scale);mesh.setMatrixAt(n,matrix);
       appearance.tint.toArray(tint,n*3);traits.set(appearance.traits,n*3);n++;
     }
-    mesh.count=n;mesh.instanceMatrix.needsUpdate=true;mesh.geometry.attributes.flowerTint.needsUpdate=true;mesh.geometry.attributes.meadowTraits.needsUpdate=true;mesh.computeBoundingSphere();
-    if(mesh.boundingSphere)mesh.boundingSphere.radius+=2;
+    mesh.count=n;mesh.instanceMatrix.needsUpdate=true;mesh.geometry.attributes.flowerTint.needsUpdate=true;mesh.geometry.attributes.meadowTraits.needsUpdate=true;deal(cx,cy);
   }
-  return {mesh,update,contains};
+  return {mesh,group,update,contains};
 }

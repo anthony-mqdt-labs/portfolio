@@ -4,6 +4,14 @@
  * leaf opening remains independent in tree-surface.js. */
 import * as T from '../vendor/three.module.min.js';
 import {visibilityFeather,VISIBILITY_FEATHER_GLSL} from './visibility-feather.js';
+/** A geometry of its own for a mesh's own list of hidden instances, over the same vertex buffers: a clone copied every vertex. */
+function sharedShape(geometry){
+ const own=new T.BufferGeometry();own.name=geometry.name;own.userData=geometry.userData;own.setIndex(geometry.index);
+ for(const name in geometry.attributes)own.setAttribute(name,geometry.attributes[name]);
+ for(const group of geometry.groups)own.addGroup(group.start,group.count,group.materialIndex);
+ own.setDrawRange(geometry.drawRange.start,geometry.drawRange.count);own.boundingBox=geometry.boundingBox;own.boundingSphere=geometry.boundingSphere;return own;
+}
+
 export function createPlayerVisibility(camera,renderer,roots,wholeObjects=[]){
  const uniforms={uVisibilityFeather:visibilityFeather,uPlayerSight:{value:new T.Vector4()},uSightInverse:{value:new T.Matrix4()},uSightViewport:{value:new T.Vector2(1,1)},uSightEnabled:{value:0},uSightTreePlay:{value:0},uPartnerSight:{value:new T.Vector4()}};
  const seen=new WeakSet(),objects=[];let active=false;
@@ -14,7 +22,7 @@ export function createPlayerVisibility(camera,renderer,roots,wholeObjects=[]){
   if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
   const hidden=new T.InstancedBufferAttribute(new Float32Array(count),1);
   // Mesh geometry may be shared by render batches; visibility belongs to this draw.
-  mesh.geometry=mesh.geometry.clone();mesh.geometry.setAttribute('sightHidden',hidden);
+  mesh.geometry=sharedShape(mesh.geometry);mesh.geometry.setAttribute('sightHidden',hidden);
   objects.push({mesh,hidden});
  });
  function attach(root){root?.traverse(mesh=>{

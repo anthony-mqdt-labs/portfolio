@@ -16,6 +16,8 @@ export const GROUPS=[
   {title:'Controls',settings:[
     toggle('vibration','Controller vibration',true),
     choice('hold','Tuck and crouch',[['hold','Hold'],['once','Press once']],()=>'hold','Press once to go down, and again to get up.')]},
+  {title:'Screen',settings:[
+    toggle('frameRate','Frame rate',false,'A windsock in the corner, with frames a second. It hangs when the game slows.')]},
 ];
 /** The accessibility view's own. */
 export const ACCESS=[

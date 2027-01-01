@@ -184,10 +184,10 @@ export function buildMountainPlants(plants){
             if(keep>=1)put(2,Math.max(near,mid),1);
             else if(hash(b.list[i][0],b.list[i][1],1736)<keep)put(2,Math.max(near,mid),1,grown.copy(m).scale(spread.setScalar(Math.min(SPECK_GROW,1/Math.sqrt(keep)))));}
         });
-        b.meshes.forEach((mesh,lod)=>{if(!mesh)return;mesh.count=count[lod];mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=mesh.geometry.attributes.forestInterval.needsUpdate=true;});
+        b.meshes.forEach((mesh,lod)=>{if(!mesh)return;mesh.count=count[lod];mesh.visible=mesh.count>0;mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=mesh.geometry.attributes.forestInterval.needsUpdate=true;});
         (b.last??=new T.Vector3()).copy(at);b.settled=beyond;
       }
-      if(b.meshes[1])b.meshes[1].visible=!(b.form==='fern'&&reach>400);
+      if(b.meshes[1])b.meshes[1].visible=b.meshes[1].count>0&&!(b.form==='fern'&&reach>400);
       stats.near+=b.meshes[0]?.count??0;b.meshes.forEach((m,lod)=>stats.triangles+=(m?.count??0)*shapes[b.form][lod].attributes.position.count/3);
     }
   }

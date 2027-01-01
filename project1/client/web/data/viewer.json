@@ -22,14 +22,6 @@
       "sha256": "fac691d5f02a8693643e48fd8217c8568ca84d4926570331c32ac632b5e83451"
     },
     {
-      "path": "client/web/data/farfield.f32",
-      "sha256": "4e6c4e1ce4d7c48c358b5a76a9d07036e7dbc8bf63825e718791080eef77fc28"
-    },
-    {
-      "path": "client/web/data/heightmap.f32",
-      "sha256": "c3085e1d224c3d1935d74e19d7ba4255e03f849d102d531143aa99ce6a84a653"
-    },
-    {
       "path": "client/web/data/reflections/probes-day.webp",
       "sha256": "937f5ab3d2b0b986ae9cbd6193dfe70094c0888911cad2f1087262c3d6f1cf11"
     },
@@ -51,7 +43,7 @@
     },
     {
       "path": "client/web/scene.html",
-      "sha256": "96369894ebd1f9596d8abaae43c95fac399f9f099ad39beed90318a1e95001a7"
+      "sha256": "f8b579b3ca184d21615a2c25132be92a074e78dd9b61786f19d8f65e7e635176"
     },
     {
       "path": "client/web/src3d/acting.js",
@@ -294,6 +286,10 @@
       "sha256": "c65ad1907f181b3aa5f231723dd4e59878b9c3756fd778b419d77f3c42db96c2"
     },
     {
+      "path": "client/web/src3d/frame-counter.js",
+      "sha256": "ee01b5ec274ff0acb46e23a114501745c5b560e9e43e4ddc82d6b059709c2ab4"
+    },
+    {
       "path": "client/web/src3d/frame-pacing.js",
       "sha256": "db6e0f02cc899afdb037b5192d666631c0fdbce340bbcb526b05217489680edc"
     },
@@ -311,7 +307,7 @@
     },
     {
       "path": "client/web/src3d/generators.js",
-      "sha256": "f7276d128f8f468049ca4b139371decc02f5eb86b045a901a8a1793273478146"
+      "sha256": "a00b9e595e7ecbda7d6e3b43e51caf9486057fafa4c4cac76efbf6aeaa09d8a2"
     },
     {
       "path": "client/web/src3d/geology.js",
@@ -339,7 +335,7 @@
     },
     {
       "path": "client/web/src3d/groundcover.js",
-      "sha256": "d8b5a2fe8f70a8c96d856c05fad79aad55f23729f67383105c26e6f9944f167f"
+      "sha256": "09acd1aee8df40d685226fad17c1229e17f2f5cfa83d79483d1e931b10f631b3"
     },
     {
       "path": "client/web/src3d/hedgehog-surface.js",
@@ -391,7 +387,7 @@
     },
     {
       "path": "client/web/src3d/main.js",
-      "sha256": "1d373962439947e58da156678ae4f19fb606590797a7ad00c7d9ac8aaf383fba"
+      "sha256": "623c4b7629cabd2289d3acac4375583d4d51517e10999c416af7ce443dca5595"
     },
     {
       "path": "client/web/src3d/meadow-shading.js",
@@ -407,11 +403,15 @@
     },
     {
       "path": "client/web/src3d/mountain-plants.js",
-      "sha256": "9ff2a79004bd7f4072227747869d62653aad1ab11f5aaa74328e17af2a1e1f24"
+      "sha256": "f4264f0ea269778ba13ca2758e913683c510cfe8df0e33627a27dfff08834bd2"
     },
     {
       "path": "client/web/src3d/navigation.js",
       "sha256": "19486cbdf3b995ad39f52a84644ab3574ac22f3dea49d096dd121e79c71bd983"
+    },
+    {
+      "path": "client/web/src3d/near-tree.js",
+      "sha256": "9b01dd45c344f8aa295b499bdcdb5dd846880471a25f9d65a2070d5aac4c3daa"
     },
     {
       "path": "client/web/src3d/neighbours.js",
@@ -483,7 +483,7 @@
     },
     {
       "path": "client/web/src3d/placements.js",
-      "sha256": "88cb881359d228fbf94959bf4d298762f55411eb43656f2e4b81b3a5ba25df4a"
+      "sha256": "dc4b39d120daeaf2de29bcb5cc71dd42d2dc37506f298f2e4814641d6b254bd3"
     },
     {
       "path": "client/web/src3d/play-clock.js",
@@ -499,7 +499,7 @@
     },
     {
       "path": "client/web/src3d/player-visibility.js",
-      "sha256": "81ebbc5c1bd8332956845ed24b9d011edc0f69141033c2a4eafff2c0b15a4688"
+      "sha256": "4ceeb8ab02352cec2c2ed056fb095cab75536c4856aa5f9c77dd97d0a3449cc1"
     },
     {
       "path": "client/web/src3d/plunge-fx.js",
@@ -515,11 +515,11 @@
     },
     {
       "path": "client/web/src3d/redwood-rendering.js",
-      "sha256": "c22188a62ba5312bb3f672239fa2e3897fc3a66dc26993568b114e6f08373f1b"
+      "sha256": "0f6ec268c848f52c17fa36694a6cdde550428660945faa4e4a80e2ec660a0fc8"
     },
     {
       "path": "client/web/src3d/reflections.js",
-      "sha256": "be3d203bf066dad72338ae916fa683dad3535dc6bb981e4c639f3d20ab0e206f"
+      "sha256": "5c5c15573f442779ac210fb3c29310d8e19465a18e34df8ee3b85ecbf248a92c"
     },
     {
       "path": "client/web/src3d/ridge-cull.js",
@@ -539,7 +539,7 @@
     },
     {
       "path": "client/web/src3d/rock-lod.js",
-      "sha256": "799127d6074b40badf5dd8d18016865c1debf3801adf06a4aa46792f318188f6"
+      "sha256": "dd796507fd02c565906e7f31c999e9e30e33b1e644508e7ccd89b79b982a08c4"
     },
     {
       "path": "client/web/src3d/rope-lights.js",
@@ -567,11 +567,11 @@
     },
     {
       "path": "client/web/src3d/settings-view.js",
-      "sha256": "7aa5048f7e28b64c7c25cf405effeda92af61d8ea20df194524c6611b623e230"
+      "sha256": "e03c8c123bd1f3f795a619636528ff4b7f13b981e57cb1f343e3334e5b2d5386"
     },
     {
       "path": "client/web/src3d/settings.js",
-      "sha256": "1f707321fd05d00bbbee466a02cc80a14faccc098051c9dcd8bbe704d87e50da"
+      "sha256": "a67d6f4045008cf4942d90a4851692d938bee9959c4cc6f7b728138ea1a8997d"
     },
     {
       "path": "client/web/src3d/skates.js",
@@ -667,7 +667,7 @@
     },
     {
       "path": "client/web/src3d/version.js",
-      "sha256": "3875ad54f3e3c9445dda9206366505dacf0462962584e1c796721a7eeaf03cff"
+      "sha256": "522d8902b2efa660ea9081ced5d7fd965236a4b351f3c664801beb707f48d4a1"
     },
     {
       "path": "client/web/src3d/visibility-feather.js",
@@ -759,7 +759,7 @@
     },
     {
       "path": "shared/activities/collision.js",
-      "sha256": "4c21a1341c0b9b095d6577398d3e43e50536e9f2313a785a853d9faea2fa1220"
+      "sha256": "5dc847f2a98f94fb3bfa619bf1e5e0f958713e18c56e881bc7b79bd66ecb3823"
     },
     {
       "path": "shared/activities/combat.js",
@@ -891,7 +891,7 @@
     },
     {
       "path": "shared/activities/water.js",
-      "sha256": "6e4e8c4c9886ccca9c7feddb5852a91377140337f9a82235867117cca97af43e"
+      "sha256": "75457b82d7372849a88eaa9c2b48b8d67e27d0d4e1f52a0fcdc6d7f08cc07b39"
     },
     {
       "path": "shared/characters/appearance.js",
@@ -1359,7 +1359,7 @@
     },
     {
       "path": "shared/npc/folk.js",
-      "sha256": "308f615c24f4e97e2f640a53100719bfa0bda55d6650e8db8c0a30d0e682651b"
+      "sha256": "225a9d623bc43458dcc0e689aa0c46d8e1cc193218c84691aa910fc4b0f54bd1"
     },
     {
       "path": "shared/npc/folk.json",
@@ -1556,6 +1556,14 @@
     {
       "path": "shared/world/worldmap.json",
       "sha256": "3f1d645d5b97b6ca377babacd5a344dfc7ac6836aee34226cbd7b448b6cb9645"
+    },
+    {
+      "path": "client/web/data/heightmap.f32",
+      "sha256": "c3085e1d224c3d1935d74e19d7ba4255e03f849d102d531143aa99ce6a84a653"
+    },
+    {
+      "path": "client/web/data/farfield.f32",
+      "sha256": "4e6c4e1ce4d7c48c358b5a76a9d07036e7dbc8bf63825e718791080eef77fc28"
     }
   ],
   "packed": {
@@ -1626,7 +1634,7 @@
     "shared/geometry/waterside/split_rock.glb": "shared/geometry/waterside/split_rock.meshopt.glb"
   },
   "generator": "client/web/tools/make_viewer_data.py",
-  "commit": "ad0d0939",
+  "commit": "42be1066",
   "notice": "The browser draws exported core geography and runs the engine-neutral shared flight, ski and freeride rules. Fetched source/data/asset hashes identify this local build; commit is only a generation label.",
   "sources": [
     {

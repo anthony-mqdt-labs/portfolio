@@ -175,6 +175,12 @@ export function createMovers({figures=()=>[],wings=()=>[],live=[],instanced=()=>
     }};
 }
 
+/** The scene's own children with anything on the movers' layers in them, lights included. */
+export function moverBranches(scene){
+  const mask=1<<MOVERS_LAYER|1<<DEPTH_LAYER;
+  return scene.children.filter(child=>{let found=false;child.traverse(o=>{found||=(o.layers.mask&mask)!==0;});return found;});
+}
+
 /** The composite pass's fragment shader: one texel per reflected ray (its mirror uv, vUv). */
 export const COMPOSITE_GLSL=`
   uniform sampler2D uSsrColor,uSsrDepth,uMovers,uMoversDepth,uProbeColour,uProbeDistance,uSky,uHeights;
@@ -405,7 +411,7 @@ export function createReflections(renderer,{level,lake,sky,clouds=null,opaque,mo
   });
   u.uSsrColor.value=snapshot.target.texture;u.uSsrDepth.value=snapshot.target.depthTexture;
   const stats={drawn:false,width:0,height:0,calls:0,triangles:0,snapshots:0,probes:0,coverage:0,mode:'off'};
-  let probes=null,time='golden',gain=1,probeOnly=false;
+  let probes=null,time='golden',gain=1,probeOnly=false,branches=[];
   function setProbes(loaded){probes=loaded;stats.probes=loaded?loaded.count:0;applyProbes();}
   function setTime(name,brightness=1){time=name;gain=brightness;applyProbes();}
   function applyProbes(){
@@ -446,7 +452,7 @@ export function createReflections(renderer,{level,lake,sky,clouds=null,opaque,mo
     const before={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
     let shadowUpdate=false,undo=null;const autoClear=renderer.autoClear,previous=renderer.getRenderTarget(),color=renderer.getClearColor(savedColor),alpha=renderer.getClearAlpha();
     // A colour background makes every render clear its target; the passes clear their own.
-    const background=scene.background,layers=virtual.layers.mask,worldAutoUpdate=scene.matrixWorldAutoUpdate;
+    const children=scene.children,background=scene.background,layers=virtual.layers.mask,worldAutoUpdate=scene.matrixWorldAutoUpdate;
     try{
       // The sun's shadow update belongs to the main pass.
       shadowUpdate=renderer.shadowMap.needsUpdate;renderer.shadowMap.needsUpdate=false;
@@ -466,19 +472,22 @@ export function createReflections(renderer,{level,lake,sky,clouds=null,opaque,mo
           finally{clouds.children.forEach((box,i)=>{box.material.uniforms.uDepth.value=depths[i];});}
         }
         // The movers' stand-ins, clipped at the water by the oblique near plane, with their depth.
-        if((stats.frames=(stats.frames??0)+1)%60===1)movers.scan();
+        if((stats.frames=(stats.frames??0)+1)%60===1){movers.scan();branches=moverBranches(scene);}
         movers.prepare();
         virtual.projectionMatrix.copy(oblique);virtual.projectionMatrixInverse.copy(oblique).invert();
         renderer.setRenderTarget(live);renderer.setClearColor(0,0);renderer.clear();
         // Color and depth use the same mover transforms. The depth pass only
         // changes material flags, so update the scene graph once for both.
+        // Only the scene's branches that hold a mover or a light (`moverBranches`) are walked, by lending the scene that shorter
+        // list: it stays the same scene to the renderer, so its lights and programs are untouched.
+        scene.children=branches.filter(o=>o.parent===scene);
         if(worldAutoUpdate)scene.updateMatrixWorld();
         scene.matrixWorldAutoUpdate=false;
         virtual.layers.set(MOVERS_LAYER);renderer.render(scene,virtual);
         undo=movers.depthOnly();virtual.layers.set(DEPTH_LAYER);renderer.render(scene,virtual);
       }
     }finally{
-      undo?.();virtual.layers.mask=layers;
+      scene.children=children;undo?.();virtual.layers.mask=layers;
       scene.matrixWorldAutoUpdate=worldAutoUpdate;
       scene.background=background;renderer.shadowMap.needsUpdate=shadowUpdate;renderer.setRenderTarget(previous);renderer.autoClear=autoClear;renderer.setClearColor(color,alpha);
     }

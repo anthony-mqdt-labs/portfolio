@@ -81,7 +81,8 @@ export function buildGenerators({ placement, assets, placements, config, air }) 
     const parts = partMaps.get(instance.asset);
     const drawn = [];
     for (const part of instance.parts ?? []) {
-      const mesh = placements.group.getObjectByName(`${instance.asset}#${part.mesh}:opaque`);
+      // A part may be drawn in several meshes of one name, a square of the valley each (placements.js tileM).
+      const mesh = placements.group.children.find((m) => m.name === `${instance.asset}#${part.mesh}:opaque` && m.userData.instances?.includes(instance));
       const slot = mesh?.userData?.instances?.indexOf(instance) ?? -1;
       const primitives = parts.get(part.mesh);
       if (!mesh || slot < 0 || !primitives) continue;

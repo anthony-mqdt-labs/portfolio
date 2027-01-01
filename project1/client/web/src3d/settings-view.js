@@ -36,7 +36,8 @@ export function createSettingsView({nav,settings,groups=GROUPS,whole=true,savedG
   for(const {title,settings:list} of groups)body.append(group(title,...list.map(s=>row(s.label,s.about,...control(s)))));
   if(whole){
     if(full){
-      let show;body.append(group('Screen',row('Full screen','',flip('setting-fullscreen','Full screen',()=>(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{}),f=>{show=f;}))));
+      // Full screen is the browser's to keep, not a setting: it joins the last group, Screen.
+      let show;body.lastElementChild.lastElementChild.append(row('Full screen','',flip('setting-fullscreen','Full screen',()=>(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{}),f=>{show=f;})));
       const now=()=>show(!!document.fullscreenElement);now();document.addEventListener('fullscreenchange',now);
     }
     body.append(group('All settings',el('div',{className:'setting'},el('div',{className:'setting-words'},el('span',{textContent:'Back to how they were at first, Accessibility too'})),
